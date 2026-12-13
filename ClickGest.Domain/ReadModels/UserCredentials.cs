@@ -10,5 +10,5 @@ namespace ClickGest.Domain.ReadModels
         string Email,
         string PasswordHash,
         string FullName,
-        bool IsActive);
+        bool IsActive, bool EmailVerified = false);
 }

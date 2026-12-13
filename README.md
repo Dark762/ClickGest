@@ -195,3 +195,45 @@ Ver [`docs/00-diagnostico.md`](docs/00-diagnostico.md) y
 - [ADR 0001: stack](docs/adr/0001-stack.md)
 - [ADR 0002: identidad](docs/adr/0002-identity.md)
 - [ADR 0003: tenancy](docs/adr/0003-tenancy.md)
+
+## Cierre técnico de fase 1 (rama de revisión)
+
+La fase 1 incluye login, selección de empresa, renovación y cierre de sesión; control de acceso por
+permisos y ámbito tenant; alta/revocación de miembros, roles e invitaciones; panel de operador SaaS
+separado; verificación de correo y recuperación mediante código de uso único; migraciones 0005/0006.
+La interfaz web usa Blazor Interactive Server para mantener el token en memoria del circuito, no en
+almacenamiento del navegador. Al recargar la página se requiere iniciar sesión; MAUI conserva únicamente
+el refresh token en SecureStorage. Validar el uso real por plataforma antes de publicar.
+
+Configure una clave JWT aleatoria de 32 bytes o más (no reutilizar los placeholders):
+`Authentication__Jwt__SigningKey` mediante entorno o User Secrets de ClickGest.API.
+Aplique a una base **existente** las migraciones SQL 0001 a 0006 en orden; nunca DB.SQL contra datos reales.
+Si hay emails históricos que colisionan por mayúsculas/espacios, resolverlos antes de 0005; la migración
+fallará sin borrar información.
+
+Para un operador SaaS, aprovisione explícitamente una identidad interna operativa:
+```sql
+INSERT INTO Security.platform_admins(user_id)
+SELECT id FROM Security.users WHERE email='operador@example.com' AND is_active
+ON CONFLICT DO NOTHING;
+```
+Verifique la identidad antes de conceder acceso; no otorgue este rol durante el registro público.
+Mantenga una suscripción de administración operativa independiente para evitar bloquear al operador
+al suspender una empresa. El portal de administración no es accesible a un Owner por defecto.
+
+El envío de códigos requiere un servidor SMTP configurado y TLS:
+`Mail__Host`, `Mail__Port` (587), `Mail__From`, `Mail__Username`, `Mail__Password` (secreto).
+Sin configuración, no se emite ningún código por pantalla ni en respuestas anónimas. Después de validar
+entrega real, habilite `Authentication__RequireVerifiedEmail=true` para exigir verificación en login,
+refresh y peticiones autenticadas. Las invitaciones generan un código una sola vez para que el Owner lo
+entregue por un canal privado. Los tokens de cuenta e invitación se almacenan mediante hash; nunca
+se registran sus valores.
+
+Las pruebas de integración/HTTP crean bases desechables de nombre aleatorio en un **servidor PostgreSQL
+local de pruebas**; requieren `CLICKGEST_TEST_CONNECTION` apuntando a la base postgres con permiso de
+crear bases. No proporcionar credenciales de producción. La CI usa PostgreSQL aislado; compila API y
+Blazor y ejecuta pruebas unitarias, integración y funcionales. Verificar resultados del pipeline y
+smoke tests MAUI en dispositivos antes de cerrar la fase.
+
+Ver [cierre fase 1 y criterios](docs/02-cierre-fase-1.md). Los documentos de diagnóstico previos
+reflejan sus respectivos cortes históricos, no el estado nuevo.

@@ -8,6 +8,8 @@ namespace ClickGest.Domain.Interfaces
     {
         Task<Guid> AddAsync(Role role, IDbTransaction? transaction = null);
 
+        Task GrantOwnerPermissionsAsync(Guid tenantId, Guid roleId, IDbTransaction? transaction = null);
+
         Task<bool> ExistsByNameAsync(Guid tenantId, string name);
 
         Task<RoleSummary?> GetByIdAsync(Guid roleId, Guid tenantId);

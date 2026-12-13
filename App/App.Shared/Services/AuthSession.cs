@@ -1,0 +1,150 @@
+using Microsoft.AspNetCore.Components.Authorization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Claims;
+
+namespace App.Shared.Services;
+
+public sealed record AuthUser(Guid Id,string Email,string FullName);
+public sealed record AuthTenant(Guid Id,string CommercialName,Guid RoleId,string RoleName,string[] Permissions);
+public sealed record AuthTenantOption(Guid Id,string CommercialName,Guid RoleId,string RoleName);
+public sealed record AuthReply(bool RequiresTenantSelection,string? AccessToken,DateTimeOffset? AccessTokenExpiresAt,
+    string? RefreshToken,DateTimeOffset? RefreshTokenExpiresAt,AuthUser User,AuthTenant? Tenant,AuthTenantOption[] AvailableTenants);
+
+public interface ISessionStore
+{
+    Task<string?> ReadAsync();
+    Task WriteAsync(string? refreshToken);
+}
+// Web: only server-side circuit memory. Full reload requires login; tokens never enter browser storage.
+public sealed class VolatileSessionStore : ISessionStore
+{
+    public Task<string?> ReadAsync() => Task.FromResult<string?>(null);
+    public Task WriteAsync(string? refreshToken) => Task.CompletedTask;
+}
+public sealed class AuthSession(HttpClient http,ISessionStore store) : AuthenticationStateProvider
+{
+    private sealed record LoginPayload(string Email,string Password,Guid? TenantId);
+    private sealed record InvitePayload(string Token,string Password,string? FullName);
+    private static readonly AuthenticationState Anonymous = new(new ClaimsPrincipal(new ClaimsIdentity()));
+    private readonly SemaphoreSlim gate=new(1,1);
+    private AuthReply? current;
+    private bool initialized;
+    public AuthTenant? Tenant=>current?.Tenant;
+    public AuthUser? User=>current?.User;
+    public bool Has(string permission)=>current?.Tenant?.Permissions.Contains(permission,StringComparer.Ordinal)==true;
+    private AuthenticationState State()
+    {
+        if(current?.Tenant is not {} tenant)return Anonymous;
+        var claims=new List<Claim>{new(ClaimTypes.Name,current.User.FullName),new(ClaimTypes.NameIdentifier,current.User.Id.ToString()),new(ClaimTypes.Role,tenant.RoleName)};
+        claims.AddRange(tenant.Permissions.Select(p=>new Claim("permission",p)));
+        return new(new ClaimsPrincipal(new ClaimsIdentity(claims,"ClickGest",ClaimTypes.Name,ClaimTypes.Role)));
+    }
+    public override async Task<AuthenticationState> GetAuthenticationStateAsync()
+    {
+        await gate.WaitAsync();
+        try { await RestoreLocked(); return State(); } finally {gate.Release();}
+    }
+    private async Task RestoreLocked()
+    {
+        if(initialized)return;
+        initialized=true;
+        try { var refresh=await store.ReadAsync(); if(!string.IsNullOrEmpty(refresh)) await RefreshLocked(refresh); }
+        catch { await ClearLocked(); }
+    }
+    private async Task SetLocked(AuthReply reply)
+    {
+        if(reply.Tenant is null||string.IsNullOrEmpty(reply.AccessToken)||string.IsNullOrEmpty(reply.RefreshToken))throw new InvalidOperationException("Sesión no válida.");
+        await store.WriteAsync(reply.RefreshToken);
+        current=reply;initialized=true;NotifyAuthenticationStateChanged(Task.FromResult(State()));
+    }
+    private async Task ClearLocked()
+    {
+        current=null;initialized=true;
+        try {await store.WriteAsync(null);} finally {NotifyAuthenticationStateChanged(Task.FromResult(Anonymous));}
+    }
+    private async Task<bool> RefreshLocked(string refresh)
+    {
+        using var response=await http.PostAsJsonAsync("api/auth/refresh",new {RefreshToken=refresh});
+        if(!response.IsSuccessStatusCode){await ClearLocked();return false;}
+        var reply=await response.Content.ReadFromJsonAsync<AuthReply>()??throw new InvalidOperationException();
+        await SetLocked(reply);return true;
+    }
+    public async Task<AuthReply> LoginAsync(string email,string password,Guid? tenantId)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            using var response=await http.PostAsJsonAsync("api/auth/login",new LoginPayload(email,password,tenantId));
+            if(!response.IsSuccessStatusCode)throw new InvalidOperationException("No se pudo iniciar sesión. Comprueba tus datos y el acceso a la empresa.");
+            var reply=await response.Content.ReadFromJsonAsync<AuthReply>()??throw new InvalidOperationException("Respuesta no válida.");
+            if(!reply.RequiresTenantSelection)await SetLocked(reply);
+            return reply;
+        }
+        finally {gate.Release();}
+    }
+    public async Task<HttpResponseMessage> SendAsync(HttpMethod method,string path,object? body=null)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            await RestoreLocked();
+            if(current?.AccessTokenExpiresAt<=DateTimeOffset.UtcNow.AddSeconds(40) && current?.RefreshToken is {} refresh)await RefreshLocked(refresh);
+            if(current?.AccessToken is not {} access)throw new InvalidOperationException("Inicia sesión de nuevo.");
+            using var request=new HttpRequestMessage(method,path){Content=body is null?null:JsonContent.Create(body)};
+            request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",access);
+            var response=await http.SendAsync(request);
+            if(response.StatusCode==HttpStatusCode.Unauthorized)await ClearLocked();
+            return response;
+        }
+        finally {gate.Release();}
+    }
+    public async Task<T> GetAsync<T>(string path)
+    {
+        using var response=await SendAsync(HttpMethod.Get,path);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<T>()??throw new InvalidOperationException("Respuesta vacía.");
+    }
+    public async Task AcceptInvitationAsync(string token,string password,string? fullName)
+    {
+        using var response=await http.PostAsJsonAsync("api/tenant/admin/invitations/accept",new InvitePayload(token,password,fullName));
+        if(!response.IsSuccessStatusCode)throw new InvalidOperationException("Invitación inválida, caducada o límite de usuarios alcanzado.");
+    }
+    private sealed record EmailPayload(string Email);
+    private sealed record VerifyPayload(string Token);
+    private sealed record ResetPayload(string Token,string NewPassword);
+    public async Task RequestCodeAsync(string email,bool verify)
+    {
+        using var response=await http.PostAsJsonAsync(verify?"api/account/verification/request":"api/account/recovery/request",new EmailPayload(email));
+        response.EnsureSuccessStatusCode();
+    }
+    public async Task RedeemCodeAsync(string token,string? newCredential,bool verify)
+    {
+        using var response=verify
+            ?await http.PostAsJsonAsync("api/account/verification/confirm",new VerifyPayload(token))
+            :await http.PostAsJsonAsync("api/account/recovery/confirm",new ResetPayload(token,newCredential??""));
+        response.EnsureSuccessStatusCode();
+    }
+    public async Task LogoutAsync()
+    {
+        await gate.WaitAsync();
+        try
+        {
+            if(current?.AccessToken is {} access)
+            {
+                if(current.AccessTokenExpiresAt<=DateTimeOffset.UtcNow.AddSeconds(40)&&current.RefreshToken is {} refresh)
+                    await RefreshLocked(refresh);
+                if(current?.AccessToken is {} valid)
+                {
+                    using var request=new HttpRequestMessage(HttpMethod.Post,"api/auth/logout");
+                    request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",valid);
+                    using var response=await http.SendAsync(request);
+                    if(!response.IsSuccessStatusCode && response.StatusCode!=HttpStatusCode.Unauthorized)
+                        throw new InvalidOperationException("No se pudo revocar la sesión en el servidor.");
+                }
+            }
+        }
+        finally {try{await ClearLocked();}finally{gate.Release();}}
+    }
+}

@@ -1,0 +1,69 @@
+@page "/admin/team"
+@attribute [Authorize]
+@inject AuthSession Session
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-6">
+    <MudButton Href="/main">Volver</MudButton>
+    <MudText Typo="Typo.h4">Usuarios y roles</MudText>
+    @if(error is not null){<MudAlert Severity="Severity.Warning">@error</MudAlert>}
+    @if(Session.Has("users.read"))
+    {
+        <MudTable Items="@members" Dense="true">
+            <HeaderContent><MudTh>Nombre</MudTh><MudTh>Correo</MudTh><MudTh>Rol</MudTh><MudTh>Acción</MudTh></HeaderContent>
+            <RowTemplate><MudTd>@context.FullName</MudTd><MudTd>@context.Email</MudTd><MudTd>@context.RoleName</MudTd><MudTd>
+                @if(IsOwner && context.RoleName!="Owner")
+                {
+                    <MudButton Disabled="@busy" OnClick="@(()=>Assign(context.UserId))">Asignar rol seleccionado</MudButton>
+                    <MudButton Disabled="@busy" Color="Color.Error" OnClick="@(()=>Remove(context.UserId))">Revocar</MudButton>
+                }
+            </MudTd></RowTemplate>
+        </MudTable>
+        @if(IsOwner)
+        {
+            <MudPaper Class="pa-4 mt-4">
+                <MudText Typo="Typo.h6">Crear rol</MudText>
+                <MudTextField T="string" @bind-Value="roleName" Label="Nombre" />
+                @foreach(var permission in permissionCodes)
+                {
+                    <MudCheckBox T="bool" Value="@selected.Contains(permission)" ValueChanged="@((bool active)=>Toggle(permission,active))" Label="@permission" />
+                }
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@busy" OnClick="CreateRole">Crear rol</MudButton>
+                <MudText Typo="Typo.h6" Class="mt-4">Invitar usuario</MudText>
+                <MudSelect T="Guid?" @bind-Value="roleId" Label="Rol">
+                    @foreach(var role in roles.Where(r=>r.Name!="Owner"&&r.IsActive))
+                    {<MudSelectItem T="Guid?" Value="@((Guid?)role.Id)">@role.Name</MudSelectItem>}
+                </MudSelect>
+                <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" />
+                <MudButton Disabled="@busy" OnClick="Invite">Generar invitación</MudButton>
+                @if(inviteCode is not null){<MudAlert Severity="Severity.Info">Entrega este código por un canal privado; no vuelve a mostrarse: @inviteCode</MudAlert><MudButton OnClick="@(()=>inviteCode=null)">Ocultar código</MudButton>}
+            </MudPaper>
+        }
+        <MudText Typo="Typo.h6" Class="mt-4">Invitaciones</MudText>
+        <MudTable Items="@invitations" Dense="true">
+            <HeaderContent><MudTh>Correo</MudTh><MudTh>Estado</MudTh><MudTh>Vencimiento</MudTh><MudTh></MudTh></HeaderContent>
+            <RowTemplate><MudTd>@context.Email</MudTd><MudTd>@context.Status</MudTd><MudTd>@context.ExpiresAt.ToLocalTime()</MudTd><MudTd>
+                @if(IsOwner && context.Status=="PENDING"){<MudButton Disabled="@busy" OnClick="@(()=>Cancel(context.Id))">Cancelar</MudButton>}
+            </MudTd></RowTemplate>
+        </MudTable>
+    }
+    else{<MudAlert Severity="Severity.Warning">No tienes permisos para consultar usuarios.</MudAlert>}
+</MudContainer>
+@code{
+    private sealed record Member(Guid UserId,string Email,string FullName,Guid? RoleId,string? RoleName);
+    private sealed record Role(Guid Id,string Name,string? Description,bool IsActive);
+    private sealed record Invitation(Guid Id,string Email,Guid? RoleId,string Status,DateTimeOffset ExpiresAt);
+    private sealed record InviteResponse(Guid Id,string Token,DateTimeOffset ExpiresAt);
+    private Member[] members=[];private Role[] roles=[];private Invitation[] invitations=[];
+    private string[] permissionCodes=["roles.read","roles.manage","users.read","users.manage","tenant.manage"];
+    private HashSet<string> selected=new(StringComparer.Ordinal);
+    private string roleName="",email="";private Guid? roleId;private string? inviteCode,error;private bool busy;
+    private bool IsOwner=>Session.Tenant?.RoleName=="Owner";
+    protected override async Task OnInitializedAsync()=>await Load();
+    private void Toggle(string p,bool active){if(active)selected.Add(p);else selected.Remove(p);}
+    private async Task Load(){try{if(!Session.Has("users.read"))return;members=await Session.GetAsync<Member[]>("api/tenant/admin/members");invitations=await Session.GetAsync<Invitation[]>("api/tenant/admin/invitations");if(Session.Has("roles.read"))roles=await Session.GetAsync<Role[]>("api/tenant/roles");}catch{error="No se pudo cargar la administración.";} }
+    private async Task Change(HttpMethod method,string path,object? body=null){busy=true;error=null;try{using var r=await Session.SendAsync(method,path,body);r.EnsureSuccessStatusCode();await Load();}catch{error="Operación rechazada o no disponible.";}finally{busy=false;}}
+    private Task CreateRole()=>Change(HttpMethod.Post,"api/tenant/admin/roles",new {Name=roleName,Permissions=selected.ToArray()});
+    private Task Assign(Guid id)=>roleId.HasValue?Change(HttpMethod.Put,$"api/tenant/admin/members/{id}/role",new {RoleId=roleId.Value}):Task.CompletedTask;
+    private Task Remove(Guid id)=>Change(HttpMethod.Delete,$"api/tenant/admin/members/{id}");
+    private Task Cancel(Guid id)=>Change(HttpMethod.Delete,$"api/tenant/admin/invitations/{id}");
+    private async Task Invite(){if(!roleId.HasValue)return;busy=true;error=null;inviteCode=null;try{using var r=await Session.SendAsync(HttpMethod.Post,"api/tenant/admin/invitations",new {Email=email,RoleId=roleId.Value});r.EnsureSuccessStatusCode();inviteCode=(await r.Content.ReadFromJsonAsync<InviteResponse>())?.Token;await Load();}catch{error="No se pudo crear la invitación.";}finally{busy=false;}}
+}

@@ -102,6 +102,8 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                 WHERE id = @SessionId
                   AND user_id = @UserId
                   AND revoked_at IS NULL
+                  AND refresh_token_expires_at > now()
+                  AND EXISTS (SELECT 1 FROM Security.users u WHERE u.id = @UserId AND u.is_active)
                 LIMIT 1;";
 
             return await connection.QuerySingleOrDefaultAsync<UserSession>(

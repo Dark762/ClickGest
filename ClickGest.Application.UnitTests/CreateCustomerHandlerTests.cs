@@ -1,4 +1,4 @@
-﻿using ClickGest.Application.Features.Customers.Commands;
+using ClickGest.Application.Features.Customers.Commands;
 using ClickGest.Domain.Constants;
 using ClickGest.Domain.Entities;
 using ClickGest.Domain.Interfaces;
@@ -29,6 +29,7 @@ namespace ClickGest.Application.UnitTests
             _uowMock.Setup(u => u.Users).Returns(_userRepoMock.Object);
             _uowMock.Setup(u => u.TenantUsers).Returns(_tenantUserRepoMock.Object);
             _uowMock.Setup(u => u.Roles).Returns(_roleRepoMock.Object);
+            _roleRepoMock.Setup(r => r.GrantOwnerPermissionsAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<IDbTransaction?>())).Returns(Task.CompletedTask);
             _uowMock.Setup(u => u.AuditLogs).Returns(_auditRepoMock.Object);
 
             _customerRepoMock.Setup(r => r.ExistsByTaxIdAsync(It.IsAny<string>())).ReturnsAsync(false);

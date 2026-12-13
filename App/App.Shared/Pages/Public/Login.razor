@@ -1,7 +1,51 @@
-﻿@page "/login"
+@page "/login"
+@inject AuthSession Session
+@inject NavigationManager Navigation
 
-<h3>Login</h3>
-
+<MudContainer MaxWidth="MaxWidth.ExtraSmall" Class="mt-10">
+    <MudPaper Elevation="2" Class="pa-6">
+        <MudText Typo="Typo.h4">Accede a ClickGest</MudText>
+        <MudText Typo="Typo.body2" Class="mb-4">Gestiona tu empresa mayorista.</MudText>
+        <MudForm @ref="form">
+            <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" Required="true" Disabled="@busy" />
+            <MudTextField T="string" @bind-Value="enteredSecret" Label="Contraseña" InputType="InputType.Password" Required="true" Disabled="@busy" />
+            @if (options.Length > 0)
+            {
+                <MudSelect T="Guid?" @bind-Value="tenant" Label="Selecciona empresa" Required="true" Disabled="@busy">
+                    @foreach (var option in options)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)option.Id)">@option.CommercialName</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            <MudButton FullWidth="true" OnClick="Submit" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary" Class="mt-4">@(busy ? "Accediendo…" : "Iniciar sesión")</MudButton>
+        </MudForm>
+        @if(error is not null){<MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert>}
+        <MudButton Href="/customers/create" Class="mt-2">Registrar empresa</MudButton>
+        <MudButton Href="/invitations/accept">Aceptar invitación</MudButton>
+        <MudButton Href="/account/recovery">Recuperar contraseña</MudButton>
+        <MudButton Href="/account/verification">Verificar correo</MudButton>
+    </MudPaper>
+</MudContainer>
 @code {
-
+    private MudForm? form;
+    private string email="",enteredSecret="";
+    private Guid? tenant;
+    private AuthTenantOption[] options=[];
+    private bool busy;
+    private string? error;
+    private async Task Submit()
+    {
+        if(form is null)return;
+        await form.ValidateAsync(); if(!form.IsValid)return;
+        busy=true;error=null;
+        try
+        {
+            var reply=await Session.LoginAsync(email,enteredSecret,tenant);
+            if(reply.RequiresTenantSelection){options=reply.AvailableTenants;return;}
+            enteredSecret="";Navigation.NavigateTo("/main");
+        }
+        catch { error="No se pudo iniciar sesión. Comprueba tus datos.";enteredSecret="";tenant=null;options=[]; }
+        finally { busy=false; }
+    }
 }

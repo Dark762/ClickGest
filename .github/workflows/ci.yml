@@ -1,47 +1,50 @@
 name: CI
-
 on:
   push:
-    branches: [develop, main]
+    branches: [develop, main, 'phase-1/**']
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
-
 jobs:
   backend:
-    name: Backend build, tests and secret scan
+    name: Backend, Blazor, tests and secret scan
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: CHANGE_ME_CI_DISPOSABLE
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      CLICKGEST_TEST_CONNECTION: Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=CHANGE_ME_CI_DISPOSABLE
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-
-      - name: Restore API
-        run: dotnet restore ClickGest.API/ClickGest.API.csproj
-
       - name: Build API
-        run: dotnet build ClickGest.API/ClickGest.API.csproj -c Release --no-restore
-
+        run: dotnet build ClickGest.API/ClickGest.API.csproj -c Release
+      - name: Build Blazor
+        run: dotnet build App/App.Web/App.Web.csproj -c Release
       - name: Test unit tests
         run: dotnet test ClickGest.Application.UnitTests/ClickGest.Application.UnitTests.csproj -c Release
-
+      - name: Test PostgreSQL integration
+        run: dotnet test ClickGest.Infrastructure.IntegrationTests/ClickGest.Infrastructure.IntegrationTests.csproj -c Release
+      - name: Test HTTP API and tenancy
+        run: dotnet test ClickGest.WebAPI.FunctionalTests/ClickGest.WebAPI.FunctionalTests.csproj -c Release
       - name: Scan tracked files for secrets
         shell: pwsh
         run: ./scripts/check-secrets.ps1
-
-      # Integration and functional tests need a PostgreSQL service and are not
-      # wired yet. See docs/01-backlog-fase-0-1.md for the pending slice.

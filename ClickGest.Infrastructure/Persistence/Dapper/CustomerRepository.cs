@@ -1,4 +1,4 @@
-﻿using ClickGest.Domain.Entities;
+using ClickGest.Domain.Entities;
 using ClickGest.Domain.Interfaces;
 using ClickGest.Infrastructure.Persistence.Abstractions;
 using ClickGest.Shared.Abstractions;
@@ -88,7 +88,7 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
             const string sql = @"
                     SELECT EXISTS (
                         SELECT 1 FROM Management.customers
-                        WHERE contact_email = @Email
+                        WHERE lower(btrim(contact_email)) = lower(btrim(@Email))
                     );";
 
             return await connection.ExecuteScalarAsync<bool>(sql, new { Email = email });

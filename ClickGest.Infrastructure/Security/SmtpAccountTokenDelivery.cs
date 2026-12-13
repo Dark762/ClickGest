@@ -1,0 +1,23 @@
+using ClickGest.Application.Features.Accounts;
+using Microsoft.Extensions.Configuration;
+using System.Net;
+using System.Net.Mail;
+
+namespace ClickGest.Infrastructure.Security;
+
+/// <summary>Optional configured transactional mail transport. Credentials are provided by environment or User Secrets.</summary>
+public sealed class SmtpAccountTokenDelivery(IConfiguration configuration):IAccountTokenDelivery
+{
+    public bool IsConfigured=>!string.IsNullOrWhiteSpace(configuration["Mail:Host"])&&!string.IsNullOrWhiteSpace(configuration["Mail:From"]);
+    public async Task SendAsync(string email,string purpose,string token)
+    {
+        if(!IsConfigured)throw new InvalidOperationException("Mail delivery is not configured.");
+        using var smtp=new SmtpClient(configuration["Mail:Host"]!,configuration.GetValue("Mail:Port",587)){EnableSsl=true};
+        var username=configuration["Mail:Username"];
+        if(!string.IsNullOrWhiteSpace(username))smtp.Credentials=new NetworkCredential(username,configuration["Mail:Password"]);
+        bool verify=purpose=="verify";
+        using var msg=new MailMessage(configuration["Mail:From"]!,email,verify?"ClickGest: verifica tu correo":"ClickGest: recuperación de cuenta",
+            $"Introduce este código en ClickGest para {(verify?"verificar tu correo":"restablecer tu contraseña")}:\n\n{token}\n\nCaduca en 30 minutos. Si no lo solicitaste, ignora este mensaje.");
+        await smtp.SendMailAsync(msg);
+    }
+}

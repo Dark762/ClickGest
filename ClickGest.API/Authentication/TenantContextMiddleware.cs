@@ -28,7 +28,7 @@ namespace ClickGest.API.Authentication
             TenantContext tenantContext,
             IUserSessionRepository sessions,
             ITenantUserRepository memberships,
-            IRoleRepository roles)
+            IRoleRepository roles, IUserRepository users, IConfiguration configuration)
         {
             if (context.User.Identity?.IsAuthenticated != true)
             {
@@ -51,7 +51,7 @@ namespace ClickGest.API.Authentication
             }
 
             var session = await sessions.GetActiveByIdAsync(sessionId, userId);
-            if (session is null)
+            if (session is null || session.TenantId != tenantId)
             {
                 _logger.LogInformation(
                     "Sesion revocada o inexistente. UserId: {UserId}, SessionId: {SessionId}",
@@ -63,6 +63,15 @@ namespace ClickGest.API.Authentication
                 return;
             }
 
+            if (configuration.GetValue<bool>("Authentication:RequireVerifiedEmail"))
+            {
+                var account = await users.GetCredentialsByIdAsync(userId);
+                if (account is null || !account.EmailVerified)
+                {
+                    await RejectAsync(context, StatusCodes.Status403Forbidden, "Correo no verificado", "Verifica el correo para continuar.");
+                    return;
+                }
+            }
             var membership = await memberships.GetMembershipAsync(userId, tenantId);
             if (membership is null)
             {

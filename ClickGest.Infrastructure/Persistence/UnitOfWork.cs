@@ -1,4 +1,4 @@
-﻿using ClickGest.Domain.Interfaces;
+using ClickGest.Domain.Interfaces;
 using ClickGest.Shared.Abstractions;
 using System;
 using System.Collections.Generic;
@@ -92,6 +92,8 @@ namespace ClickGest.Infrastructure.Persistence
         {
             _transaction?.Dispose();
             _connection?.Dispose();
+            _transaction = null;
+            _connection = null;
         }
 
         

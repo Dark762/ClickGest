@@ -1,0 +1,40 @@
+@page "/admin/platform"
+@attribute [Authorize]
+@inject AuthSession Session
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-6">
+    <MudButton Href="/main">Volver</MudButton>
+    <MudText Typo="Typo.h4">Administración SaaS</MudText>
+    @if(error is not null){<MudAlert Severity="Severity.Warning">@error</MudAlert>}
+    <MudTable Items="@customers" Dense="true">
+        <HeaderContent><MudTh>Cliente SaaS</MudTh><MudTh>Plan</MudTh><MudTh>Estado</MudTh><MudTh>Acciones</MudTh></HeaderContent>
+        <RowTemplate><MudTd>@context.FullName</MudTd><MudTd>@context.PlanId</MudTd><MudTd>@context.StatusId / @(context.IsActive?"Activo":"Suspendido")</MudTd>
+            <MudTd><MudButton Disabled="@busy" OnClick="@(()=>Toggle(context))">@(context.IsActive?"Suspender":"Activar")</MudButton><MudButton Disabled="@busy" OnClick="@(()=>Choose(context))">Suscripción</MudButton></MudTd></RowTemplate>
+    </MudTable>
+    @if(editing is not null)
+    {
+        <MudPaper Class="pa-4 mt-4">
+            <MudText Typo="Typo.h6">Suscripción: @editing.FullName</MudText>
+            <MudSelect T="string" @bind-Value="plan" Label="Plan">@foreach(var p in plans){<MudSelectItem T="string" Value="@p.Id">@p.Name</MudSelectItem>}</MudSelect>
+            <MudSelect T="string" @bind-Value="status" Label="Estado">@foreach(var st in statuses){<MudSelectItem T="string" Value="@st">@st</MudSelectItem>}</MudSelect>
+            <MudDatePicker @bind-Date="end" Label="Fecha de vencimiento (opcional para plan activo)" Clearable="true" />
+            <MudButton Disabled="@busy" OnClick="SaveSubscription" Variant="Variant.Filled" Color="Color.Primary">Guardar</MudButton>
+            <MudButton OnClick="@(()=>editing=null)">Cancelar</MudButton>
+        </MudPaper>
+    }
+    <MudButton Disabled="@(offset==0||busy)" OnClick="Previous">Anterior</MudButton>
+    <MudButton Disabled="@(customers.Length<100||busy)" OnClick="Next">Siguiente</MudButton>
+</MudContainer>
+@code{
+    private sealed record Customer(Guid Id,string FullName,string ContactEmail,string? PlanId,string? StatusId,bool IsActive);
+    private sealed record Plan(string Id,string Name,int? MaxUsers,int? MaxTenants,decimal MonthlyPrice);
+    private Plan[] plans=[];private Customer? editing;private string plan="",status="";
+    private string[] statuses=["trialing","active","past_due","unpaid","canceled"];private DateTime? end;
+    private Customer[] customers=[];private string? error;private int offset;private bool busy;
+    protected override async Task OnInitializedAsync()=>await Load();
+    private async Task Load(){error=null;try{customers=await Session.GetAsync<Customer[]>($"api/platform/customers?offset={offset}");plans=await Session.GetAsync<Plan[]>("api/platform/plans");}catch{customers=[];error="Panel reservado a operadores de plataforma autorizados.";} }
+    private void Choose(Customer c){editing=c;plan=c.PlanId??"";status=c.StatusId??"";end=null;}
+    private async Task SaveSubscription(){if(editing is null)return;busy=true;try{DateTimeOffset? endDate=end.HasValue?new DateTimeOffset(end.Value.Date.AddDays(1).ToUniversalTime()):null;using var r=await Session.SendAsync(HttpMethod.Put,$"api/platform/customers/{editing.Id}/subscription",new {PlanId=plan,StatusId=status,EndDate=endDate});r.EnsureSuccessStatusCode();editing=null;await Load();}catch{error="No se pudo guardar la suscripción.";}finally{busy=false;}}
+    private async Task Previous(){offset=Math.Max(0,offset-100);await Load();}
+    private async Task Next(){offset+=100;await Load();}
+    private async Task Toggle(Customer c){busy=true;try{using var response=await Session.SendAsync(HttpMethod.Put,$"api/platform/customers/{c.Id}/status",new {IsActive=!c.IsActive});response.EnsureSuccessStatusCode();await Load();}catch{error="No se pudo cambiar el estado del cliente.";}finally{busy=false;}}
+}

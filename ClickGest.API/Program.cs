@@ -115,7 +115,17 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    foreach (var permission in ClickGest.Domain.Constants.PermissionCodes.All)
+        options.AddPolicy(permission, policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx =>
+            ctx.Resource is HttpContext http &&
+            http.RequestServices.GetRequiredService<ITenantContext>() is { IsResolved: true } tenant &&
+            tenant.Permissions.Contains(permission, StringComparer.Ordinal)));
+    options.AddPolicy("platform.admin", policy => policy.RequireAuthenticatedUser()
+        .AddRequirements(new PlatformAdminRequirement()));
+});
+builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, PlatformAdminHandler>();
 
 builder.Services.AddScoped<TenantContext>();
 builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());

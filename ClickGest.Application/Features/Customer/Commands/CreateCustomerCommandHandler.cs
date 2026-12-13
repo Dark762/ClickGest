@@ -1,4 +1,4 @@
-﻿using ClickGest.Domain.Constants;
+using ClickGest.Domain.Constants;
 using ClickGest.Domain.Entities;
 using ClickGest.Domain.Errors;
 using ClickGest.Domain.Interfaces;
@@ -41,7 +41,7 @@ namespace ClickGest.Application.Features.Customers.Commands
 
             RuleFor(x => x.UserFullName).NotEmpty().MaximumLength(100);
             RuleFor(x => x.UserEmail).NotEmpty().EmailAddress().MaximumLength(150);
-            RuleFor(x => x.Password).NotEmpty().MinimumLength(8)
+            RuleFor(x => x.Password).NotEmpty().MinimumLength(8).Must(value => value is not null && System.Text.Encoding.UTF8.GetByteCount(value) <= 72)
                 .WithMessage("La contraseña debe tener al menos 8 caracteres.");
         }
     }
@@ -73,7 +73,7 @@ namespace ClickGest.Application.Features.Customers.Commands
                     request.FullName,
                     request.TaxId,
                     request.DocumentTypeId,
-                    request.ContactEmail,
+                    request.ContactEmail.Trim().ToLowerInvariant(),
                     null
                 );
 
@@ -92,7 +92,7 @@ namespace ClickGest.Application.Features.Customers.Commands
                 var tenantId = await _uow.Tenants.AddAsync(tenant, _uow.Transaction);
 
                 var user = User.Create(
-                    email: request.UserEmail,
+                    email: request.UserEmail.Trim().ToLowerInvariant(),
                     passwordHash: hasher.Hash(request.Password),
                     fullName: request.UserFullName
                 );
@@ -106,6 +106,7 @@ namespace ClickGest.Application.Features.Customers.Commands
                 );
 
                 var roleId = await _uow.Roles.AddAsync(ownerRole, _uow.Transaction);
+                await _uow.Roles.GrantOwnerPermissionsAsync(tenantId, roleId, _uow.Transaction);
 
                 var tenantUser = new TenantUser
                 {

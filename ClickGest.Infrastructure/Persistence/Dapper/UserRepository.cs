@@ -1,4 +1,4 @@
-﻿using ClickGest.Domain.Entities;
+using ClickGest.Domain.Entities;
 using ClickGest.Domain.Interfaces;
 using ClickGest.Domain.ReadModels;
 using ClickGest.Shared.Abstractions;
@@ -54,7 +54,7 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
             const string sql = @"
                 SELECT EXISTS (
                     SELECT 1 FROM Security.users
-                    WHERE lower(email) = lower(@Email)
+                    WHERE lower(btrim(email)) = lower(btrim(@Email))
                 );";
 
             return await connection.ExecuteScalarAsync<bool>(sql, new { Email = email });
@@ -70,9 +70,10 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                     email AS Email,
                     password_hash AS PasswordHash,
                     full_name AS FullName,
-                    is_active AS IsActive
+                    is_active AS IsActive,
+                    (email_verified_at IS NOT NULL) AS EmailVerified
                 FROM Security.users
-                WHERE lower(email) = lower(@Email)
+                WHERE lower(btrim(email)) = lower(btrim(@Email))
                 LIMIT 1;";
 
             return await connection.QuerySingleOrDefaultAsync<UserCredentials>(
@@ -90,7 +91,8 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                     email AS Email,
                     password_hash AS PasswordHash,
                     full_name AS FullName,
-                    is_active AS IsActive
+                    is_active AS IsActive,
+                    (email_verified_at IS NOT NULL) AS EmailVerified
                 FROM Security.users
                 WHERE id = @Id
                 LIMIT 1;";
