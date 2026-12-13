@@ -1,15 +1,12 @@
-﻿using ClickGest.Application.Common;
+﻿using ClickGest.Domain.Constants;
 using ClickGest.Domain.Entities;
 using ClickGest.Domain.Errors;
 using ClickGest.Domain.Interfaces;
-using ClickGest.Shared.Abstractions;
+using ClickGest.Shared.Common;
 using ClickGest.Shared.Results;
-using ClickGest.Shared.Services;
 using FluentValidation;
 using MediatR;
-using System;
-using System.Collections.Generic;
-using System.Text;
+using System.Text.Json;
 
 namespace ClickGest.Application.Features.Customers.Commands
 {
@@ -35,13 +32,15 @@ namespace ClickGest.Application.Features.Customers.Commands
         {
             RuleFor(x => x.FullName).NotEmpty().MaximumLength(150);
             RuleFor(x => x.TaxId).NotEmpty().MaximumLength(20);
-            RuleFor(x => x.ContactEmail).NotEmpty().EmailAddress();
-
+            RuleFor(x => x.DocumentTypeId).NotEmpty().MaximumLength(10);
+            RuleFor(x => x.ContactEmail).NotEmpty().EmailAddress().MaximumLength(150);
 
             RuleFor(x => x.CommercialName).NotEmpty().MaximumLength(150);
+            RuleFor(x => x.TaxIdTenant).NotEmpty().MaximumLength(20);
             RuleFor(x => x.CountryId).NotEmpty().Length(2);
 
-            RuleFor(x => x.UserEmail).NotEmpty().EmailAddress();
+            RuleFor(x => x.UserFullName).NotEmpty().MaximumLength(100);
+            RuleFor(x => x.UserEmail).NotEmpty().EmailAddress().MaximumLength(150);
             RuleFor(x => x.Password).NotEmpty().MinimumLength(8)
                 .WithMessage("La contraseña debe tener al menos 8 caracteres.");
         }
@@ -49,23 +48,27 @@ namespace ClickGest.Application.Features.Customers.Commands
 
     public class CreateCustomerCommandHandler(IUnitOfWork _uow, IPasswordHasher hasher) : IRequestHandler<CreateCustomerCommand, Result<Guid>>
     {
-
-
         public async Task<Result<Guid>> Handle(CreateCustomerCommand request, CancellationToken cancellationToken)
         {
-            bool exists = await _uow.Customers.ExistsByTaxIdAsync(request.TaxId);
-
-            if (exists)
+            if (await _uow.Customers.ExistsByTaxIdAsync(request.TaxId))
             {
                 return Result<Guid>.Failure(CustomerErrors.AlreadyExists(request.TaxId));
             }
 
-            await _uow.BeginTransactionAsync();
+            if (await _uow.Customers.ExistsByContactEmailAsync(request.ContactEmail))
+            {
+                return Result<Guid>.Failure(CustomerErrors.ContactEmailAlreadyExists(request.ContactEmail));
+            }
 
+            if (await _uow.Users.ExistsByEmailAsync(request.UserEmail))
+            {
+                return Result<Guid>.Failure(UserErrors.EmailAlreadyExists(request.UserEmail));
+            }
+
+            await _uow.BeginTransactionAsync();
 
             try
             {
-
                 var customer = Customer.Create(
                     request.FullName,
                     request.TaxId,
@@ -88,34 +91,134 @@ namespace ClickGest.Application.Features.Customers.Commands
 
                 var tenantId = await _uow.Tenants.AddAsync(tenant, _uow.Transaction);
 
-                
-
                 var user = User.Create(
-                        email: request.UserEmail,
-                        passwordHash: hasher.Hash(request.Password),
-                        fullName : request.UserFullName
-                    );
+                    email: request.UserEmail,
+                    passwordHash: hasher.Hash(request.Password),
+                    fullName: request.UserFullName
+                );
 
                 var userId = await _uow.Users.AddAsync(user, _uow.Transaction);
+
+                var ownerRole = Role.Create(
+                    tenantId,
+                    RoleNames.Owner,
+                    "Propietario de la empresa"
+                );
+
+                var roleId = await _uow.Roles.AddAsync(ownerRole, _uow.Transaction);
 
                 var tenantUser = new TenantUser
                 {
                     TenantId = tenantId,
                     UserId = userId,
+                    RoleId = roleId,
                     JoinedAt = DateTimeOffset.UtcNow
                 };
 
                 await _uow.TenantUsers.AddAsync(tenantUser, _uow.Transaction);
 
+                await WriteAuditAsync(
+                    tenantId,
+                    userId,
+                    "Customer",
+                    customerId,
+                    new
+                    {
+                        customer.Id,
+                        customer.FullName,
+                        customer.TaxId,
+                        customer.DocumentTypeId,
+                        customer.ContactEmail,
+                        customer.PlanId,
+                        customer.StatusId,
+                        customer.TrialEndDate,
+                        customer.IsActive
+                    });
+
+                await WriteAuditAsync(
+                    tenantId,
+                    userId,
+                    "Tenant",
+                    tenantId,
+                    new
+                    {
+                        tenant.Id,
+                        tenant.CustomerId,
+                        tenant.CommercialName,
+                        tenant.LegalName,
+                        tenant.TaxId,
+                        tenant.DocumentTypeId,
+                        tenant.Address,
+                        tenant.CountryId,
+                        tenant.IsSubscriptionActive
+                    });
+
+                await WriteAuditAsync(
+                    tenantId,
+                    userId,
+                    "User",
+                    userId,
+                    new
+                    {
+                        user.Id,
+                        user.Email,
+                        user.FullName,
+                        user.IsActive
+                    });
+
+                await WriteAuditAsync(
+                    tenantId,
+                    userId,
+                    "Role",
+                    roleId,
+                    new
+                    {
+                        ownerRole.Id,
+                        ownerRole.TenantId,
+                        ownerRole.Name
+                    });
+
+                await WriteAuditAsync(
+                    tenantId,
+                    userId,
+                    "TenantUser",
+                    userId,
+                    new
+                    {
+                        tenantUser.TenantId,
+                        tenantUser.UserId,
+                        tenantUser.RoleId,
+                        tenantUser.JoinedAt
+                    });
+
                 await _uow.CommitAsync();
 
-                return Result<Guid>.Success(customer.Id);
+                return Result<Guid>.Success(customerId);
             }
             catch
             {
                 await _uow.RollbackAsync();
                 throw;
             }
+        }
+
+        private async Task WriteAuditAsync(
+            Guid tenantId,
+            Guid userId,
+            string entityName,
+            Guid entityId,
+            object values)
+        {
+            var log = AuditLog.Create(
+                tenantId,
+                userId,
+                AuditActions.Create,
+                entityName,
+                entityId,
+                null,
+                JsonSerializer.Serialize(values));
+
+            await _uow.AuditLogs.SaveAsync(log, _uow.Transaction);
         }
     }
 }

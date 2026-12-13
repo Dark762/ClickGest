@@ -1,12 +1,10 @@
 ﻿using ClickGest.Domain.Entities;
-using System;
-using System.Collections.Generic;
-using System.Text;
+using System.Data;
 
 namespace ClickGest.Domain.Interfaces
 {
     public interface IAuditLogRepository
     {
-        Task SaveAsync(AuditLog log);
+        Task SaveAsync(AuditLog log, IDbTransaction? transaction = null);
     }
 }

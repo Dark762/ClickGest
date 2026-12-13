@@ -9,5 +9,6 @@ namespace ClickGest.Domain.Interfaces
 {
     public interface IUserRepository : IGenericRepository<User>
     {
+        Task<bool> ExistsByEmailAsync(string email);
     }
 }

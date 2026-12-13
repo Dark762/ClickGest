@@ -52,21 +52,19 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                 );
                 RETURNING id";
 
-            var connection = transaction?.Connection ?? _connectionFactory.CreateConnection();
+            var connection = transaction?.Connection ?? await _connectionFactory.CreateConnectionAsync();
 
             try
             {
-                var id = await connection.QuerySingleAsync<Guid>(sql, entity);
-
-                await CommitEventsAsync(entity);
-
-                return id;
+                return await connection.QuerySingleAsync<Guid>(sql, entity, transaction);
             }
-            catch {
-                transaction?.Rollback();
-                throw;
+            finally
+            {
+                if (transaction is null)
+                {
+                    connection.Dispose();
+                }
             }
-            
         }
 
 
@@ -81,6 +79,19 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                     );";
 
             return await connection.ExecuteScalarAsync<bool>(sql, new { TaxId = taxId });
+        }
+
+        public async Task<bool> ExistsByContactEmailAsync(string email)
+        {
+            using var connection = _connectionFactory.CreateConnection();
+
+            const string sql = @"
+                    SELECT EXISTS (
+                        SELECT 1 FROM Management.customers
+                        WHERE contact_email = @Email
+                    );";
+
+            return await connection.ExecuteScalarAsync<bool>(sql, new { Email = email });
         }
 
     }

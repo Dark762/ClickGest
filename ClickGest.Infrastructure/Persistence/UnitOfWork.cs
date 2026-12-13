@@ -18,6 +18,8 @@ namespace ClickGest.Infrastructure.Persistence
         public ITenantRepository Tenants { get; }
         public IUserRepository Users { get; }
         public ITenantUserRepository TenantUsers { get; }
+        public IRoleRepository Roles { get; }
+        public IAuditLogRepository AuditLogs { get; }
 
         public IDbTransaction? Transaction => _transaction;
 
@@ -26,13 +28,17 @@ namespace ClickGest.Infrastructure.Persistence
         ICustomerRepository customers,
         ITenantRepository tenants,
         IUserRepository users,
-        ITenantUserRepository tenantUsers)
+        ITenantUserRepository tenantUsers,
+        IRoleRepository roles,
+        IAuditLogRepository auditLogs)
         {
             _connectionFactory = connectionFactory;
             Customers = customers;
             Tenants = tenants;
             Users = users;
             TenantUsers = tenantUsers;
+            Roles = roles;
+            AuditLogs = auditLogs;
         }
 
         public async Task BeginTransactionAsync()
@@ -41,22 +47,42 @@ namespace ClickGest.Infrastructure.Persistence
             _transaction = _connection.BeginTransaction();
         }
 
-        public async Task CommitAsync()
+        public Task CommitAsync()
         {
+            if (_transaction is null)
+            {
+                return Task.CompletedTask;
+            }
+
             try
             {
-                _transaction?.Commit();
+                _transaction.Commit();
             }
             finally
             {
                 Dispose();
             }
+
+            return Task.CompletedTask;
         }
 
-        public async Task RollbackAsync()
+        public Task RollbackAsync()
         {
-            _transaction?.Rollback();
-            Dispose();
+            if (_transaction is null)
+            {
+                return Task.CompletedTask;
+            }
+
+            try
+            {
+                _transaction.Rollback();
+            }
+            finally
+            {
+                Dispose();
+            }
+
+            return Task.CompletedTask;
         }
 
         public void Dispose()

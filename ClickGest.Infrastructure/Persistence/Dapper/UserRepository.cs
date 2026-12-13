@@ -35,17 +35,28 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
 
             try
             {
-                var id = await connection.ExecuteScalarAsync<Guid>(sql, entity, transaction);
-
-                await CommitEventsAsync(entity);
-
-                return id;
+                return await connection.ExecuteScalarAsync<Guid>(sql, entity, transaction);
             }
-            catch
+            finally
             {
-                transaction?.Rollback();
-                throw;
+                if (transaction is null)
+                {
+                    connection.Dispose();
+                }
             }
+        }
+
+        public async Task<bool> ExistsByEmailAsync(string email)
+        {
+            using var connection = _connectionFactory.CreateConnection();
+
+            const string sql = @"
+                SELECT EXISTS (
+                    SELECT 1 FROM Security.users
+                    WHERE lower(email) = lower(@Email)
+                );";
+
+            return await connection.ExecuteScalarAsync<bool>(sql, new { Email = email });
         }
     }
 }

@@ -76,9 +76,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseExceptionHandler();
 app.UseCors("HealthCheckCorsPolicy"); // Activamos CORS antes de los endpoints
 app.UseAuthorization();
-app.UseExceptionHandler();
 
 // -------------------------------------------------------------
 // 4. MAPEO DE ENDRPOINTS (El orden exacto de enrutamiento)

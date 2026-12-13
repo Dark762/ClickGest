@@ -25,6 +25,7 @@ namespace ClickGest.Infrastructure
             services.AddScoped<ITenantRepository, TenantRepository>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<ITenantUserRepository, TenantUserRepository>();
+            services.AddScoped<IRoleRepository, RoleRepository>();
             services.AddScoped<IAuditLogRepository, AuditLogRepository>();
 
             services.AddScoped<IUnitOfWork, UnitOfWork>();

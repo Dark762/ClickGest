@@ -2,9 +2,7 @@
 using ClickGest.Domain.Interfaces;
 using ClickGest.Shared.Abstractions;
 using Dapper;
-using System;
-using System.Collections.Generic;
-using System.Text;
+using System.Data;
 
 namespace ClickGest.Infrastructure.Persistence.Dapper
 {
@@ -17,10 +15,8 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
             _connectionFactory = connectionFactory;
         }
 
-        public async Task SaveAsync(AuditLog log)
+        public async Task SaveAsync(AuditLog log, IDbTransaction? transaction = null)
         {
-            using var connection = _connectionFactory.CreateConnection();
-
             const string sql = @"
                                 INSERT INTO Security.""audit_logs"" (
                                     id, tenant_id, user_id, action_id, entity_name, 
@@ -30,7 +26,19 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                                     @EntityId, @OldValues::jsonb, @NewValues::jsonb, @CreatedAt
                                 )";
 
-            await connection.ExecuteAsync(sql, log);
+            var connection = transaction?.Connection ?? await _connectionFactory.CreateConnectionAsync();
+
+            try
+            {
+                await connection.ExecuteAsync(sql, log, transaction);
+            }
+            finally
+            {
+                if (transaction is null)
+                {
+                    connection.Dispose();
+                }
+            }
         }
 
         

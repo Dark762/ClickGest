@@ -1,5 +1,5 @@
 ﻿using ClickGest.Application.Behaviors;
-using ClickGest.Application.Common;
+using ClickGest.Shared.Common;
 using ClickGest.Application.EventHandlers;
 using ClickGest.Shared.Abstractions;
 using ClickGest.Shared.Services;

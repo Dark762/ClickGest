@@ -11,14 +11,14 @@ namespace ClickGest.Application.EventHandlers
 {
     public class AuditHandler : INotificationHandler<IAuditableEvent>
     {
-        private readonly IAuditLogRepository _auditRepo;
+        private readonly IUnitOfWork _uow;
 
-        public AuditHandler(IAuditLogRepository auditRepo) => _auditRepo = auditRepo;
+        public AuditHandler(IUnitOfWork uow) => _uow = uow;
 
         public async Task Handle(IAuditableEvent notification, CancellationToken cancellationToken)
         {
             var log = AuditLog.Create(
-            notification.TenantId, 
+            notification.TenantId,
             notification.UserId,
             notification.ActionId,
             notification.EntityName,
@@ -27,7 +27,7 @@ namespace ClickGest.Application.EventHandlers
             notification.NewValues != null ? JsonSerializer.Serialize(notification.NewValues) : null
         );
 
-            await _auditRepo.SaveAsync(log);
+            await _uow.AuditLogs.SaveAsync(log, _uow.Transaction);
         }
     }
 }

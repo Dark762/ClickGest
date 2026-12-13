@@ -11,6 +11,8 @@ namespace ClickGest.Domain.Interfaces
         ITenantRepository Tenants { get; }
         IUserRepository Users { get; }
         ITenantUserRepository TenantUsers { get; }
+        IRoleRepository Roles { get; }
+        IAuditLogRepository AuditLogs { get; }
 
         IDbTransaction? Transaction { get; }
 

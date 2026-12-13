@@ -1,4 +1,4 @@
-﻿using ClickGest.Application.Common;
+﻿using ClickGest.Shared.Common;
 using ClickGest.Shared.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

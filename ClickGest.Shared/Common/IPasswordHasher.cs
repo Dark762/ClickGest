@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace ClickGest.Application.Common
+namespace ClickGest.Shared.Common
 {
     public interface IPasswordHasher
     {

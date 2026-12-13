@@ -8,11 +8,18 @@ EXPOSE 8080
 EXPOSE 8081
 
 
-# This stage is used to build the service project
+# This stage is used to build the service project.
+# Copy every project file referenced by the solution before restoring so that
+# the modular build works without relying on files copied later.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["ClickGest.API/ClickGest.API.csproj", "ClickGest.API/"]
+COPY ["ClickGest.Infrastructure/ClickGest.Infrastructure.csproj", "ClickGest.Infrastructure/"]
+COPY ["ClickGest.Application/ClickGest.Application.csproj", "ClickGest.Application/"]
+COPY ["ClickGest.Domain/ClickGest.Domain.csproj", "ClickGest.Domain/"]
+COPY ["ClickGest.Shared/ClickGest.Shared.csproj", "ClickGest.Shared/"]
+COPY ["ClickGest.ServiceDefaults/ClickGest.ServiceDefaults.csproj", "ClickGest.ServiceDefaults/"]
 RUN dotnet restore "./ClickGest.API/ClickGest.API.csproj"
 COPY . .
 WORKDIR "/src/ClickGest.API"

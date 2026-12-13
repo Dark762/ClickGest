@@ -14,5 +14,16 @@ namespace ClickGest.Domain.Entities
 
         // Propiedad de navegación para Dapper (Opcional)
         public List<Permission> Permissions { get; set; } = new();
+
+        public static Role Create(Guid tenantId, string name, string? description = null)
+        {
+            return new Role
+            {
+                TenantId = tenantId,
+                Name = name,
+                Description = description,
+                IsActive = true
+            };
+        }
     }
 }

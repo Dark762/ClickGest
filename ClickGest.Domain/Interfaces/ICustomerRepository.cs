@@ -10,5 +10,6 @@ namespace ClickGest.Domain.Interfaces
     public interface ICustomerRepository : IGenericRepository<Customer>
     {
         Task<bool> ExistsByTaxIdAsync(string taxId);
+        Task<bool> ExistsByContactEmailAsync(string email);
     }
 }

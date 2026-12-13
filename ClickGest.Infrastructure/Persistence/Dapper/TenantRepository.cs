@@ -32,21 +32,14 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
 
             try
             {
-                var id = await connection.QuerySingleAsync<Guid>(sql, entity);
-
-
-                await CommitEventsAsync(entity);
-
-                return id;
-            }
-            catch
-            {
-                transaction?.Rollback();
-                throw;
+                return await connection.QuerySingleAsync<Guid>(sql, entity, transaction);
             }
             finally
             {
-                if (transaction == null) connection.Dispose();
+                if (transaction is null)
+                {
+                    connection.Dispose();
+                }
             }
 
            

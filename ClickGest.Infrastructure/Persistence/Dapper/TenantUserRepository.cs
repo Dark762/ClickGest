@@ -30,10 +30,12 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
             {
                 await connection.ExecuteAsync(sql, entity, transaction);
             }
-            catch
+            finally
             {
-                transaction?.Rollback();
-                throw;
+                if (transaction is null)
+                {
+                    connection.Dispose();
+                }
             }
         }
     }

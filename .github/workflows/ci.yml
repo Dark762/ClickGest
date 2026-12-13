@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  backend:
+    name: Backend build, tests and secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore API
+        run: dotnet restore ClickGest.API/ClickGest.API.csproj
+
+      - name: Build API
+        run: dotnet build ClickGest.API/ClickGest.API.csproj -c Release --no-restore
+
+      - name: Test unit tests
+        run: dotnet test ClickGest.Application.UnitTests/ClickGest.Application.UnitTests.csproj -c Release
+
+      - name: Scan tracked files for secrets
+        shell: pwsh
+        run: ./scripts/check-secrets.ps1
+
+      # Integration and functional tests need a PostgreSQL service and are not
+      # wired yet. See docs/01-backlog-fase-0-1.md for the pending slice.

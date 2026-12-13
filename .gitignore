@@ -47,10 +47,17 @@ packages/
 # secrets / local configuration
 appsettings.Local.json
 appsettings.*.local.json
+appsettings.Production.json
 secrets.json
+*.secrets.json
 *.user.secrets
 .env
 .env.*
+*.pfx
+*.p12
+*.snk
+*.key
+*.pem
 
 # Publish / deployment
 publish/

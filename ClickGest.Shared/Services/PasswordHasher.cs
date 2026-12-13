@@ -1,4 +1,4 @@
-﻿using ClickGest.Application.Common;
+﻿using ClickGest.Shared.Common;
 using System;
 using System.Collections.Generic;
 using System.Text;

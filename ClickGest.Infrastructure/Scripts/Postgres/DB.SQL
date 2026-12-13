@@ -238,7 +238,8 @@ CREATE TABLE Security."roles" (
     "name" VARCHAR(50) NOT NULL, 
     "description" VARCHAR(255),
     "is_active" BOOLEAN DEFAULT TRUE,
-    "created_at" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    "created_at" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "uq_roles_tenant_name" UNIQUE ("tenant_id", "name")
 );
 
 CREATE TABLE Security."role_permissions" (
