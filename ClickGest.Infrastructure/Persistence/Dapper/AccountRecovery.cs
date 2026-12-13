@@ -39,7 +39,7 @@ public sealed class AccountRecovery(IDbConnectionFactory factory,IPasswordHasher
         var row=await c.QuerySingleOrDefaultAsync<TokenRow>("""
             UPDATE Security.account_tokens SET used_at=now()
             WHERE token_hash=@Hash AND purpose=@Purpose AND used_at IS NULL AND expires_at>now()
-            RETURNING id,user_id
+            RETURNING id AS Id,user_id AS UserId
             """,new {Hash=Hash(token),Purpose=purpose},tx);
         if(row is null)return false;
         if(purpose=="verify")
