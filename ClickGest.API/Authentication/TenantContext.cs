@@ -1,0 +1,40 @@
+using ClickGest.Application.Common;
+
+namespace ClickGest.API.Authentication
+{
+    /// <summary>
+    /// Request-scoped tenant context. It is populated by
+    /// <see cref="TenantContextMiddleware"/> after validating the JWT session and the
+    /// live TenantUser membership.
+    /// </summary>
+    public sealed class TenantContext : ITenantContext
+    {
+        public bool IsResolved { get; private set; }
+        public Guid UserId { get; private set; }
+        public Guid TenantId { get; private set; }
+        public Guid SessionId { get; private set; }
+        public Guid RoleId { get; private set; }
+        public string RoleName { get; private set; } = string.Empty;
+        public string Email { get; private set; } = string.Empty;
+        public IReadOnlyCollection<string> Permissions { get; private set; } = Array.Empty<string>();
+
+        public void Resolve(
+            Guid userId,
+            Guid tenantId,
+            Guid sessionId,
+            Guid roleId,
+            string roleName,
+            string email,
+            IReadOnlyCollection<string> permissions)
+        {
+            UserId = userId;
+            TenantId = tenantId;
+            SessionId = sessionId;
+            RoleId = roleId;
+            RoleName = roleName;
+            Email = email;
+            Permissions = permissions;
+            IsResolved = true;
+        }
+    }
+}
