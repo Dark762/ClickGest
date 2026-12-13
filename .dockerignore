@@ -28,3 +28,11 @@ README.md
 !.git/config
 !.git/packed-refs
 !.git/refs/heads/**
+**/appsettings.Private.json
+**/appsettings.*.Private.json
+**/appsettings.Private.*.json
+**/appsettings.Local.json
+**/appsettings.*.local.json
+**/secrets.json
+**/*.secrets.json
+**/.local

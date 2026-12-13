@@ -1,11 +1,13 @@
+using ClickGest.Shared.Extensions;
 using Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
+builder.Configuration.AddSharedSettings(builder.Environment, "AppHost");
 
 // PostgreSQL is external (local service or managed server). The connection string is
 // read from ConnectionStrings:clickgest (User Secrets or environment variables).
-// See appsettings.Example.json and README.md for the expected format.
+// See ClickGest.Shared/Configuration/AppHost and README.md for the expected format.
 var clickgestDb = builder.AddConnectionString("clickgest");
 
 var api = builder.AddProject<Projects.ClickGest_API>("api")

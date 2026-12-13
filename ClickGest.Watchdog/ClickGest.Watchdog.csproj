@@ -10,4 +10,15 @@
     <ProjectReference Include="..\ClickGest.ServiceDefaults\ClickGest.ServiceDefaults.csproj" />
   </ItemGroup>
 
+
+  <!-- Explicit allowlist: private/example files are never copied to build or publish output. -->
+  <ItemGroup>
+    <Content Include="..\ClickGest.Shared\Configuration\Global\appsettings.json;..\ClickGest.Shared\Configuration\Global\appsettings.Development.json;..\ClickGest.Shared\Configuration\Global\appsettings.Staging.json;..\ClickGest.Shared\Configuration\Global\appsettings.Production.json" Link="Configuration\Global\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\ClickGest.Shared\Configuration\Watchdog\appsettings.json;..\ClickGest.Shared\Configuration\Watchdog\appsettings.Development.json;..\ClickGest.Shared\Configuration\Watchdog\appsettings.Staging.json;..\ClickGest.Shared\Configuration\Watchdog\appsettings.Production.json" Link="Configuration\Watchdog\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClickGest.Shared\ClickGest.Shared.csproj" />
+  </ItemGroup>
+
 </Project>

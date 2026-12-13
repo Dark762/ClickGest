@@ -57,34 +57,37 @@ servicio PostgreSQL del sistema:
 La contraseña generada se guarda en `.local/postgres/password.txt` (no versionada).
 `init` solo actúa sobre ese clúster aislado; `reset` lo recrea desde cero.
 
-## Configuración local sin secretos
+## Configuración centralizada por servicio y entorno
 
-Los `appsettings*.json` versionados solo contienen placeholders (`CHANGE_ME`). La cadena
-real se configura con User Secrets o variables de entorno. `secrets` ejecuta:
+Los valores versionados viven en [`ClickGest.Shared/Configuration`](ClickGest.Shared/Configuration).
+Cada servicio servidor carga solo `Global` y su carpeta: `API`, `Web`,
+`AppHost` o `Watchdog`. Las aplicaciones WebAssembly y MAUI no reciben esos archivos.
 
-```powershell
-$dbPassword = (Get-Content .local/postgres/password.txt -Raw).Trim()
-$cs = "Host=localhost;Port=55432;Database=clickgest;Username=clickgest;Password=${dbPassword}"
-
-dotnet user-secrets set "ConnectionStrings:clickgest" $cs --project ClickGest.AppHost
-dotnet user-secrets set "ConnectionStrings:clickgest" $cs --project ClickGest.API
-```
-
-El AppHost inyecta la cadena en la API; el secreto de `ClickGest.API` permite ejecutar la
-API de forma independiente. Alternativa por entorno (CI, contenedores, servidor):
+Para configurar el desarrollo local sin depender de User Secrets, copia las plantillas
+**solo si los archivos privados todavía no existen**, desde la raíz de la solución:
 
 ```powershell
-$env:ConnectionStrings__clickgest = "Host=localhost;Database=clickgest;Username=postgres;Password=CHANGE_ME"
+$root = "ClickGest.Shared/Configuration"
+foreach ($area in @("API", "AppHost")) {
+    $destination = "$root/$area/appsettings.Private.json"
+    if (-not (Test-Path $destination)) {
+        Copy-Item "$root/$area/appsettings.Private.Example.json" $destination
+    }
+}
 ```
 
-`ClickGest.Shared/appsettings.global.json` se copia a todos los builds y se carga al
-final, por eso **no contiene la cadena `clickgest`**: así User Secrets y las variables de
-entorno pueden sobrescribirla.
+Edita los archivos privados de API y AppHost con la conexión real a PostgreSQL. La API
+requiere además una clave JWT aleatoria de al menos 32 bytes. Puedes generarla con
+`RandomNumberGenerator` (no reutilices el valor `CHANGE_ME` de la plantilla). Si usas
+Aspire, AppHost inyecta la conexión PostgreSQL en API; la conexión de API permite
+ejecutarla también sin Aspire. Los archivos privados de cada servicio son ignorados
+por Git y nunca se copian al publicar.
 
-Las plantillas inocuas están en:
-
-- [`ClickGest.API/appsettings.Example.json`](ClickGest.API/appsettings.Example.json)
-- [`ClickGest.AppHost/appsettings.Example.json`](ClickGest.AppHost/appsettings.Example.json)
+Los User Secrets existentes y las variables de entorno siguen siendo compatibles y
+tienen prioridad sobre los archivos JSON. El comando opcional
+`scripts/postgres-local.ps1 secrets` conserva su comportamiento anterior.
+Para la guía de despliegue y orden de precedencia, consulta
+[`docs/03-configuracion-centralizada.md`](docs/03-configuracion-centralizada.md).
 
 > **Credenciales expuestas históricamente:** si alguna contraseña real estuvo en archivos
 > versionados, debe rotarse en PostgreSQL. No se reescribe el historial Git sin

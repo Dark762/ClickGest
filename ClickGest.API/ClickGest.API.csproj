@@ -29,4 +29,15 @@
     <Folder Include="logs\" />
   </ItemGroup>
 
+
+  <!-- Explicit allowlist: private/example files are never copied to build or publish output. -->
+  <ItemGroup>
+    <Content Include="..\ClickGest.Shared\Configuration\Global\appsettings.json;..\ClickGest.Shared\Configuration\Global\appsettings.Development.json;..\ClickGest.Shared\Configuration\Global\appsettings.Staging.json;..\ClickGest.Shared\Configuration\Global\appsettings.Production.json" Link="Configuration\Global\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\ClickGest.Shared\Configuration\API\appsettings.json;..\ClickGest.Shared\Configuration\API\appsettings.Development.json;..\ClickGest.Shared\Configuration\API\appsettings.Staging.json;..\ClickGest.Shared\Configuration\API\appsettings.Production.json" Link="Configuration\API\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClickGest.Shared\ClickGest.Shared.csproj" />
+  </ItemGroup>
+
 </Project>

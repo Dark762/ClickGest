@@ -20,4 +20,15 @@
     <PackageReference Include="Aspire.Hosting.Maui" Version="13.6.5-preview.1.26559.7" />
   </ItemGroup>
 
+
+  <!-- Explicit allowlist: private/example files are never copied to build or publish output. -->
+  <ItemGroup>
+    <Content Include="..\ClickGest.Shared\Configuration\Global\appsettings.json;..\ClickGest.Shared\Configuration\Global\appsettings.Development.json;..\ClickGest.Shared\Configuration\Global\appsettings.Staging.json;..\ClickGest.Shared\Configuration\Global\appsettings.Production.json" Link="Configuration\Global\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\ClickGest.Shared\Configuration\AppHost\appsettings.json;..\ClickGest.Shared\Configuration\AppHost\appsettings.Development.json;..\ClickGest.Shared\Configuration\AppHost\appsettings.Staging.json;..\ClickGest.Shared\Configuration\AppHost\appsettings.Production.json" Link="Configuration\AppHost\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClickGest.Shared\ClickGest.Shared.csproj" IsAspireProjectResource="false" />
+  </ItemGroup>
+
 </Project>

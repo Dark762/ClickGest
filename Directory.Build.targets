@@ -1,0 +1,10 @@
+<Project>
+  <!-- Defense in depth: even if a private file is created inside a Web SDK project,
+       never include it as a build/publish asset, resource, or MAUI asset. -->
+  <ItemGroup>
+    <Content Remove="**/appsettings.Private.json;**/appsettings.*.Private.json;**/appsettings.Private.*.json" />
+    <None Remove="**/appsettings.Private.json;**/appsettings.*.Private.json;**/appsettings.Private.*.json" />
+    <EmbeddedResource Remove="**/appsettings.Private.json;**/appsettings.*.Private.json;**/appsettings.Private.*.json" />
+    <MauiAsset Remove="**/appsettings.Private.json;**/appsettings.*.Private.json;**/appsettings.Private.*.json" />
+  </ItemGroup>
+</Project>

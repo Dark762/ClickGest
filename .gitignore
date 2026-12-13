@@ -51,6 +51,11 @@ packages/
 appsettings.Local.json
 appsettings.*.local.json
 appsettings.Production.json
+!ClickGest.Shared/Configuration/**/appsettings.Production.json
+appsettings.Private.json
+appsettings.*.Private.json
+appsettings.Private.*.json
+!ClickGest.Shared/Configuration/**/appsettings.Private.Example.json
 secrets.json
 *.secrets.json
 *.user.secrets
