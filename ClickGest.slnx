@@ -1,0 +1,29 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="D:/proyectos/ClickGest/ClickGest.API/ClickGest.API.csproj" Id="647832a5-21d7-431f-96d0-7e25c9ed7473" />
+    <Project Path="D:/proyectos/ClickGest/ClickGest.Application/ClickGest.Application.csproj" Id="1c8b0a6e-a31c-4f02-9e39-06ecfcc69d85" />
+    <Project Path="D:/proyectos/ClickGest/ClickGest.Domain/ClickGest.Domain.csproj" />
+    <Project Path="D:/proyectos/ClickGest/ClickGest.Infrastructure/ClickGest.Infrastructure.csproj" Id="f62dce3d-8f3c-42ce-9617-b2146de6bc28" />
+    <Project Path="D:/proyectos/ClickGest/ClickGest.Shared/ClickGest.Shared.csproj" Id="3d9428d1-1173-47c8-863c-af03da103561" />
+  </Folder>
+  <Folder Name="/src/Aspire/">
+    <Project Path="D:/proyectos/ClickGest/ClickGest.AppHost/ClickGest.AppHost.csproj" Id="2b9676c1-8156-4be0-82f2-5345fa9c7f6a" />
+    <Project Path="D:/proyectos/ClickGest/ClickGest.ServiceDefaults/ClickGest.ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/src/Presentation/">
+    <Project Path="D:/proyectos/ClickGest/App/App.Mobile/App.Mobile.csproj">
+      <Deploy Solution="Debug|*" />
+    </Project>
+    <Project Path="D:/proyectos/ClickGest/App/App.Shared/App.Shared.csproj" />
+    <Project Path="D:/proyectos/ClickGest/App/App.Web.Client/App.Web.Client.csproj" />
+    <Project Path="D:/proyectos/ClickGest/App/App.Web/App.Web.csproj" />
+  </Folder>
+  <Folder Name="/src/WatchDog/">
+    <Project Path="D:/proyectos/ClickGest/ClickGest.Watchdog/ClickGest.Watchdog.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="D:/proyectos/ClickGest/ClickGest.Application.UnitTests/ClickGest.Application.UnitTests.csproj" Id="a36378fb-b17f-4dd2-80d9-c3b1bab35ff8" />
+    <Project Path="D:/proyectos/ClickGest/ClickGest.Infrastructure.IntegrationTests/ClickGest.Infrastructure.IntegrationTests.csproj" Id="0e865fb6-0a31-4c65-a985-c61bf1dad873" />
+    <Project Path="D:/proyectos/ClickGest/ClickGest.WebAPI.FunctionalTests/ClickGest.WebAPI.FunctionalTests.csproj" Id="958a40c0-aa91-4bec-8d6a-fb932a92ca6f" />
+  </Folder>
+</Solution>

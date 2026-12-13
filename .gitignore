@@ -1,0 +1,100 @@
+# Build results
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+artifacts/
+TestResults/
+*.tlog
+*.log
+*.binlog
+
+# Visual Studio / VS Code / Rider
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userprefs
+*.sln.docstates
+*.VC.db
+*.opensdf
+*.opendb
+*.psess
+*.vsp
+*.vspx
+*.svclog
+
+# .NET
+*.dll
+*.exe
+*.pdb
+*.cache
+*.deps.json
+*.runtimeconfig.json
+*.nupkg
+*.tmp
+*.Backup.tmp
+project.lock.json
+project.fragment.lock.json
+packages/
+
+# NuGet
+*.nuget.props
+*.nuget.targets
+.nuget/
+
+# secrets / local configuration
+appsettings.Local.json
+appsettings.*.local.json
+secrets.json
+*.user.secrets
+.env
+.env.*
+
+# Publish / deployment
+publish/
+PublishProfiles/
+*.publishsettings
+*.pubxml
+*.azurePubxml
+*.zip
+*.war
+*.ear
+
+# MAUI / mobile
+App/App.Mobile/Platforms/Android/obj/
+App/App.Mobile/Platforms/Android/bin/
+App/App.Mobile/Platforms/iOS/obj/
+App/App.Mobile/Platforms/iOS/bin/
+App/App.Mobile/Platforms/MacCatalyst/obj/
+App/App.Mobile/Platforms/MacCatalyst/bin/
+App/App.Mobile/Platforms/Windows/obj/
+App/App.Mobile/Platforms/Windows/bin/
+*.apk
+*.aab
+*.ipa
+*.app
+*.dSYM/
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+
+# Node / frontend tooling
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# OS files
+Thumbs.db
+.DS_Store
+desktop.ini
+$RECYCLE.BIN/
+
+# Coverage / reports
+coverage/
+*.coverage
+*.coveragexml
+coverage.*.xml
+TrimNet/

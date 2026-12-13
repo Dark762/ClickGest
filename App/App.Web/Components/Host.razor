@@ -1,0 +1,32 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClickGest - ERP Multi-Empresa</title>
+    <base href="/" />
+    <ResourcePreloader />
+    <link rel="stylesheet" href="_content/App.Shared/app.css" />
+    <link rel="stylesheet" href="App.Web.styles.css" />
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
+
+    <link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css" />
+
+
+    <ImportMap />
+    <HeadOutlet @rendermode="RenderMode.InteractiveWebAssembly" />
+</head>
+
+<body>
+    <Routes @rendermode="RenderMode.InteractiveAuto" />
+    <ReconnectModal />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="/_content/MudBlazor/MudBlazor.min.js"></script>
+</body>
+
+</html>
+
+
