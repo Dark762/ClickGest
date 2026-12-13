@@ -48,7 +48,7 @@ autenticación y el aislamiento multi-tenant siguen siendo el siguiente bloque c
 | --- | --- |
 | `dotnet build ClickGest.AppHost/ClickGest.AppHost.csproj` (Debug y Release) | Correcto: 0 errores; `NU1902`/`NU1903` resueltos. Persisten 4 warnings preexistentes de MudBlazor en `Home.razor` |
 | `dotnet test ClickGest.Application.UnitTests/ClickGest.Application.UnitTests.csproj -c Release` | Correcto: 4 tests superados, 0 fallos |
-| `scripts/check-secrets.ps1` | Correcto: 159 archivos versionados, 0 hallazgos |
+| `scripts/check-secrets.ps1` | Correcto: 160 archivos versionados, 0 hallazgos |
 | Arranque real del AppHost | Dashboard `https://localhost:17127`; API `/health` Healthy (incluye `PostgreSql`); web `200` |
 | Onboarding real (API + PostgreSQL aislado 55432) | `201` + Guid; duplicado `409`; 1 cliente, tenant, usuario, rol `Owner`, membresía y 5 auditorías con `user_id` |
 | MAUI en ejecución | No verificado: sin emuladores Android/iOS disponibles |
