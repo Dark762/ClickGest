@@ -35,3 +35,10 @@ Pendientes operativos: verificación de SMTP real, pruebas de MAUI en Windows/An
 rotación de credenciales históricas por el propietario, resultados de CI y aprobación del PR.
 La versión de servidor requiere SMTP real y validación del flujo de recuperación/identidad antes
 de comercializar. El almacenamiento de sesión web se limita al circuito para no exponer tokens al navegador.
+
+CI del primer commit de esta rama (e23f0f2): compilación de API y Blazor, unitarias,
+integración PostgreSQL, pruebas HTTP y escaneo de secretos: correctos
+([ejecución](https://github.com/Dark762/ClickGest/actions/runs/49140051186)).
+La ampliación de cobertura añade pruebas unitarias de autenticación y autorización y
+pruebas con base real del código de verificación y recuperación mediante un capturador de
+correo de prueba; el SMTP real requiere configuración y prueba del propietario.
