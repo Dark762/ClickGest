@@ -27,15 +27,17 @@ namespace ClickGest.Application.Features.Auth.Refresh
         private readonly IUnitOfWork _uow;
         private readonly ITokenService _tokens;
         private readonly TimeProvider _timeProvider;
+        private readonly Microsoft.Extensions.Configuration.IConfiguration _configuration;
 
         public RefreshTokenCommandHandler(
             IUnitOfWork uow,
             ITokenService tokens,
-            TimeProvider timeProvider)
+            TimeProvider timeProvider, Microsoft.Extensions.Configuration.IConfiguration configuration)
         {
             _uow = uow;
             _tokens = tokens;
             _timeProvider = timeProvider;
+            _configuration = configuration;
         }
 
         public async Task<Result<LoginResponse>> Handle(
@@ -67,7 +69,8 @@ namespace ClickGest.Application.Features.Auth.Refresh
             }
 
             UserCredentials? user = await _uow.Users.GetCredentialsByIdAsync(existing.UserId);
-            if (user is null || !user.IsActive)
+            if (user is null || !user.IsActive ||
+                (string.Equals(_configuration["Authentication:RequireVerifiedEmail"], "true", StringComparison.OrdinalIgnoreCase) && !user.EmailVerified))
             {
                 await _uow.UserSessions.TryRevokeAsync(existing.Id, existing.UserId, now);
                 return Result<LoginResponse>.Failure(AuthErrors.InvalidCredentials);

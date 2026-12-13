@@ -24,7 +24,7 @@ namespace ClickGest.Application.Features.Auth.Login
         public LoginCommandValidator()
         {
             RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(150);
-            RuleFor(x => x.Password).NotEmpty().MaximumLength(200);
+            RuleFor(x => x.Password).NotEmpty().Must(value => value is not null && System.Text.Encoding.UTF8.GetByteCount(value) <= 72);
             RuleFor(x => x.IpAddress).MaximumLength(64);
             RuleFor(x => x.UserAgent).MaximumLength(512);
         }
@@ -41,17 +41,21 @@ namespace ClickGest.Application.Features.Auth.Login
         private readonly IPasswordHasher _hasher;
         private readonly ITokenService _tokens;
         private readonly TimeProvider _timeProvider;
+        private readonly Microsoft.Extensions.Logging.ILogger<LoginCommandHandler> _logger;
+        private readonly Microsoft.Extensions.Configuration.IConfiguration _configuration;
 
         public LoginCommandHandler(
             IUnitOfWork uow,
             IPasswordHasher hasher,
             ITokenService tokens,
-            TimeProvider timeProvider)
+            TimeProvider timeProvider, Microsoft.Extensions.Logging.ILogger<LoginCommandHandler> logger, Microsoft.Extensions.Configuration.IConfiguration configuration)
         {
             _uow = uow;
             _hasher = hasher;
             _tokens = tokens;
             _timeProvider = timeProvider;
+            _logger = logger;
+            _configuration = configuration;
         }
 
         public async Task<Result<LoginResponse>> Handle(LoginCommand request, CancellationToken cancellationToken)
@@ -63,8 +67,10 @@ namespace ClickGest.Application.Features.Auth.Login
             // through response timing.
             bool passwordValid = _hasher.Verify(request.Password, user?.PasswordHash ?? DummyHash);
 
-            if (user is null || !user.IsActive || !passwordValid)
+            if (user is null || !user.IsActive || !passwordValid ||
+                (string.Equals(_configuration["Authentication:RequireVerifiedEmail"], "true", StringComparison.OrdinalIgnoreCase) && !user.EmailVerified))
             {
+                Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(_logger, "Authentication failed");
                 return Result<LoginResponse>.Failure(AuthErrors.InvalidCredentials);
             }
 

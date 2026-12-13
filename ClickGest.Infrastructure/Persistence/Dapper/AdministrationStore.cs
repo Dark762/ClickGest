@@ -1,0 +1,197 @@
+using ClickGest.Application.Features.Administration;
+using ClickGest.Domain.Constants;
+using ClickGest.Shared.Abstractions;
+using ClickGest.Shared.Common;
+using Dapper;
+using System.Data;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace ClickGest.Infrastructure.Persistence.Dapper;
+
+/// <summary>Every tenant write is bound to the authenticated tenant. Platform writes
+/// have a distinct, explicitly provisioned operator and audit trail.</summary>
+public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordHasher passwords) : IAdministrationStore
+{
+    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    private const string OwnerCheck = """
+        SELECT EXISTS(SELECT 1 FROM Security.tenant_users tu JOIN Security.roles r
+        ON r.id=tu.role_id AND r.tenant_id=tu.tenant_id JOIN Security.users u ON u.id=tu.user_id
+        WHERE tu.tenant_id=@TenantId AND tu.user_id=@Actor AND r.name='Owner' AND r.is_active AND u.is_active)
+        """;
+    private static async Task Audit(IDbConnection c, IDbTransaction tx, Guid tenantId, Guid actor, string action, string entity, Guid id) =>
+        await c.ExecuteAsync("""
+            INSERT INTO Security.audit_logs(tenant_id,user_id,action_id,entity_name,entity_id)
+            VALUES(@TenantId,@Actor,@Action,@Entity,@Id)
+            """, new { TenantId=tenantId, Actor=actor, Action=action, Entity=entity, Id=id },tx);
+
+    public async Task<bool> IsPlatformAdminAsync(Guid userId)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.platform_admins a JOIN Security.users u ON u.id=a.user_id WHERE a.user_id=@UserId AND u.is_active)",new { UserId=userId });
+    }
+    public async Task<IReadOnlyList<CustomerAdminDto>> GetCustomersAsync(Guid actor,int offset)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return (await c.QueryAsync<CustomerAdminDto>("""
+            SELECT id,full_name,contact_email,plan_id,status_id,is_active FROM Management.customers
+            WHERE EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor)
+            ORDER BY id LIMIT 100 OFFSET @Offset
+            """,new { Actor=actor, Offset=Math.Max(0,offset) })).ToList();
+    }
+    public async Task<IReadOnlyList<PlanDto>> GetPlansAsync(Guid actor)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return (await c.QueryAsync<PlanDto>("""
+            SELECT id,name,max_users,max_tenants,monthly_price FROM Management.subscription_plans
+            WHERE EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor) ORDER BY monthly_price
+            """,new {Actor=actor})).ToList();
+    }
+    public async Task<bool> SetSubscriptionAsync(Guid actor,Guid customerId,SetSubscriptionRequest request)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        var n=await c.ExecuteAsync("""
+            UPDATE Management.customers SET plan_id=@PlanId,status_id=@StatusId,
+              subscription_end_date=@EndDate,
+              trial_end_date=CASE WHEN @StatusId='trialing' THEN @EndDate ELSE trial_end_date END,updated_at=now()
+            WHERE id=@CustomerId AND EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor)
+              AND EXISTS(SELECT 1 FROM Management.subscription_plans WHERE id=@PlanId)
+              AND EXISTS(SELECT 1 FROM Management.subscription_statuses WHERE id=@StatusId)
+            """,new {Actor=actor,CustomerId=customerId,request.PlanId,request.StatusId,request.EndDate},tx);
+        if(n==0)return false;
+        await c.ExecuteAsync("INSERT INTO Security.platform_audit(user_id,customer_id,action) VALUES(@Actor,@CustomerId,'subscription-change')",new {Actor=actor,CustomerId=customerId},tx);
+        tx.Commit();return true;
+    }
+    public async Task<bool> SetCustomerStatusAsync(Guid actor, Guid customerId,bool active)
+    {
+        using var c=await factory.CreateConnectionAsync(); using var tx=c.BeginTransaction();
+        var n=await c.ExecuteAsync("""
+            UPDATE Management.customers SET is_active=@Active, updated_at=now()
+            WHERE id=@CustomerId AND EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor)
+            """,new { Actor=actor,CustomerId=customerId,Active=active },tx);
+        if(n==0) return false;
+        await c.ExecuteAsync("INSERT INTO Security.platform_audit(user_id,customer_id,action) VALUES(@Actor,@CustomerId,@Action)",new { Actor=actor,CustomerId=customerId,Action=active?"activate":"suspend" },tx);
+        tx.Commit(); return true;
+    }
+    public async Task<IReadOnlyList<MemberDto>> GetMembersAsync(Guid tenantId)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return (await c.QueryAsync<MemberDto>("""
+            SELECT u.id AS UserId,u.email,u.full_name,tu.role_id,r.name AS RoleName
+            FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id
+            LEFT JOIN Security.roles r ON r.id=tu.role_id AND r.tenant_id=tu.tenant_id
+            WHERE tu.tenant_id=@TenantId ORDER BY u.email LIMIT 100
+            """,new { TenantId=tenantId })).ToList();
+    }
+    public async Task<IReadOnlyList<InvitationDto>> GetInvitationsAsync(Guid tenantId)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return (await c.QueryAsync<InvitationDto>("""
+            SELECT id,email,role_id,CASE WHEN status_id='PENDING' AND expires_at<=now() THEN 'EXPIRED' ELSE status_id END AS Status,expires_at
+            FROM Security.user_invitations WHERE tenant_id=@TenantId ORDER BY created_at DESC LIMIT 100
+            """,new { TenantId=tenantId })).ToList();
+    }
+    public async Task<Guid?> CreateRoleAsync(Guid tenantId, Guid actor, CreateRoleRequest request)
+    {
+        var name=request.Name.Trim();
+        if(name.Equals(RoleNames.Owner,StringComparison.OrdinalIgnoreCase) || request.Permissions.Any(p=>!PermissionCodes.All.Contains(p))) return null;
+        using var c=await factory.CreateConnectionAsync(); using var tx=c.BeginTransaction();
+        if(!await c.ExecuteScalarAsync<bool>(OwnerCheck,new {TenantId=tenantId,Actor=actor},tx)) return null;
+        var id=Guid.NewGuid();
+        await c.ExecuteAsync("INSERT INTO Security.roles(id,tenant_id,name) VALUES(@Id,@TenantId,@Name)",new {Id=id,TenantId=tenantId,Name=name},tx);
+        await c.ExecuteAsync("INSERT INTO Security.role_permissions(role_id,permission_id) SELECT @Id,id FROM Security.permissions WHERE code=ANY(@Codes) AND is_active",new {Id=id,Codes=request.Permissions.Distinct().ToArray()},tx);
+        await Audit(c,tx,tenantId,actor,AuditActions.Create,"Role",id);
+        tx.Commit(); return id;
+    }
+    public async Task<InviteResult?> InviteAsync(Guid tenantId,Guid actor,InviteRequest request)
+    {
+        using var c=await factory.CreateConnectionAsync(); using var tx=c.BeginTransaction();
+        if(!await c.ExecuteScalarAsync<bool>(OwnerCheck,new { TenantId=tenantId,Actor=actor },tx)) return null;
+        var roleValid=await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.roles WHERE id=@RoleId AND tenant_id=@TenantId AND is_active AND name<>'Owner')",new {request.RoleId,TenantId=tenantId},tx);
+        if(!roleValid) return null;
+        var id=Guid.NewGuid(); var token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32)); var expires=DateTimeOffset.UtcNow.AddDays(2);
+        await c.ExecuteAsync("""
+            INSERT INTO Security.user_invitations(id,tenant_id,role_id,email,token,invited_by,status_id,expires_at)
+            VALUES(@Id,@TenantId,@RoleId,@Email,@Hash,@Actor,'PENDING',@Expires)
+            """,new {Id=id,TenantId=tenantId,request.RoleId,Email=request.Email.Trim().ToLowerInvariant(),Hash=Hash(token),Actor=actor,Expires=expires},tx);
+        await Audit(c,tx,tenantId,actor,AuditActions.Create,"Invitation",id);
+        tx.Commit(); return new(id,token,expires);
+    }
+    private sealed record InviteRow(Guid Id,Guid TenantId,Guid RoleId,string Email);
+    private sealed record InviteUser(Guid Id,string PasswordHash,bool IsActive);
+    public async Task<bool> AcceptAsync(AcceptInviteRequest request)
+    {
+        using var c=await factory.CreateConnectionAsync(); using var tx=c.BeginTransaction();
+        var invite=await c.QuerySingleOrDefaultAsync<InviteRow>("""
+            SELECT i.id,i.tenant_id,i.role_id,i.email FROM Security.user_invitations i
+            JOIN Security.roles r ON r.id=i.role_id AND r.tenant_id=i.tenant_id
+            WHERE i.token=@Hash AND i.status_id='PENDING' AND i.expires_at>now()
+              AND r.is_active AND r.name<>'Owner' FOR UPDATE OF i
+            """,new {Hash=Hash(request.Token)},tx);
+        if(invite is null) return false;
+        // Serialize membership allocation per customer; the plan limit is enforced in the same transaction.
+        var max=await c.QuerySingleOrDefaultAsync<int?>("""
+            SELECT p.max_users FROM Management.tenants t JOIN Management.customers c ON c.id=t.customer_id
+            JOIN Management.subscription_plans p ON p.id=c.plan_id
+            WHERE t.id=@TenantId AND t.is_subscription_active AND c.is_active
+              AND ((c.status_id='trialing' AND c.trial_end_date>now()) OR (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now())))
+            FOR UPDATE OF c
+            """,new {invite.TenantId},tx);
+        if(max is null) return false;
+        var existing=await c.QuerySingleOrDefaultAsync<InviteUser>("SELECT id,password_hash,is_active FROM Security.users WHERE lower(btrim(email))=@Email",new {invite.Email},tx);
+        Guid userId;
+        if(existing is not null)
+        {
+            if(!existing.IsActive || !passwords.Verify(request.Password,existing.PasswordHash)) return false;
+            userId=existing.Id;
+        }
+        else
+        {
+            if(string.IsNullOrWhiteSpace(request.FullName)) return false;
+            userId=Guid.NewGuid();
+            await c.ExecuteAsync("INSERT INTO Security.users(id,email,password_hash,full_name) VALUES(@Id,@Email,@PasswordHash,@FullName)",
+                new {Id=userId,invite.Email,PasswordHash=passwords.Hash(request.Password),FullName=request.FullName.Trim()},tx);
+        }
+        if(await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.tenant_users WHERE tenant_id=@TenantId AND user_id=@UserId)",new {invite.TenantId,UserId=userId},tx)) return false;
+        var count=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.tenant_users WHERE tenant_id=@TenantId",new {invite.TenantId},tx);
+        if(max.Value>0 && count>=max.Value) return false;
+        await c.ExecuteAsync("INSERT INTO Security.tenant_users(tenant_id,user_id,role_id) VALUES(@TenantId,@UserId,@RoleId)",new {invite.TenantId,UserId=userId,invite.RoleId},tx);
+        await c.ExecuteAsync("UPDATE Security.user_invitations SET status_id='ACCEPTED',accepted_at=now() WHERE id=@Id",new {invite.Id},tx);
+        await Audit(c,tx,invite.TenantId,userId,AuditActions.Create,"TenantUser",userId);
+        tx.Commit(); return true;
+    }
+    public async Task<bool> AssignRoleAsync(Guid tenantId, Guid actor, Guid userId, Guid roleId)
+    {
+        using var c=await factory.CreateConnectionAsync(); using var tx=c.BeginTransaction();
+        if(!await c.ExecuteScalarAsync<bool>(OwnerCheck,new {TenantId=tenantId,Actor=actor},tx)) return false;
+        var n=await c.ExecuteAsync("""
+            UPDATE Security.tenant_users tu SET role_id=@RoleId
+            FROM Security.roles old,Security.roles next
+            WHERE tu.tenant_id=@TenantId AND tu.user_id=@UserId AND old.id=tu.role_id
+              AND old.tenant_id=tu.tenant_id AND old.name<>'Owner' AND next.id=@RoleId
+              AND next.tenant_id=tu.tenant_id AND next.is_active AND next.name<>'Owner'
+            """,new {TenantId=tenantId,UserId=userId,RoleId=roleId},tx);
+        if(n==0)return false;
+        await Audit(c,tx,tenantId,actor,AuditActions.Update,"TenantUser",userId);tx.Commit();return true;
+    }
+    public async Task<bool> RemoveMemberAsync(Guid tenantId,Guid actor,Guid userId)
+    {
+        using var c=await factory.CreateConnectionAsync(); using var tx=c.BeginTransaction();
+        if(!await c.ExecuteScalarAsync<bool>(OwnerCheck,new {TenantId=tenantId,Actor=actor},tx)) return false;
+        var n=await c.ExecuteAsync("""
+            DELETE FROM Security.tenant_users tu USING Security.roles r
+            WHERE tu.tenant_id=@TenantId AND tu.user_id=@UserId AND r.id=tu.role_id AND r.tenant_id=tu.tenant_id AND r.name<>'Owner'
+            """,new {TenantId=tenantId,UserId=userId},tx);
+        if(n==0)return false;
+        await c.ExecuteAsync("UPDATE Security.user_sessions SET revoked_at=now() WHERE tenant_id=@TenantId AND user_id=@UserId AND revoked_at IS NULL",new {TenantId=tenantId,UserId=userId},tx);
+        await Audit(c,tx,tenantId,actor,AuditActions.Delete,"TenantUser",userId);tx.Commit();return true;
+    }
+    public async Task<bool> CancelInviteAsync(Guid tenantId,Guid actor,Guid inviteId)
+    {
+        using var c=await factory.CreateConnectionAsync(); using var tx=c.BeginTransaction();
+        if(!await c.ExecuteScalarAsync<bool>(OwnerCheck,new {TenantId=tenantId,Actor=actor},tx)) return false;
+        var n=await c.ExecuteAsync("UPDATE Security.user_invitations SET status_id='CANCELED' WHERE id=@Id AND tenant_id=@TenantId AND status_id='PENDING'",new {Id=inviteId,TenantId=tenantId},tx);
+        if(n==0)return false;
+        await Audit(c,tx,tenantId,actor,AuditActions.Update,"Invitation",inviteId);tx.Commit();return true;
+    }
+}

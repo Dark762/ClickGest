@@ -80,3 +80,10 @@ F1-09 (tenant en servidor) --> F1-10 (repos con tenant) --> F1-11 (tests A/B)
 - [ ] Tenant resuelto en servidor y repositorios con ámbito.
 - [ ] Pruebas de integración con PostgreSQL y aislamiento A/B.
 - [ ] Documentación de API/auth y matriz de permisos.
+
+## Actualización de cierre
+
+Este backlog conserva los estados de la revisión inicial. Para el corte posterior de implementación
+de autenticación, RBAC, administración, pruebas y UI, ver [02-cierre-fase-1.md](02-cierre-fase-1.md).
+La fase se considera cerrada cuando CI y las verificaciones de plataforma/SMTP sean confirmadas,
+no solo por el mensaje de commit.

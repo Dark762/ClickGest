@@ -1,4 +1,5 @@
-﻿using App.Shared.Services;
+using Microsoft.AspNetCore.Components.Authorization;
+using App.Shared.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MudBlazor.Services;
@@ -26,6 +27,12 @@ public static class MauiProgram
         var apiBaseUrl = ResolveApiBaseUrl(builder.Configuration);
 
         builder.Services.AddHttpClient<CustomerApiClient>(client => client.BaseAddress = new Uri(apiBaseUrl));
+        builder.Services.AddAuthorizationCore();
+        builder.Services.AddCascadingAuthenticationState();
+        builder.Services.AddScoped<ISessionStore, App.Mobile.MauiSessionStore>();
+        builder.Services.AddHttpClient("ClickGest", client => client.BaseAddress = new Uri(apiBaseUrl));
+        builder.Services.AddScoped(sp => new AuthSession(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ClickGest"), sp.GetRequiredService<ISessionStore>()));
+        builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<AuthSession>());
 
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();

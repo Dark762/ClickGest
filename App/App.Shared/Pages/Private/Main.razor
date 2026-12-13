@@ -1,7 +1,23 @@
-﻿@page "/main"
+@page "/main"
+@attribute [Authorize]
+@inject AuthSession Session
+@inject NavigationManager Nav
 
-<h3>Main</h3>
-
-@code {
-
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+        <div><MudText Typo="Typo.h4">@Session.Tenant?.CommercialName</MudText><MudText>Bienvenido, @Session.User?.FullName</MudText></div>
+        <MudButton OnClick="Logout" Variant="Variant.Outlined">Cerrar sesión</MudButton>
+    </MudStack>
+    @if(error is not null){<MudAlert Severity="Severity.Warning">@error</MudAlert>}
+    <MudGrid Class="mt-4">
+        @if(Session.Has("users.read"))
+        {
+            <MudItem xs="12" sm="6"><MudPaper Class="pa-4"><MudText Typo="Typo.h6">Equipo de la empresa</MudText><MudButton Href="/admin/team" Color="Color.Primary">Usuarios y roles</MudButton></MudPaper></MudItem>
+        }
+        <MudItem xs="12" sm="6"><MudPaper Class="pa-4"><MudText Typo="Typo.h6">Administración de plataforma</MudText><MudText Typo="Typo.body2">Solo para operadores autorizados.</MudText><MudButton Href="/admin/platform">Abrir panel</MudButton></MudPaper></MudItem>
+    </MudGrid>
+</MudContainer>
+@code{
+    private string? error;
+    private async Task Logout(){try{await Session.LogoutAsync();Nav.NavigateTo("/login");}catch{error="La sesión local se cerró; no se pudo confirmar la revocación remota.";Nav.NavigateTo("/login");}}
 }

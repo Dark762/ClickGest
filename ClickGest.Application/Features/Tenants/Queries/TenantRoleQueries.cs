@@ -26,7 +26,7 @@ namespace ClickGest.Application.Features.Tenants.Queries
             GetTenantRolesQuery request,
             CancellationToken cancellationToken)
         {
-            if (!_tenant.IsResolved)
+            if (!_tenant.IsResolved || !_tenant.Permissions.Contains(ClickGest.Domain.Constants.PermissionCodes.RolesRead))
             {
                 return Result<IReadOnlyList<TenantRoleDto>>.Failure(TenantErrors.NotResolved);
             }
@@ -59,7 +59,7 @@ namespace ClickGest.Application.Features.Tenants.Queries
             GetTenantRoleQuery request,
             CancellationToken cancellationToken)
         {
-            if (!_tenant.IsResolved)
+            if (!_tenant.IsResolved || !_tenant.Permissions.Contains(ClickGest.Domain.Constants.PermissionCodes.RolesRead))
             {
                 return Result<TenantRoleDto>.Failure(TenantErrors.NotResolved);
             }

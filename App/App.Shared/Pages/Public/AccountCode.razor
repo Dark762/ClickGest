@@ -1,0 +1,23 @@
+@page "/account/{Mode}"
+@inject AuthSession Session
+@inject NavigationManager Nav
+<MudContainer MaxWidth="MaxWidth.ExtraSmall" Class="mt-8">
+    <MudPaper Class="pa-6">
+        <MudText Typo="Typo.h5">@(Verify?"Verificar correo":"Recuperar contraseña")</MudText>
+        <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" />
+        <MudButton OnClick="Request" Disabled="@busy">Solicitar código</MudButton>
+        <MudTextField T="string" @bind-Value="token" Label="Código recibido por correo" />
+        @if(!Verify){<MudTextField T="string" @bind-Value="newCredential" Label="Nueva contraseña" InputType="InputType.Password" />}
+        <MudButton OnClick="Confirm" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary">Confirmar</MudButton>
+        @if(message is not null){<MudAlert Severity="Severity.Info">@message</MudAlert>}
+        <MudButton Href="/login">Volver al inicio de sesión</MudButton>
+    </MudPaper>
+</MudContainer>
+@code {
+    [Parameter] public string Mode {get;set;}="";
+    private bool Verify=>Mode=="verification";
+    private string email="",token="",newCredential="";
+    private bool busy;private string? message;
+    private async Task Request(){busy=true;try{await Session.RequestCodeAsync(email,Verify);message="Si existe una cuenta y el correo está configurado, recibirás un código.";}catch{message="No se pudo realizar la solicitud.";}finally{busy=false;}}
+    private async Task Confirm(){busy=true;try{await Session.RedeemCodeAsync(token.Trim(),newCredential,Verify);token=newCredential="";Nav.NavigateTo("/login");}catch{message="Código inválido, vencido o datos incorrectos.";}finally{busy=false;}}
+}

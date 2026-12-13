@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -17,11 +17,11 @@
 
 
     <ImportMap />
-    <HeadOutlet @rendermode="RenderMode.InteractiveWebAssembly" />
+    <HeadOutlet @rendermode="RenderMode.InteractiveServer" />
 </head>
 
 <body>
-    <Routes @rendermode="RenderMode.InteractiveAuto" />
+    <Routes @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="/_content/MudBlazor/MudBlazor.min.js"></script>

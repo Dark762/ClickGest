@@ -1,9 +1,18 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
-
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
   </PropertyGroup>
-
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all" />
+    <ProjectReference Include="../ClickGest.Infrastructure/ClickGest.Infrastructure.csproj" />
+    <Compile Include="../tests/Shared/IsolatedPostgres.cs" Link="IsolatedPostgres.cs" />
+    <None Include="../ClickGest.Infrastructure/Scripts/Postgres/DB.SQL" Link="Sql/DB.SQL" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../ClickGest.Infrastructure/Scripts/Postgres/Migrations/*.sql" Link="Sql/Migrations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

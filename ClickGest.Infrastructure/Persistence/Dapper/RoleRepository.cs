@@ -40,6 +40,20 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
             }
         }
 
+        public async Task GrantOwnerPermissionsAsync(Guid tenantId, Guid roleId, IDbTransaction? transaction = null)
+        {
+            const string sql = """
+                INSERT INTO Security.role_permissions(role_id, permission_id)
+                SELECT r.id, p.id FROM Security.roles r CROSS JOIN Security.permissions p
+                WHERE r.id=@RoleId AND r.tenant_id=@TenantId AND r.name='Owner'
+                  AND p.code = ANY(@Codes) AND p.is_active
+                ON CONFLICT DO NOTHING
+                """;
+            var connection = transaction?.Connection ?? await _connectionFactory.CreateConnectionAsync();
+            try { await connection.ExecuteAsync(sql, new { TenantId = tenantId, RoleId = roleId, Codes = ClickGest.Domain.Constants.PermissionCodes.All.ToArray() }, transaction); }
+            finally { if (transaction is null) connection.Dispose(); }
+        }
+
         public async Task<bool> ExistsByNameAsync(Guid tenantId, string name)
         {
             using var connection = _connectionFactory.CreateConnection();

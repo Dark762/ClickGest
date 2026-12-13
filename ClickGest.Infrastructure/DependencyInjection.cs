@@ -37,6 +37,9 @@ namespace ClickGest.Infrastructure
             builder.Services.AddScoped<IUserSessionRepository, UserSessionRepository>();
 
             builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+            builder.Services.AddScoped<ClickGest.Application.Features.Administration.IAdministrationStore, AdministrationStore>();
+            builder.Services.AddScoped<ClickGest.Application.Features.Accounts.IAccountRecovery, AccountRecovery>();
+            builder.Services.AddSingleton<ClickGest.Application.Features.Accounts.IAccountTokenDelivery, SmtpAccountTokenDelivery>();
 
             // Authentication primitives. The signing key is never versioned: it comes
             // from User Secrets or an environment variable. ValidateOnStart fails fast
