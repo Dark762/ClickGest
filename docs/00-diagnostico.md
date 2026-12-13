@@ -36,7 +36,7 @@ autenticación y el aislamiento multi-tenant siguen siendo el siguiente bloque c
 | CI | Añadido | `.github/workflows/ci.yml` compila API, ejecuta tests unitarios y escanea secretos | Medio | Añadir PostgreSQL de servicio para integración |
 | Tests de integración | Bloqueados | `ClickGest.Infrastructure.IntegrationTests` está vacío y sin referencias | Alto | Configurar PostgreSQL aislado/Testcontainers |
 | Tests funcionales | Bloqueados | `ClickGest.WebAPI.FunctionalTests` solo referencia Application | Alto | Añadir `WebApplicationFactory` cuando exista auth |
-| MAUI | Parcial | Integración en AppHost condicionada por flags `ClickGest:Maui:*` y `ApiBaseUrl` inyectada; no hay emuladores Android/iOS en este entorno | Medio | Validar Windows/Android cuando haya emulador |
+| MAUI | Parcial | `App.Mobile` compila para Windows y Android (`net10.0-android`) sin errores; integración en AppHost opt-in y `ApiBaseUrl` inyectada; ejecución no verificada por falta de emuladores | Medio | Validar ejecución en Windows/Android; iOS/MacCatalyst requieren macOS |
 | Dependencias de `Shared` | Corregido | `ClickGest.Shared` referenciaba `Microsoft.AspNetCore.Mvc.Core/Abstractions` 2.3.9 solo por `BaseController`, arrastrando ASP.NET Core 2.3 y `WebUtilities` vulnerable | Medio | `BaseController` se movió a la API y se eliminaron MVC/Newtonsoft de `Shared` |
 | Vulnerabilidad de paquetes | Corregido en este corte | Aspire 13.6.5 (CVE-2026-118740), `Microsoft.AspNetCore.OpenApi` 10.0.16 (`Microsoft.OpenApi` >= 2.13), `System.Security.Cryptography.Pkcs` 9.0.23 y componentes WebAssembly 10.0.16; el build del AppHost queda sin `NU1902`/`NU1903` | Medio | Revisar advisories en cada actualización |
 | Dev tunnels / observabilidad | Mitigado | El AppHost ya no crea un dev tunnel anónimo; MAUI y dev tunnels son opt-in con `ClickGest:Maui:EnableAndroidEmulator` y `ClickGest:Maui:EnableDevTunnels` | Medio | Proteger paneles Seq/health fuera de desarrollo |
@@ -51,6 +51,7 @@ autenticación y el aislamiento multi-tenant siguen siendo el siguiente bloque c
 | `scripts/check-secrets.ps1` | Correcto: 160 archivos versionados, 0 hallazgos |
 | Arranque real del AppHost | Dashboard `https://localhost:17127`; API `/health` Healthy (incluye `PostgreSql`); web `200` |
 | Onboarding real (API + PostgreSQL aislado 55432) | `201` + Guid; duplicado `409`; 1 cliente, tenant, usuario, rol `Owner`, membresía y 5 auditorías con `user_id` |
+| Build de `App.Mobile` | Correcto: Windows y Android compilan sin errores; iOS/MacCatalyst requieren macOS |
 | MAUI en ejecución | No verificado: sin emuladores Android/iOS disponibles |
 | Tests de integración/funcionales automatizados | Pendiente: sin tests implementados |
 

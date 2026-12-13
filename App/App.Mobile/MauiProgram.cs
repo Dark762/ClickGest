@@ -1,7 +1,6 @@
 ﻿using App.Shared.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.ServiceDiscovery;
 using MudBlazor.Services;
 
 namespace App.Mobile;
@@ -22,11 +21,10 @@ public static class MauiProgram
         builder.Services.AddMudServices();
 
         // Aspire injects ApiBaseUrl with the API endpoint when the app is launched from
-        // the AppHost. Standalone runs fall back to the API launch profile port.
+        // the AppHost. Standalone runs fall back to the API launch profile port. The
+        // endpoint is a full URL, so service discovery is not required on the device.
         var apiBaseUrl = ResolveApiBaseUrl(builder.Configuration);
 
-        builder.Services.AddServiceDiscovery();
-        builder.Services.ConfigureHttpClientDefaults(http => http.AddServiceDiscovery());
         builder.Services.AddHttpClient<CustomerApiClient>(client => client.BaseAddress = new Uri(apiBaseUrl));
 
 #if DEBUG
