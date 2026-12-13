@@ -35,7 +35,8 @@ autenticación y el aislamiento multi-tenant siguen siendo el siguiente bloque c
 | Tests de integración | Bloqueados | `ClickGest.Infrastructure.IntegrationTests` está vacío y sin referencias | Alto | Configurar PostgreSQL aislado/Testcontainers |
 | Tests funcionales | Bloqueados | `ClickGest.WebAPI.FunctionalTests` solo referencia Application | Alto | Añadir `WebApplicationFactory` cuando exista auth |
 | MAUI | No verificado | Requiere workloads y emuladores no disponibles en este entorno | Medio | Validar en máquina con workloads; documentar bloqueo |
-| Vulnerabilidad de paquetes | Abierta | `dotnet build` reporta `NU1902` en `Microsoft.AspNetCore.WebUtilities` 2.3.0 | Medio | Evaluar actualización o sustitución del paquete |
+| Dependencias de `Shared` | Corregido | `ClickGest.Shared` referenciaba `Microsoft.AspNetCore.Mvc.Core/Abstractions` 2.3.9 solo por `BaseController`, arrastrando ASP.NET Core 2.3 y `WebUtilities` vulnerable | Medio | `BaseController` se movió a la API y se eliminaron MVC/Newtonsoft de `Shared` |
+| Vulnerabilidad de paquetes | Abierta | `dotnet build` mantiene `NU1902`/`NU1903` en `Microsoft.OpenApi` 2.0.0 y `System.Security.Cryptography.Pkcs` 9.0.13 | Medio | Evaluar actualización o sustitución de esos paquetes |
 | Dev tunnels / observabilidad | Riesgo abierto | `AppHost.cs` expone un dev tunnel anónimo; paneles de Seq/health sin controles por entorno | Alto en producción | Limitar a desarrollo y proteger paneles |
 | Landing comercial | Parcial | `App/App.Shared/Pages/Public/Home.razor` es una landing; precios/planes no se leen de configuración | Medio | Externalizar planes y precios (Fase 4) |
 

@@ -15,7 +15,8 @@ mejora verificable. Estados: `Hecho`, `En curso`, `Pendiente`, `Bloqueado`.
 | F0-06 | P1 | Hecho | Primera migración incremental | `0001_roles_tenant_name_unique.sql` es idempotente y no destructiva |
 | F0-07 | P1 | Hecho | Documentar diagnóstico, backlog y ADRs | Documentos enlazados desde el README |
 | F0-08 | P0 | Pendiente | Rotar credenciales expuestas | El propietario confirma que las contraseñas antiguas ya no son válidas |
-| F0-09 | P2 | Pendiente | Evaluar `NU1902` de `Microsoft.AspNetCore.WebUtilities` 2.3.0 | Paquete actualizado/sustituido o riesgo aceptado por escrito |
+| F0-09 | P2 | Pendiente | Evaluar `NU1902`/`NU1903` de `Microsoft.OpenApi` 2.0.0 y `System.Security.Cryptography.Pkcs` 9.0.13 | Paquete actualizado/sustituido o riesgo aceptado por escrito |
+| F0-10 | P1 | Hecho | Eliminar dependencias ASP.NET Core 2.x de `ClickGest.Shared` | `Shared` compila sin warnings y no arrastra `Microsoft.AspNetCore.Mvc.*` 2.3.9 |
 
 ## Fase 1 — Fundamentos SaaS
 

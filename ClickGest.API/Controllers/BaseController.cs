@@ -2,7 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 
 
-namespace ClickGest.Shared.Abstractions
+namespace ClickGest.API.Controllers
 {
 
     public  class BaseController : ControllerBase
