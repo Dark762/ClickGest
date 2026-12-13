@@ -1,10 +1,19 @@
+using ClickGest.API.Authentication;
 using ClickGest.Application;
+using ClickGest.Application.Common;
 using ClickGest.Infrastructure;
 using ClickGest.Infrastructure.Errors;
+using ClickGest.Infrastructure.Security;
 using ClickGest.Shared.Extensions;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using Serilog;
+using System.Text;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,19 +25,33 @@ builder.AddSharedSettings();
 // Inicializa OpenTelemetry y crea el motor raíz de Health Checks (.AddHealthChecks)
 builder.AddServiceDefaults();
 
-
-// Configura las políticas de acceso CORS para evitar bloqueos en el navegador
+// CORS por entorno: en Development se permiten los hosts locales conocidos; fuera de
+// Development solo se aceptan los origenes configurados. Nunca AllowAnyOrigin.
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? Array.Empty<string>();
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("HealthCheckCorsPolicy", policy =>
+    options.AddPolicy("AppCors", policy =>
     {
-        policy.AllowAnyOrigin()
-              .AllowAnyHeader()
-              .AllowAnyMethod();
+        if (allowedOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedOrigins);
+        }
+        else if (builder.Environment.IsDevelopment())
+        {
+            policy.WithOrigins("http://localhost:5197", "https://localhost:7226");
+        }
+        else
+        {
+            policy.SetIsOriginAllowed(_ => false);
+        }
+
+        policy.AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
     });
 });
-
 
 // -------------------------------------------------------------
 // 2. REGISTRO DE CAPAS DE ARQUITECTURA
@@ -37,14 +60,92 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 builder.Services.AddApplication();
-builder.AddInfrastructure(); // Aquí adentro se inyecta PostgreSQL
+builder.AddInfrastructure(); // Aquí adentro se inyecta PostgreSQL + opciones JWT
 builder.Services.AddSharedServices();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // -------------------------------------------------------------
-// 3. CONFIGURACIÓN DE LOGS (Serilog)
+// 3. AUTENTICACION Y AUTORIZACION
+// -------------------------------------------------------------
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer();
+
+// La configuracion se lee cuando se resuelve el esquema, no al registrar servicios.
+// Asi los tests y el AppHost pueden inyectar la clave por configuracion.
+builder.Services
+    .AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<IOptions<JwtOptions>>((options, jwtOptions) =>
+    {
+        JwtOptions jwt = jwtOptions.Value;
+
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwt.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SigningKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            NameClaimType = "sub",
+            RoleClaimType = "role"
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnChallenge = async context =>
+            {
+                context.HandleResponse();
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.ContentType = "application/problem+json";
+
+                await context.Response.WriteAsJsonAsync(new ProblemDetails
+                {
+                    Status = StatusCodes.Status401Unauthorized,
+                    Title = "No autenticado",
+                    Detail = "Se requiere una sesion valida.",
+                    Instance = context.Request.Path
+                });
+            }
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+builder.Services.AddScoped<TenantContext>();
+builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
+
+// Limita intentos abusivos en endpoints sensibles (login, refresh y onboarding).
+// El limite se puede ajustar por entorno; por defecto 10 peticiones por minuto e IP.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("sensitive", httpContext =>
+    {
+        IConfiguration configuration = httpContext.RequestServices.GetRequiredService<IConfiguration>();
+        int permitLimit = configuration.GetValue("Authentication:RateLimit:PermitLimit", 10);
+
+        string partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+});
+
+// -------------------------------------------------------------
+// 4. CONFIGURACIÓN DE LOGS (Serilog)
 // -------------------------------------------------------------
 string seqUrl = builder.Configuration.GetConnectionString("seq") ?? "http://localhost:5341";
 
@@ -83,18 +184,20 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseExceptionHandler();
-app.UseCors("HealthCheckCorsPolicy"); // Activamos CORS antes de los endpoints
+app.UseRouting();
+app.UseCors("AppCors");
+app.UseAuthentication();
+app.UseMiddleware<TenantContextMiddleware>();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 // -------------------------------------------------------------
-// 4. MAPEO DE ENDRPOINTS (El orden exacto de enrutamiento)
+// 5. MAPEO DE ENDPOINTS (El orden exacto de enrutamiento)
 // -------------------------------------------------------------
-
-// MAPEO DE LA UI PRIMERO: Registra el panel visual y despierta el almacenamiento en memoria
-
-// MAPEO DE LOS ENDPOINTS BASE SEGUNDO: Expone las rutas de datos crudos (/health y /alive)
 app.MapDefaultEndpoints();
-
 app.MapControllers();
 
 app.Run();
+
+// Exposed so WebApplicationFactory can boot the real pipeline in functional tests.
+public partial class Program;

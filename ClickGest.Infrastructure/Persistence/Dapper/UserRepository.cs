@@ -1,5 +1,6 @@
 ﻿using ClickGest.Domain.Entities;
 using ClickGest.Domain.Interfaces;
+using ClickGest.Domain.ReadModels;
 using ClickGest.Shared.Abstractions;
 using Dapper;
 using MediatR;
@@ -57,6 +58,46 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                 );";
 
             return await connection.ExecuteScalarAsync<bool>(sql, new { Email = email });
+        }
+
+        public async Task<UserCredentials?> GetCredentialsByEmailAsync(string email)
+        {
+            using var connection = _connectionFactory.CreateConnection();
+
+            const string sql = @"
+                SELECT
+                    id AS Id,
+                    email AS Email,
+                    password_hash AS PasswordHash,
+                    full_name AS FullName,
+                    is_active AS IsActive
+                FROM Security.users
+                WHERE lower(email) = lower(@Email)
+                LIMIT 1;";
+
+            return await connection.QuerySingleOrDefaultAsync<UserCredentials>(
+                sql,
+                new { Email = email });
+        }
+
+        public async Task<UserCredentials?> GetCredentialsByIdAsync(Guid id)
+        {
+            using var connection = _connectionFactory.CreateConnection();
+
+            const string sql = @"
+                SELECT
+                    id AS Id,
+                    email AS Email,
+                    password_hash AS PasswordHash,
+                    full_name AS FullName,
+                    is_active AS IsActive
+                FROM Security.users
+                WHERE id = @Id
+                LIMIT 1;";
+
+            return await connection.QuerySingleOrDefaultAsync<UserCredentials>(
+                sql,
+                new { Id = id });
         }
     }
 }

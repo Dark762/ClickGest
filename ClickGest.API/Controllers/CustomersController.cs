@@ -5,6 +5,7 @@ using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ClickGest.API.Controllers
 {
@@ -18,6 +19,7 @@ namespace ClickGest.API.Controllers
 
         [Tags(["Customer"])]
         [HttpPost]
+        [EnableRateLimiting("sensitive")]
         [ProducesResponseType(typeof(Guid), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
@@ -28,23 +30,9 @@ namespace ClickGest.API.Controllers
             if (result.IsFailure)
                 return HandleResult(result);
 
-
-            return CreatedAtAction(
-                nameof(GetById),
-                new { id = result.Value },
-                result.Value);
-        }
-
-        [Tags(["Customer"])]
-        [HttpGet("{id:guid}")]
-        public async Task<IActionResult> GetById(Guid id)
-        {
-            // Supongamos que tienes una Query para esto
-            // var query = new GetCustomerByIdQuery(id);
-            // var result = await _mediator.Send(query);
-            // return HandleResult(result);
-
-            return Ok(); // Temporal
+            // The provisional GET that used to back CreatedAtAction was retired in
+            // phase 1 because it was public and returned an empty body.
+            return StatusCode(StatusCodes.Status201Created, result.Value);
         }
     }
 }

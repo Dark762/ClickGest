@@ -1,5 +1,6 @@
 using ClickGest.Domain.Entities;
 using ClickGest.Domain.Interfaces;
+using ClickGest.Domain.ReadModels;
 using ClickGest.Shared.Abstractions;
 using Dapper;
 using System.Data;
@@ -37,6 +38,56 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                     connection.Dispose();
                 }
             }
+        }
+
+        public async Task<IReadOnlyList<TenantMembership>> GetMembershipsByUserIdAsync(Guid userId)
+        {
+            using var connection = _connectionFactory.CreateConnection();
+
+            const string sql = @"
+                SELECT
+                    tu.tenant_id AS TenantId,
+                    t.commercial_name AS TenantName,
+                    tu.role_id AS RoleId,
+                    r.name AS RoleName,
+                    COALESCE(r.is_active, false) AS IsRoleActive,
+                    t.is_subscription_active AS IsTenantActive
+                FROM Security.tenant_users tu
+                INNER JOIN Management.tenants t ON t.id = tu.tenant_id
+                LEFT JOIN Security.roles r
+                    ON r.id = tu.role_id
+                   AND r.tenant_id = tu.tenant_id
+                WHERE tu.user_id = @UserId
+                ORDER BY t.commercial_name;";
+
+            var rows = await connection.QueryAsync<TenantMembership>(sql, new { UserId = userId });
+            return rows.ToList();
+        }
+
+        public async Task<TenantMembership?> GetMembershipAsync(Guid userId, Guid tenantId)
+        {
+            using var connection = _connectionFactory.CreateConnection();
+
+            const string sql = @"
+                SELECT
+                    tu.tenant_id AS TenantId,
+                    t.commercial_name AS TenantName,
+                    tu.role_id AS RoleId,
+                    r.name AS RoleName,
+                    COALESCE(r.is_active, false) AS IsRoleActive,
+                    t.is_subscription_active AS IsTenantActive
+                FROM Security.tenant_users tu
+                INNER JOIN Management.tenants t ON t.id = tu.tenant_id
+                LEFT JOIN Security.roles r
+                    ON r.id = tu.role_id
+                   AND r.tenant_id = tu.tenant_id
+                WHERE tu.user_id = @UserId
+                  AND tu.tenant_id = @TenantId
+                LIMIT 1;";
+
+            return await connection.QuerySingleOrDefaultAsync<TenantMembership>(
+                sql,
+                new { UserId = userId, TenantId = tenantId });
         }
     }
 }

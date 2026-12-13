@@ -1,8 +1,11 @@
-﻿using ClickGest.Domain.Interfaces;
+﻿using ClickGest.Application.Common;
+using ClickGest.Domain.Interfaces;
 using ClickGest.Infrastructure.Persistence;
 using ClickGest.Infrastructure.Persistence.Context;
 using ClickGest.Infrastructure.Persistence.Dapper;
+using ClickGest.Infrastructure.Security;
 using ClickGest.Shared.Abstractions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
@@ -31,8 +34,23 @@ namespace ClickGest.Infrastructure
             builder.Services.AddScoped<ITenantUserRepository, TenantUserRepository>();
             builder.Services.AddScoped<IRoleRepository, RoleRepository>();
             builder.Services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+            builder.Services.AddScoped<IUserSessionRepository, UserSessionRepository>();
 
             builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+            // Authentication primitives. The signing key is never versioned: it comes
+            // from User Secrets or an environment variable. ValidateOnStart fails fast
+            // when it is missing or weaker than 32 bytes.
+            builder.Services
+                .AddOptions<JwtOptions>()
+                .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))
+                .Validate(
+                    options => options.IsValid(out _),
+                    "La configuracion Authentication:Jwt no es valida. Revisa Issuer, Audience, SigningKey (>= 32 bytes) y tiempos.")
+                .ValidateOnStart();
+
+            builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+            builder.Services.AddSingleton<ITokenService, JwtTokenService>();
 
             return builder;
         }

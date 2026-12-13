@@ -12,6 +12,7 @@ namespace ClickGest.Domain.Constants
         public const string Delete = "DELETE";
         public const string Purge = "PURGE";
         public const string Login = "LOGIN";
+        public const string Logout = "LOGOUT";
         public const string Export = "EXPORT";
         public const string FailedLogin = "FAILED_LOGIN";
     }

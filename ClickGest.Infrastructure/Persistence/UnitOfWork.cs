@@ -20,6 +20,7 @@ namespace ClickGest.Infrastructure.Persistence
         public ITenantUserRepository TenantUsers { get; }
         public IRoleRepository Roles { get; }
         public IAuditLogRepository AuditLogs { get; }
+        public IUserSessionRepository UserSessions { get; }
 
         public IDbTransaction? Transaction => _transaction;
 
@@ -30,7 +31,8 @@ namespace ClickGest.Infrastructure.Persistence
         IUserRepository users,
         ITenantUserRepository tenantUsers,
         IRoleRepository roles,
-        IAuditLogRepository auditLogs)
+        IAuditLogRepository auditLogs,
+        IUserSessionRepository userSessions)
         {
             _connectionFactory = connectionFactory;
             Customers = customers;
@@ -39,6 +41,7 @@ namespace ClickGest.Infrastructure.Persistence
             TenantUsers = tenantUsers;
             Roles = roles;
             AuditLogs = auditLogs;
+            UserSessions = userSessions;
         }
 
         public async Task BeginTransactionAsync()
