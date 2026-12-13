@@ -20,7 +20,7 @@ var builder = WebApplication.CreateBuilder(args);
 // -------------------------------------------------------------
 // 1. CONFIGURACIONES Y SERVICIOS BASE (La Infraestructura Primero)
 // -------------------------------------------------------------
-builder.AddSharedSettings();
+builder.AddSharedSettings("API");
 
 // Inicializa OpenTelemetry y crea el motor raíz de Health Checks (.AddHealthChecks)
 builder.AddServiceDefaults();

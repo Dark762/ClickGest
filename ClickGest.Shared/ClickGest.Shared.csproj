@@ -7,16 +7,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Remove="appsettings.global.json" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Content Include="appsettings.global.json">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-  </ItemGroup>
-
-  <ItemGroup>
     <Folder Include="Messaging\" />
     <Folder Include="Validation\" />
   </ItemGroup>

@@ -1,8 +1,10 @@
+using ClickGest.Shared.Extensions;
 using App.Shared.Services;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddSharedSettings("Web");
 
 builder.AddServiceDefaults();
 

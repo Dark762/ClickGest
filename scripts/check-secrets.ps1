@@ -20,6 +20,7 @@ try {
         @{ Name = "Contrasena inline en cadena de conexion"; Pattern = '(?i)\b(password|pwd)\s*=\s*[^;\s]+' },
         @{ Name = "URI PostgreSQL con credenciales"; Pattern = '(?i)postgres(ql)?://[^/\s:]+:[^@\s]+@' },
         @{ Name = "Clave privada embebida"; Pattern = '-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----' },
+        @{ Name = "Clave JWT literal"; Pattern = '(?i)"SigningKey"\s*:\s*"[^"]{32,}"' },
         @{ Name = "Clave de acceso AWS"; Pattern = '\bAKIA[0-9A-Z]{16}\b' },
         @{ Name = "Cuenta de Azure Storage"; Pattern = '(?i)\bAccountKey\s*=\s*[A-Za-z0-9+/=]{20,}' },
         @{ Name = "Token o clave con valor literal"; Pattern = '(?i)\b(api[_-]?key|client[_-]?secret|access[_-]?token)\s*[:=]\s*["''][A-Za-z0-9_\-]{16,}["'']' }
@@ -35,6 +36,10 @@ try {
     foreach ($relativePath in $tracked) {
         $normalized = $relativePath -replace '\\', '/'
         if ($skip -contains $normalized) { continue }
+        if ($normalized -match '(?i)(^|/)appsettings(?:\.[^/]+)?\.Private\.json$') {
+            $findings.Add([pscustomobject]@{ File = $normalized; Line = 1; Rule = "Archivo privado versionado" })
+            continue
+        }
 
         $fullPath = Join-Path $Root $relativePath
         if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) { continue }

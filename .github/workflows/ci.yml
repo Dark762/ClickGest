@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [develop, main, 'phase-1/**']
+    branches: [develop, main, 'phase-1/**', 'feature/**']
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
@@ -39,6 +39,32 @@ jobs:
         run: dotnet build ClickGest.API/ClickGest.API.csproj -c Release
       - name: Build Blazor
         run: dotnet build App/App.Web/App.Web.csproj -c Release
+      - name: Build AppHost and Watchdog
+        run: |
+          dotnet build ClickGest.AppHost/ClickGest.AppHost.csproj -c Release
+          dotnet build ClickGest.Watchdog/ClickGest.Watchdog.csproj -c Release
+      - name: Verify configuration publication and private file exclusion
+        shell: bash
+        run: |
+          printf '{}' > ClickGest.Shared/Configuration/API/appsettings.Private.json
+          printf '{}' > ClickGest.Shared/Configuration/Web/appsettings.Production.Private.json
+          printf '{}' > ClickGest.API/appsettings.Private.json
+          dotnet publish ClickGest.API/ClickGest.API.csproj -c Release -o artifacts/api
+          dotnet publish App/App.Web/App.Web.csproj -c Release -o artifacts/web
+          for area in Global API; do
+            test -f "artifacts/api/Configuration/$area/appsettings.Production.json"
+          done
+          for area in Global Web; do
+            test -f "artifacts/web/Configuration/$area/appsettings.Production.json"
+          done
+          test ! -d artifacts/api/Configuration/Web
+          test ! -d artifacts/web/Configuration/API
+          test ! -d artifacts/web/wwwroot/Configuration
+          if find artifacts -iname '*private*.json' -print -quit | grep -q .; then
+            echo "Private configuration unexpectedly included in publication"
+            exit 1
+          fi
+          rm -f ClickGest.Shared/Configuration/API/appsettings.Private.json ClickGest.Shared/Configuration/Web/appsettings.Production.Private.json ClickGest.API/appsettings.Private.json
       - name: Test unit tests
         run: dotnet test ClickGest.Application.UnitTests/ClickGest.Application.UnitTests.csproj -c Release
       - name: Test PostgreSQL integration

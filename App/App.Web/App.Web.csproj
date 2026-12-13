@@ -16,4 +16,15 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.16" />
   </ItemGroup>
 
+
+  <!-- Explicit allowlist: private/example files are never copied to build or publish output. -->
+  <ItemGroup>
+    <Content Include="..\..\ClickGest.Shared\Configuration\Global\appsettings.json;..\..\ClickGest.Shared\Configuration\Global\appsettings.Development.json;..\..\ClickGest.Shared\Configuration\Global\appsettings.Staging.json;..\..\ClickGest.Shared\Configuration\Global\appsettings.Production.json" Link="Configuration\Global\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\ClickGest.Shared\Configuration\Web\appsettings.json;..\..\ClickGest.Shared\Configuration\Web\appsettings.Development.json;..\..\ClickGest.Shared\Configuration\Web\appsettings.Staging.json;..\..\ClickGest.Shared\Configuration\Web\appsettings.Production.json" Link="Configuration\Web\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ClickGest.Shared\ClickGest.Shared.csproj" />
+  </ItemGroup>
+
 </Project>
