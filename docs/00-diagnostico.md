@@ -1,6 +1,6 @@
 # Diagnóstico y matriz de brechas
 
-Fecha: 2026-12-13. Rama: `develop`. Base: commit `ab967ce` más los cambios de este corte.
+Fecha: 2026-12-13. Rama: `develop`. Base: commit `ba48b10` más los cambios de esta iteración.
 
 Este documento refleja el estado **verificado en código**, no la intención del producto.
 Se actualizará al cerrar cada fase.
@@ -20,7 +20,9 @@ autenticación y el aislamiento multi-tenant siguen siendo el siguiente bloque c
 | Área | Estado | Evidencia | Riesgo | Acción |
 | --- | --- | --- | --- | --- |
 | Secretos en configuración | Corregido en este corte | `ClickGest.Shared/appsettings.global.json`, `ClickGest.API/appsettings.json`, `ClickGest.AppHost/appsettings*.json` contenían contraseñas; ahora usan `CHANGE_ME` y User Secrets | Crítico: filtración de credenciales | Rotar credenciales reales; CI ejecuta `scripts/check-secrets.ps1` |
-| Onboarding con rol propietario | Corregido | `CreateCustomerCommandHandler` crea `RoleNames.Owner` y asigna `TenantUser.RoleId` | Alto: tenant sin administrador | Cubierto por tests unitarios; falta prueba de integración |
+| Onboarding con rol propietario | Corregido y verificado | `CreateCustomerCommandHandler` crea `RoleNames.Owner` y asigna `TenantUser.RoleId`; prueba real contra PostgreSQL aislado | Alto: tenant sin administrador | Falta convertir la verificación manual en test de integración |
+| Wiring de PostgreSQL en la API | Corregido | `services.AddNpgsqlDataSource("clickgest")` enlazaba con la sobrecarga de `Npgsql.DependencyInjection`, que interpreta el argumento como cadena literal; ahora `builder.AddNpgsqlDataSource("clickgest")` resuelve `ConnectionStrings:clickgest` | Crítico: onboarding devolvía 500 | Verificado con AppHost y health check `PostgreSql` |
+| SQL de alta de clientes | Corregido | El `INSERT` de `CustomerRepository` tenía un `;` antes de `RETURNING` y generaba un segundo statement inválido | Crítico: onboarding devolvía 500 | Verificado: `201` en alta y `409` en duplicado |
 | Integridad transaccional | Corregido | `UnitOfWork` es el único responsable de `Commit`/`Rollback`; repositorios ya no revierten ni publican eventos | Alto: datos huérfanos | Tests unitarios de rollback; falta prueba real con PostgreSQL |
 | Auditoría del onboarding | Corregido | Cinco `AuditLog` (`Customer`, `Tenant`, `User`, `Role`, `TenantUser`) con IDs reales, misma transacción y sin hash de contraseña | Alto: trazabilidad falsa | Añadir pruebas de integración de auditoría |
 | Autenticación real | Ausente | `App/App.Shared/Pages/Public/Login.razor` solo muestra un título; no hay JWT, cookies ni middleware de autenticación | Crítico | Siguiente slice: login/logout, JWT, revocación y claims |
@@ -34,21 +36,23 @@ autenticación y el aislamiento multi-tenant siguen siendo el siguiente bloque c
 | CI | Añadido | `.github/workflows/ci.yml` compila API, ejecuta tests unitarios y escanea secretos | Medio | Añadir PostgreSQL de servicio para integración |
 | Tests de integración | Bloqueados | `ClickGest.Infrastructure.IntegrationTests` está vacío y sin referencias | Alto | Configurar PostgreSQL aislado/Testcontainers |
 | Tests funcionales | Bloqueados | `ClickGest.WebAPI.FunctionalTests` solo referencia Application | Alto | Añadir `WebApplicationFactory` cuando exista auth |
-| MAUI | No verificado | Requiere workloads y emuladores no disponibles en este entorno | Medio | Validar en máquina con workloads; documentar bloqueo |
+| MAUI | Parcial | Integración en AppHost condicionada por flags `ClickGest:Maui:*` y `ApiBaseUrl` inyectada; no hay emuladores Android/iOS en este entorno | Medio | Validar Windows/Android cuando haya emulador |
 | Dependencias de `Shared` | Corregido | `ClickGest.Shared` referenciaba `Microsoft.AspNetCore.Mvc.Core/Abstractions` 2.3.9 solo por `BaseController`, arrastrando ASP.NET Core 2.3 y `WebUtilities` vulnerable | Medio | `BaseController` se movió a la API y se eliminaron MVC/Newtonsoft de `Shared` |
-| Vulnerabilidad de paquetes | Abierta | `dotnet build` mantiene `NU1902`/`NU1903` en `Microsoft.OpenApi` 2.0.0 y `System.Security.Cryptography.Pkcs` 9.0.13 | Medio | Evaluar actualización o sustitución de esos paquetes |
-| Dev tunnels / observabilidad | Riesgo abierto | `AppHost.cs` expone un dev tunnel anónimo; paneles de Seq/health sin controles por entorno | Alto en producción | Limitar a desarrollo y proteger paneles |
+| Vulnerabilidad de paquetes | Corregido en este corte | Aspire 13.6.5 (CVE-2026-118740), `Microsoft.AspNetCore.OpenApi` 10.0.16 (`Microsoft.OpenApi` >= 2.13), `System.Security.Cryptography.Pkcs` 9.0.23 y componentes WebAssembly 10.0.16; el build del AppHost queda sin `NU1902`/`NU1903` | Medio | Revisar advisories en cada actualización |
+| Dev tunnels / observabilidad | Mitigado | El AppHost ya no crea un dev tunnel anónimo; MAUI y dev tunnels son opt-in con `ClickGest:Maui:EnableAndroidEmulator` y `ClickGest:Maui:EnableDevTunnels` | Medio | Proteger paneles Seq/health fuera de desarrollo |
 | Landing comercial | Parcial | `App/App.Shared/Pages/Public/Home.razor` es una landing; precios/planes no se leen de configuración | Medio | Externalizar planes y precios (Fase 4) |
 
 ## Verificación ejecutada
 
 | Comprobación | Resultado |
 | --- | --- |
-| `dotnet build ClickGest.API/ClickGest.API.csproj -c Release` | Correcto (0 errores; warnings `NU1902`/`NU1903` de paquetes) |
+| `dotnet build ClickGest.AppHost/ClickGest.AppHost.csproj` (Debug y Release) | Correcto: 0 errores; `NU1902`/`NU1903` resueltos. Persisten 4 warnings preexistentes de MudBlazor en `Home.razor` |
 | `dotnet test ClickGest.Application.UnitTests/ClickGest.Application.UnitTests.csproj -c Release` | Correcto: 4 tests superados, 0 fallos |
 | `scripts/check-secrets.ps1` | Correcto: 159 archivos versionados, 0 hallazgos |
-| Build de MAUI/AppHost | No verificado por workloads/entorno |
-| Tests de integración/funcionales | No ejecutados: sin PostgreSQL de pruebas ni tests implementados |
+| Arranque real del AppHost | Dashboard `https://localhost:17127`; API `/health` Healthy (incluye `PostgreSql`); web `200` |
+| Onboarding real (API + PostgreSQL aislado 55432) | `201` + Guid; duplicado `409`; 1 cliente, tenant, usuario, rol `Owner`, membresía y 5 auditorías con `user_id` |
+| MAUI en ejecución | No verificado: sin emuladores Android/iOS disponibles |
+| Tests de integración/funcionales automatizados | Pendiente: sin tests implementados |
 
 ## Próximo bloque crítico
 

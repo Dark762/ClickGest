@@ -44,6 +44,9 @@ packages/
 *.nuget.targets
 .nuget/
 
+# Local development infrastructure (PostgreSQL cluster, logs, credentials)
+.local/
+
 # secrets / local configuration
 appsettings.Local.json
 appsettings.*.local.json

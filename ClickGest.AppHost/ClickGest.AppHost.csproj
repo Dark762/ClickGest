@@ -1,4 +1,4 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.3.5">
+<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -6,6 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <UserSecretsId>96a1a7a7-1971-4274-8638-8fcbfbbad937</UserSecretsId>
+    <!-- This AppHost is not distributed through the Aspire CLI bundle; suppress the
+         informational ASPIRE010 diagnostic instead of downloading an unused bundle. -->
+    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Aspire.Hosting.Maui" Version="13.3.5-preview.1.26270.6" />
+    <PackageReference Include="Aspire.Hosting.Maui" Version="13.6.5-preview.1.26559.7" />
   </ItemGroup>
 
 </Project>

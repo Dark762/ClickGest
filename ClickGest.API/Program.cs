@@ -36,10 +36,9 @@ builder.Services.AddCors(options =>
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
-builder.Services
-    .AddApplication()
-    .AddInfrastructure(builder.Configuration) // Aquí adentro se inyecta PostgreSQL
-    .AddSharedServices();
+builder.Services.AddApplication();
+builder.AddInfrastructure(); // Aquí adentro se inyecta PostgreSQL
+builder.Services.AddSharedServices();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -75,7 +74,14 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.UseHttpsRedirection();
+// Local Aspire service-to-service traffic uses HTTP. Redirecting it to HTTPS would
+// require every client (web, MAUI) to trust the development certificate, so the
+// redirect is only enabled outside Development.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
+
 app.UseExceptionHandler();
 app.UseCors("HealthCheckCorsPolicy"); // Activamos CORS antes de los endpoints
 app.UseAuthorization();

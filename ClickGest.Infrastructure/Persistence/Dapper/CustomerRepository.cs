@@ -49,7 +49,7 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                     @IsActive, 
                     @CreatedAt, 
                     @UpdatedAt
-                );
+                )
                 RETURNING id";
 
             var connection = transaction?.Connection ?? await _connectionFactory.CreateConnectionAsync();

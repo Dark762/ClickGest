@@ -1,29 +1,67 @@
+using Aspire.Hosting;
+using Microsoft.Extensions.Configuration;
+
 var builder = DistributedApplication.CreateBuilder(args);
 
+// PostgreSQL is external (local service or managed server). The connection string is
+// read from ConnectionStrings:clickgest (User Secrets or environment variables).
+// See appsettings.Example.json and README.md for the expected format.
 var clickgestDb = builder.AddConnectionString("clickgest");
 
 var api = builder.AddProject<Projects.ClickGest_API>("api")
-    .WithReference(clickgestDb)
-    .WithEndpoint("https", e => e.Port = 5001);
-
-var devTunnel = builder.AddDevTunnel("devtunnel-public")
-    .WithAnonymousAccess()
-    .WithReference(api.GetEndpoint("https"));
-
-var mauiApp = builder.AddMauiProject("app-mobile", @"..\App\App.Mobile\App.Mobile.csproj");
-
-mauiApp.AddWindowsDevice()
-    .WithReference(api);
-
-mauiApp.AddAndroidEmulator()
-    .WithOtlpDevTunnel()
-    .WithReference(api, devTunnel);
-
-mauiApp.AddiOSSimulator()
-    .WithOtlpDevTunnel()
-    .WithReference(api, devTunnel);
+    .WithReference(clickgestDb);
 
 builder.AddProject<Projects.App_Web>("app-web")
     .WithReference(api);
 
+// The MAUI app is optional: it requires the MAUI workloads and, for Android, a running
+// emulator. Keeping it opt-in avoids slowing down the API/web development loop.
+if (builder.Configuration.GetValue("ClickGest:Maui:Enabled", false))
+{
+    AddMauiResources(builder, api);
+}
+
 builder.Build().Run();
+
+static void AddMauiResources(IDistributedApplicationBuilder builder, IResourceBuilder<ProjectResource> api)
+{
+    var mauiApp = builder.AddMauiProject("app-mobile", @"..\App\App.Mobile\App.Mobile.csproj");
+
+    // The API is reached over HTTP in local development. The Android emulator cannot
+    // resolve "localhost" to the host machine, so MauiProgram rewrites the host to
+    // 10.0.2.2 at runtime.
+    var apiEndpoint = api.GetEndpoint("http");
+
+    if (OperatingSystem.IsWindows())
+    {
+        mauiApp.AddWindowsDevice()
+            .WithReference(api)
+            .WithEnvironment("ApiBaseUrl", apiEndpoint);
+    }
+
+    if (OperatingSystem.IsMacOS())
+    {
+        mauiApp.AddMacCatalystDevice()
+            .WithReference(api)
+            .WithEnvironment("ApiBaseUrl", apiEndpoint);
+
+        mauiApp.AddiOSSimulator()
+            .WithReference(api)
+            .WithEnvironment("ApiBaseUrl", apiEndpoint);
+    }
+
+    if (builder.Configuration.GetValue("ClickGest:Maui:EnableAndroidEmulator", false))
+    {
+        var android = mauiApp.AddAndroidEmulator()
+            .WithReference(api)
+            .WithEnvironment("ApiBaseUrl", apiEndpoint);
+
+        // Dev tunnels are only needed for telemetry from an emulator/device and for
+        // reaching the services from outside the host. They are opt-in because they
+        // expose the endpoint outside the machine.
+        if (builder.Configuration.GetValue("ClickGest:Maui:EnableDevTunnels", false))
+        {
+            android.WithOtlpDevTunnel();
+        }
+    }
+}

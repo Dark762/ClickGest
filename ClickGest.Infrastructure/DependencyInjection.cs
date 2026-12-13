@@ -3,8 +3,8 @@ using ClickGest.Infrastructure.Persistence;
 using ClickGest.Infrastructure.Persistence.Context;
 using ClickGest.Infrastructure.Persistence.Dapper;
 using ClickGest.Shared.Abstractions;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 
 
@@ -12,25 +12,29 @@ namespace ClickGest.Infrastructure
 {
     public static class DependencyInjection
     {
-        public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+        public static IHostApplicationBuilder AddInfrastructure(this IHostApplicationBuilder builder)
         {
-            services.AddNpgsqlDataSource("clickgest");
+            // Aspire resolves the connection string from ConnectionStrings:clickgest
+            // (User Secrets / environment variables) and wires telemetry and health checks.
+            // NOTE: services.AddNpgsqlDataSource("clickgest") would bind to the Npgsql
+            // package overload that treats the argument as a literal connection string.
+            builder.AddNpgsqlDataSource("clickgest");
 
-            services.AddSingleton<IDbConnectionFactory>(sp =>
+            builder.Services.AddSingleton<IDbConnectionFactory>(sp =>
             {
                 var dataSource = sp.GetRequiredService<NpgsqlDataSource>();
                 return new NpgsqlConnectionFactory(dataSource);
             });
-            services.AddScoped<ICustomerRepository, CustomerRepository>();
-            services.AddScoped<ITenantRepository, TenantRepository>();
-            services.AddScoped<IUserRepository, UserRepository>();
-            services.AddScoped<ITenantUserRepository, TenantUserRepository>();
-            services.AddScoped<IRoleRepository, RoleRepository>();
-            services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+            builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
+            builder.Services.AddScoped<ITenantRepository, TenantRepository>();
+            builder.Services.AddScoped<IUserRepository, UserRepository>();
+            builder.Services.AddScoped<ITenantUserRepository, TenantUserRepository>();
+            builder.Services.AddScoped<IRoleRepository, RoleRepository>();
+            builder.Services.AddScoped<IAuditLogRepository, AuditLogRepository>();
 
-            services.AddScoped<IUnitOfWork, UnitOfWork>();
+            builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
-            return services;
+            return builder;
         }
     }
 }

@@ -15,8 +15,9 @@ mejora verificable. Estados: `Hecho`, `En curso`, `Pendiente`, `Bloqueado`.
 | F0-06 | P1 | Hecho | Primera migración incremental | `0001_roles_tenant_name_unique.sql` es idempotente y no destructiva |
 | F0-07 | P1 | Hecho | Documentar diagnóstico, backlog y ADRs | Documentos enlazados desde el README |
 | F0-08 | P0 | Pendiente | Rotar credenciales expuestas | El propietario confirma que las contraseñas antiguas ya no son válidas |
-| F0-09 | P2 | Pendiente | Evaluar `NU1902`/`NU1903` de `Microsoft.OpenApi` 2.0.0 y `System.Security.Cryptography.Pkcs` 9.0.13 | Paquete actualizado/sustituido o riesgo aceptado por escrito |
+| F0-09 | P2 | Hecho | Evaluar `NU1902`/`NU1903` de `Microsoft.OpenApi` 2.0.0 y `System.Security.Cryptography.Pkcs` 9.0.13 | Actualizados OpenApi 10.0.16 (`Microsoft.OpenApi` >= 2.13), Pkcs 9.0.23, WebAssembly 10.0.16 y Aspire 13.6.5; build sin warnings |
 | F0-10 | P1 | Hecho | Eliminar dependencias ASP.NET Core 2.x de `ClickGest.Shared` | `Shared` compila sin warnings y no arrastra `Microsoft.AspNetCore.Mvc.*` 2.3.9 |
+| F0-11 | P1 | Hecho | Entorno local reproducible con AppHost y PostgreSQL aislado | API + web arrancan; MAUI opt-in por flags; `scripts/postgres-local.ps1` crea/opera el clúster del puerto 55432 |
 
 ## Fase 1 — Fundamentos SaaS
 
@@ -29,7 +30,8 @@ mejora verificable. Estados: `Hecho`, `En curso`, `Pendiente`, `Bloqueado`.
 | F1-03 | P0 | Hecho | Reversión única desde `UnitOfWork` | Los repositorios no llaman `Rollback`; el handler revierte una vez |
 | F1-04 | P0 | Hecho | Duplicados de email y NIF | Conflicto `409` antes de abrir transacción |
 | F1-05 | P0 | Hecho | Errores de PostgreSQL y validación | `ProblemDetails` 400/409 sin stack trace ni detalles internos |
-| F1-06 | P1 | Pendiente | Test de integración del onboarding | PostgreSQL aislado demuestra commit completo y rollback total |
+| F1-06 | P1 | En curso | Test de integración del onboarding | Verificación manual completada (201/409, `Owner`, 5 auditorías); falta automatizar con PostgreSQL aislado |
+| F1-17 | P0 | Hecho | Verificar el onboarding de punta a punta | AppHost + PostgreSQL aislado: alta `201`, duplicado `409`, una fila por entidad y cinco auditorías con `user_id` |
 
 ### Corte 2: autenticación y contexto de tenant (siguiente)
 
@@ -72,6 +74,7 @@ F1-09 (tenant en servidor) --> F1-10 (repos con tenant) --> F1-11 (tests A/B)
 
 - [x] Configuración de desarrollo sin secretos y plantillas.
 - [x] Onboarding transaccional con rol propietario y auditoría segura.
+- [x] Entorno local reproducible (AppHost + PostgreSQL aislado).
 - [x] Dockerfile y CI reproducible del backend.
 - [ ] Login/logout y sesión real.
 - [ ] Tenant resuelto en servidor y repositorios con ámbito.
