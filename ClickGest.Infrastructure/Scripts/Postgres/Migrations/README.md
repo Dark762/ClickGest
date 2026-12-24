@@ -51,3 +51,7 @@ forzar que pasen. Corregir los datos con autorización, repetir y verificar.
 El código futuro que inserte líneas deberá proporcionar explícitamente
 `tenant_id`. No eliminar la columna ni revertir claves con datos en producción
 sin plan de recuperación; restaurar el backup ante una incidencia de migración.
+
+### 0008 — Preferencias de apariencia
+
+Aplica después de 0007. Guarda modo claro, oscuro o sistema por usuario, empresa y plataforma (web, mobile, desktop). La FK compuesta elimina las preferencias al eliminar la membresía. No guarda credenciales ni datos de sesión.

@@ -1,17 +1,15 @@
 @page "/invitations/accept"
 @inject AuthSession Session
 @inject NavigationManager Nav
-<MudContainer MaxWidth="MaxWidth.ExtraSmall" Class="mt-8">
-    <MudPaper Class="pa-6">
+<AuthShell>
         <MudText Typo="Typo.h5">Aceptar invitación</MudText>
         <MudText Typo="Typo.body2">Introduce el código facilitado por el propietario. Si ya tienes cuenta, usa tu contraseña actual.</MudText>
-        <MudTextField T="string" @bind-Value="token" Label="Código" />
-        <MudTextField T="string" @bind-Value="name" Label="Nombre completo (nuevas cuentas)" />
-        <MudTextField T="string" @bind-Value="enteredSecret" Label="Contraseña" InputType="InputType.Password" />
+        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="token" Label="Código" />
+        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="name" Label="Nombre completo (nuevas cuentas)" />
+        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="enteredSecret" Label="Contraseña" InputType="InputType.Password" />
         <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@busy" OnClick="Accept">Aceptar</MudButton>
         @if(error is not null){<MudAlert Severity="Severity.Error">@error</MudAlert>}
-    </MudPaper>
-</MudContainer>
+    </AuthShell>
 @code{
     private string token="",enteredSecret="",name="";
     private bool busy;

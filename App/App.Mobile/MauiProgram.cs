@@ -20,6 +20,9 @@ public static class MauiProgram
 
         builder.Services.AddMauiBlazorWebView();
         builder.Services.AddMudServices();
+        builder.Services.AddSingleton(new AppearancePlatform(
+            DeviceInfo.Idiom == DeviceIdiom.Desktop || DeviceInfo.Platform == DevicePlatform.WinUI ||
+            DeviceInfo.Platform == DevicePlatform.MacCatalyst ? "desktop" : "mobile"));
 
         // Aspire injects ApiBaseUrl with the API endpoint when the app is launched from
         // the AppHost. Standalone runs fall back to the API launch profile port. The

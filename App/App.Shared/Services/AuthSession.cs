@@ -51,6 +51,8 @@ public sealed class AuthSession(HttpClient http,ISessionStore store) : Authentic
         if(initialized)return;
         initialized=true;
         try { var refresh=await store.ReadAsync(); if(!string.IsNullOrEmpty(refresh)) await RefreshLocked(refresh); }
+        catch (HttpRequestException) { initialized=false; } // Network failure is not revocation.
+        catch (OperationCanceledException) { initialized=false; }
         catch { await ClearLocked(); }
     }
     private async Task SetLocked(AuthReply reply)
@@ -67,6 +69,7 @@ public sealed class AuthSession(HttpClient http,ISessionStore store) : Authentic
     private async Task<bool> RefreshLocked(string refresh)
     {
         using var response=await http.PostAsJsonAsync("api/auth/refresh",new {RefreshToken=refresh});
+        if ((int)response.StatusCode>=500 || response.StatusCode==HttpStatusCode.TooManyRequests) response.EnsureSuccessStatusCode();
         if(!response.IsSuccessStatusCode){await ClearLocked();return false;}
         var reply=await response.Content.ReadFromJsonAsync<AuthReply>()??throw new InvalidOperationException();
         await SetLocked(reply);return true;
@@ -84,12 +87,15 @@ public sealed class AuthSession(HttpClient http,ISessionStore store) : Authentic
         }
         finally {gate.Release();}
     }
-    public async Task<HttpResponseMessage> SendAsync(HttpMethod method,string path,object? body=null)
+    public async Task<HttpResponseMessage> SendAsync(HttpMethod method,string path,object? body=null,Guid? expectedUserId=null,Guid? expectedTenantId=null)
     {
         await gate.WaitAsync();
         try
         {
             await RestoreLocked();
+            if ((expectedUserId.HasValue && current?.User.Id != expectedUserId) ||
+                (expectedTenantId.HasValue && current?.Tenant?.Id != expectedTenantId))
+                throw new InvalidOperationException("La identidad de la sesión cambió.");
             if(current?.AccessTokenExpiresAt<=DateTimeOffset.UtcNow.AddSeconds(40) && current?.RefreshToken is {} refresh)await RefreshLocked(refresh);
             if(current?.AccessToken is not {} access)throw new InvalidOperationException("Inicia sesión de nuevo.");
             using var request=new HttpRequestMessage(method,path){Content=body is null?null:JsonContent.Create(body)};

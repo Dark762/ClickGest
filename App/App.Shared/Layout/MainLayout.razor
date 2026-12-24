@@ -1,9 +1,12 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 
 <MudThemeProvider />
+<MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<MudLayout Style="background: #FFFFFF;">
+<MudLayout Class="cg-layout">
+    <AppearanceSelector />
+    <div class="cg-offline-notice" role="status">Sin conexión. Las operaciones que requieren el servidor no están disponibles.</div>
     @Body
 </MudLayout>
