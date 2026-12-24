@@ -118,7 +118,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         tx.Commit(); return new(id,token,expires);
     }
     private sealed record InviteRow(Guid Id,Guid TenantId,Guid RoleId,string Email);
-    private sealed record InviteUser(Guid Id,string PasswordHash,bool IsActive);
+    private sealed record InviteUser(Guid Id,string PasswordHash,bool IsActive,string FullName);
     public async Task<bool> AcceptAsync(AcceptInviteRequest request)
     {
         using var c=await factory.CreateConnectionAsync(); using var tx=c.BeginTransaction();
@@ -138,12 +138,17 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
             FOR UPDATE OF c
             """,new {invite.TenantId},tx);
         if(max is null) return false;
-        var existing=await c.QuerySingleOrDefaultAsync<InviteUser>("SELECT id,password_hash,is_active FROM Security.users WHERE lower(btrim(email))=@Email",new {invite.Email},tx);
+        var existing=await c.QuerySingleOrDefaultAsync<InviteUser>("SELECT id,password_hash,is_active,full_name FROM Security.users WHERE lower(btrim(email))=@Email FOR UPDATE",new {invite.Email},tx);
         Guid userId;
         if(existing is not null)
         {
             if(!existing.IsActive || !passwords.Verify(request.Password,existing.PasswordHash)) return false;
             userId=existing.Id;
+            if(string.IsNullOrWhiteSpace(existing.FullName))
+            {
+                if(string.IsNullOrWhiteSpace(request.FullName))return false;
+                await c.ExecuteAsync("UPDATE Security.users SET full_name=@FullName WHERE id=@Id",new {FullName=request.FullName.Trim(),Id=userId},tx);
+            }
         }
         else
         {
@@ -157,6 +162,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         if(max.Value>0 && count>=max.Value) return false;
         await c.ExecuteAsync("INSERT INTO Security.tenant_users(tenant_id,user_id,role_id) VALUES(@TenantId,@UserId,@RoleId)",new {invite.TenantId,UserId=userId,invite.RoleId},tx);
         await c.ExecuteAsync("UPDATE Security.user_invitations SET status_id='ACCEPTED',accepted_at=now() WHERE id=@Id",new {invite.Id},tx);
+        await c.ExecuteAsync("DELETE FROM Security.onboarding_sessions WHERE user_id=@userId",new {userId},tx);
         await Audit(c,tx,invite.TenantId,userId,AuditActions.Create,"TenantUser",userId);
         tx.Commit(); return true;
     }

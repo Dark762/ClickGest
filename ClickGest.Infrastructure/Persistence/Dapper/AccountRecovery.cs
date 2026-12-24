@@ -48,6 +48,7 @@ public sealed class AccountRecovery(IDbConnectionFactory factory,IPasswordHasher
         {
             await c.ExecuteAsync("UPDATE Security.users SET password_hash=@Hash WHERE id=@UserId",new {row.UserId,Hash=hasher.Hash(newPassword)},tx);
             await c.ExecuteAsync("UPDATE Security.user_sessions SET revoked_at=now() WHERE user_id=@UserId AND revoked_at IS NULL",new {row.UserId},tx);
+            await c.ExecuteAsync("DELETE FROM Security.onboarding_sessions WHERE user_id=@UserId",new {row.UserId},tx);
         }
         else return false;
         await c.ExecuteAsync("INSERT INTO Security.account_events(user_id,action) VALUES(@UserId,@Action)",new {row.UserId,Action=purpose=="verify"?"email_verified":"credential_reset"},tx);

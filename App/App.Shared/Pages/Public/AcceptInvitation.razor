@@ -14,5 +14,5 @@
     private string token="",enteredSecret="",name="";
     private bool busy;
     private string? error;
-    private async Task Accept(){busy=true;error=null;try{await Session.AcceptInvitationAsync(token.Trim(),enteredSecret,name);token=enteredSecret="";Nav.NavigateTo("/login");}catch{error="No se pudo aceptar la invitación.";}finally{busy=false;}}
+    private async Task Accept(){busy=true;error=null;try{await Session.AcceptInvitationAsync(token.Trim(),enteredSecret,name);token=enteredSecret="";if(Session.HasOnboarding){try{await Session.LogoutAsync();}catch{}}Nav.NavigateTo("/login");}catch{error="No se pudo aceptar la invitación.";}finally{busy=false;}}
 }

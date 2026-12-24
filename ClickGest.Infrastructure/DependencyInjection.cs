@@ -40,6 +40,7 @@ namespace ClickGest.Infrastructure
             builder.Services.AddScoped<ClickGest.Application.Features.Preferences.IUserAppearanceStore, UserAppearanceStore>();
             builder.Services.AddScoped<ClickGest.Application.Features.Administration.IAdministrationStore, AdministrationStore>();
             builder.Services.AddScoped<ClickGest.Application.Features.Accounts.IAccountRecovery, AccountRecovery>();
+            builder.Services.AddScoped<ClickGest.Application.Features.Accounts.IProgressiveRegistration, ProgressiveRegistration>();
             builder.Services.AddSingleton<ClickGest.Application.Features.Accounts.IAccountTokenDelivery, SmtpAccountTokenDelivery>();
 
             // Authentication primitives. The signing key is never versioned: it comes

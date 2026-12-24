@@ -21,7 +21,7 @@
         <MudButton FullWidth="true" OnClick="Submit" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-primary">@(busy ? "Accediendo…" : "Iniciar sesión")</MudButton>
     </MudForm>
     @if(error is not null){<MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert>}
-    <div class="cg-register">¿Aún no tienes cuenta? <MudLink Href="/customers/create">Registrar empresa</MudLink></div>
+    <div class="cg-register">¿Aún no tienes cuenta? <MudLink Href="/customers/create">Crear cuenta</MudLink></div>
     <div class="cg-secondary"><MudLink Href="/invitations/accept">Aceptar invitación</MudLink><MudLink Href="/account/verification">Verificar correo</MudLink></div>
 </AuthShell>
 @code {
@@ -40,7 +40,7 @@
         {
             var reply=await Session.LoginAsync(email,enteredSecret,tenant);
             if(reply.RequiresTenantSelection){options=reply.AvailableTenants;return;}
-            enteredSecret="";Navigation.NavigateTo("/main");
+            enteredSecret="";Navigation.NavigateTo(reply.RequiresOnboarding?"/onboarding":"/main");
         }
         catch (HttpRequestException) { error="Sin conexión con el servidor. Vuelve a intentarlo cuando se restablezca.";enteredSecret=""; }
         catch { error="No se pudo iniciar sesión. Comprueba tus datos.";enteredSecret="";tenant=null;options=[]; }

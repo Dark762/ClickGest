@@ -1,38 +1,8 @@
-﻿using ClickGest.Application.Features.Customers.Commands;
-using ClickGest.Shared.Abstractions;
-using ClickGest.Shared.Results;
-using MediatR;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
-
-namespace ClickGest.API.Controllers
+namespace ClickGest.API.Controllers;
+// Retired: the old anonymous one-step endpoint bypassed email verification.
+[Route("api/[controller]"),ApiController]
+public sealed class CustomersController:ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class CustomersController : BaseController
-    {
-        private readonly IMediator _mediator;
-
-        public CustomersController(IMediator mediator) => _mediator = mediator;
-
-        [Tags(["Customer"])]
-        [HttpPost]
-        [EnableRateLimiting("sensitive")]
-        [ProducesResponseType(typeof(Guid), StatusCodes.Status201Created)]
-        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-        public async Task<IActionResult> Create([FromBody] CreateCustomerCommand command)
-        {
-            Result<Guid> result = await _mediator.Send(command);
-
-            if (result.IsFailure)
-                return HandleResult(result);
-
-            // The provisional GET that used to back CreatedAtAction was retired in
-            // phase 1 because it was public and returned an empty body.
-            return StatusCode(StatusCodes.Status201Created, result.Value);
-        }
-    }
+ [HttpPost] public IActionResult Create()=>StatusCode(StatusCodes.Status410Gone);
 }

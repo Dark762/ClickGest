@@ -1,4 +1,5 @@
 using ClickGest.Application.Features.Auth;
+using ClickGest.Application.Features.Accounts;
 using ClickGest.Application.Features.Auth.Login;
 using ClickGest.Application.Features.Auth.Logout;
 using ClickGest.Application.Features.Auth.Me;
@@ -28,12 +29,13 @@ namespace ClickGest.API.Controllers
         public sealed record RefreshRequest(string RefreshToken);
 
         [HttpPost("login")]
+        [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
         [AllowAnonymous]
         [EnableRateLimiting("sensitive")]
         [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
-        public async Task<IActionResult> Login([FromBody] LoginRequest request)
+        public async Task<IActionResult> Login([FromBody] LoginRequest request, [FromServices] IProgressiveRegistration registration)
         {
             var command = new LoginCommand(
                 request.Email,
@@ -43,7 +45,15 @@ namespace ClickGest.API.Controllers
                 Request.Headers.UserAgent.ToString());
 
             Result<LoginResponse> result = await _mediator.Send(command);
-            return result.IsSuccess ? Ok(result.Value) : AuthFailure(result.Error);
+            if(result.IsFailure)return AuthFailure(result.Error);
+            var reply=result.Value!;
+            if(reply.RequiresOnboarding)
+            {
+                var token=await registration.IssueSessionAsync(reply.User.Id,request.Password);
+                if(token is null)return AuthFailure(AuthErrors.InvalidCredentials);
+                return Ok(reply with {OnboardingToken=token});
+            }
+            return Ok(reply);
         }
 
         [HttpPost("refresh")]
