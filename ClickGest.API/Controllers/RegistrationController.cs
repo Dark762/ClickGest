@@ -6,7 +6,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text;
 namespace ClickGest.API.Controllers;
 
-[ApiController,AllowAnonymous,Route("api/registration")]
+[ApiController,AllowAnonymous,Route("api/registration"),ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
 public sealed class RegistrationController(IProgressiveRegistration registration):ControllerBase
 {
  private static bool ValidEmail(string? v)=>!string.IsNullOrWhiteSpace(v)&&v.Trim().Length<=150&&new EmailAddressAttribute().IsValid(v.Trim());

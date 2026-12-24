@@ -31,7 +31,7 @@
     {
         <h2>Bienvenido, @fullName</h2>
         <p class="cg-subtitle">Tu cuenta está lista. Para acceder a la gestión comercial, configura tu negocio o únete al equipo de una empresa.</p>
-        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Class="cg-primary" OnClick="OpenBusiness">Configurar mi negocio</MudButton>
+        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Class="cg-primary" OnClick="OpenBusiness" Disabled="@busy">Configurar mi negocio</MudButton>
         <MudButton FullWidth="true" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3" Href="/invitations/accept">Tengo una invitación</MudButton>
         <MudButton FullWidth="true" OnClick="@(() => profileSaved=false)" Class="mt-3">Editar mi perfil</MudButton>
     }
@@ -100,7 +100,8 @@
         try{
             using var response=await Session.OnboardingAsync(HttpMethod.Post,"business",new {Name=businessName,DocumentTypeId=documentType,DocumentNumber=documentNumber,CountryId=country,LegalName=legalName});
             if(response.StatusCode==System.Net.HttpStatusCode.Conflict){error="No se pudo crear el negocio con estos datos. Si ya existe, solicita una invitación a su propietario.";return;}
-            response.EnsureSuccessStatusCode();await Session.LogoutAsync();Nav.NavigateTo("/login");
+            response.EnsureSuccessStatusCode();
+            try{await Session.LogoutAsync();}catch{}Nav.NavigateTo("/login");
         }catch{error="No se pudo confirmar la creación. Si ya se procesó, vuelve a iniciar sesión; si no, reintenta con conexión.";}finally{busy=false;}
     }
     private async Task Logout(){try{await Session.LogoutAsync();}catch{}Nav.NavigateTo("/login");}

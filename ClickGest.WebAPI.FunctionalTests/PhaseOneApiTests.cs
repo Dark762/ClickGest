@@ -105,7 +105,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db):IClassFixture<Isolated
     {
         await using var factory=Factory();using var client=factory.CreateClient();
         var email="progressive@example.com";var credential=TestCredential();
-        Assert.Equal(HttpStatusCode.Gone,(await client.PostAsJsonAsync("/api/Customers",new {})).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone,(await client.PostAsJsonAsync("/api/Customers",new {Ignored=true})).StatusCode);
         Assert.Equal(HttpStatusCode.Accepted,(await client.PostAsJsonAsync("/api/registration/start",new {Email=email,Password=credential})).StatusCode);
         var code=mail.Messages[email].Code;
         Assert.Equal(HttpStatusCode.Unauthorized,(await client.PostAsJsonAsync("/api/auth/login",new LoginRequest(email,credential))).StatusCode);

@@ -25,8 +25,8 @@
     </MudForm>
     @if (error is not null) { <MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert> }
     <div class="cg-register">
-        @if(verify) { <MudLink OnClick="Back">Solicitar otro código o cambiar correo</MudLink> }
-        else { <MudLink OnClick="HaveCode">Ya tengo un código</MudLink> }
+        @if(verify) { <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Back" Disabled="@busy">Solicitar otro código o cambiar correo</MudButton> }
+        else { <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="HaveCode" Disabled="@busy">Ya tengo un código</MudButton> }
     </div>
     <div class="cg-secondary">¿Ya tienes una cuenta? <MudLink Href="/login">Iniciar sesión</MudLink></div>
 </AuthShell>

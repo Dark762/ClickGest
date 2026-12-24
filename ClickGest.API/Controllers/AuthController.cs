@@ -29,6 +29,7 @@ namespace ClickGest.API.Controllers
         public sealed record RefreshRequest(string RefreshToken);
 
         [HttpPost("login")]
+        [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
         [AllowAnonymous]
         [EnableRateLimiting("sensitive")]
         [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]

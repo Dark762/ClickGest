@@ -139,8 +139,10 @@ public sealed class ProgressiveRegistration(IDbConnectionFactory connections,IUn
         await uow.Roles.GrantOwnerPermissionsAsync(tenantId,roleId,tx);
         var membership=new TenantUser{TenantId=tenantId,UserId=user.Id,RoleId=roleId,JoinedAt=DateTimeOffset.UtcNow};
         await uow.TenantUsers.AddAsync(membership,tx);
-        async Task Audit(string entity,Guid id,object values)=>
+        async Task Audit(string entity,Guid id,object values)
+        {
             await uow.AuditLogs.SaveAsync(AuditLog.Create(tenantId,user.Id,AuditActions.Create,entity,id,null,JsonSerializer.Serialize(values)),tx);
+        }
         await Audit("Customer",customerId,new {customer.Id,customer.FullName,customer.TaxId,customer.DocumentTypeId,customer.ContactEmail,customer.PlanId,customer.StatusId,customer.TrialEndDate,customer.IsActive});
         await Audit("Tenant",tenantId,new {tenant.Id,tenant.CustomerId,tenant.CommercialName,tenant.LegalName,tenant.TaxId,tenant.DocumentTypeId,tenant.CountryId});
         await Audit("User",user.Id,new {user.Id,user.Email,user.FullName});

@@ -64,7 +64,7 @@ En la revisión previa se observaron los siguientes componentes (confirma si han
 - `ClickGest.slnx`; proyectos Domain, Application, Infrastructure, API, Shared, AppHost, ServiceDefaults y Watchdog.
 - `App/App.Web`, `App/App.Web.Client`, `App/App.Shared` y `App/App.Mobile`, con Blazor/MudBlazor y MAUI Hybrid.
 - `ClickGest.Application/Features/Customer/Commands/CreateCustomerCommandHandler.cs`: onboarding de cliente SaaS, tenant, usuario y membresía, con validación y Unit of Work.
-- `ClickGest.API/Controllers/CustomersController.cs`: POST de registro y GET por ID inicialmente provisional.
+- `ClickGest.API/Controllers/RegistrationController.cs`: registro progresivo y sesión limitada; el POST anónimo legado de Customers queda retirado.
 - `ClickGest.Domain/Entities`: Customer, Tenant, User, TenantUser, Role, Permission y AuditLog.
 - `ClickGest.Infrastructure/Scripts/Postgres/DB.SQL`: esquema relacional inicial de Management y Security, con tablas SaaS, catálogos, seguridad, ventas, stock y notificaciones.
 - `App/App.Shared/Pages/Public/Home.razor`: landing comercial ERP generalista; `Login.razor` y página privada Main inicialmente esqueléticas.
@@ -130,7 +130,7 @@ Distingue administración de la plataforma SaaS (global), administración de cad
 
 ### 5.3. Autenticación y autorización
 
-- Completar registro, login, logout, verificación de identidad, recuperación de contraseña, revocación y expiración de sesiones.
+- Registro progresivo: solo correo y contraseña al inicio; verificación por correo obligatoria antes de crear la cuenta. El login identifica exclusivamente mediante correo y contraseña. Una cuenta verificada sin membresía tiene acceso limitado al perfil y la incorporación de negocio o invitación; sin JWT comercial ni rol hasta completar una membresía autorizada. Mantener logout, recuperación de contraseña, revocación y expiración de sesiones.
 - Diseñar autenticación web y nativa conforme a protocolos/librerías mantenidos, con gestión segura de cookies o tokens según el host, protección CSRF cuando corresponda y almacenamiento seguro en dispositivo. No persistir credenciales/tokens de larga duración en texto plano.
 - Completar RBAC, permisos granulares, selección de tenant, administración de membresías e invitaciones con expiración y uso único.
 - Crear el rol propietario/administrador inicial explícitamente durante el onboarding y verificar límites de plan.
@@ -153,7 +153,7 @@ Verifica primero si ya se han resuelto:
 
 ### 5.5. Criterios de aceptación de fundamentos
 
-- Un registro válido crea cliente SaaS, tenant, usuario con rol propietario, membresía y prueba de suscripción coherentes; un fallo deliberado revierte todo. Registro repetido/concurrente no crea duplicados ni entidades huérfanas.
+- Un registro válido verifica el correo y crea solo la cuenta; después la configuración del negocio crea cliente SaaS, tenant, rol propietario, membresía y prueba de suscripción en una transacción. Un fallo deliberado revierte el alta de negocio y conserva la cuenta verificada para reintentar. Registro repetido/concurrente no duplica identidades ni empresas. No exigir datos fiscales/personales al inicio. Tipos de documento configurables por país: DNI, NIF, CIF, NIE, TIE, pasaporte y otros. Ver docs/05-registro-progresivo.md.
 - Usuarios de empresas A y B no pueden listar, leer, modificar, borrar, exportar ni referenciar datos del otro tenant por manipular IDs, rutas o filtros. Probar también relaciones hijo/padre y rol/tenant, archivos y trabajos en segundo plano cuando existan.
 - Usuario sin rol/permisos recibe respuestas coherentes de acceso denegado; una membresía revocada pierde acceso.
 - Ningún secreto o hash aparece en logs, auditoría, responses, repositorio o artefactos públicos.
