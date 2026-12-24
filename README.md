@@ -63,31 +63,21 @@ Los valores versionados viven en [`ClickGest.Shared/Configuration`](ClickGest.Sh
 Cada servicio servidor carga solo `Global` y su carpeta: `API`, `Web`,
 `AppHost` o `Watchdog`. Las aplicaciones WebAssembly y MAUI no reciben esos archivos.
 
-Para configurar el desarrollo local sin depender de User Secrets, copia las plantillas
-**solo si los archivos privados todavía no existen**, desde la raíz de la solución:
+Todos los ajustes disponibles se declaran en los `appsettings.json` habituales de cada área.
+Usa `appsettings.Development.json`, `appsettings.Staging.json` y
+`appsettings.Production.json` para valores no sensibles de cada entorno.
+No necesitas copiar ni crear plantillas privadas de ejemplo.
 
-```powershell
-$root = "ClickGest.Shared/Configuration"
-foreach ($area in @("API", "AppHost")) {
-    $destination = "$root/$area/appsettings.Private.json"
-    if (-not (Test-Path $destination)) {
-        Copy-Item "$root/$area/appsettings.Private.Example.json" $destination
-    }
-}
-```
+Para desarrollo, el script opcional `scripts/postgres-local.ps1 secrets` configura las
+conexiones de API y AppHost mediante User Secrets. La clave JWT debe configurarse como
+secreto aleatorio de al menos 32 bytes. Para SMTP, edita `Configuration/API/appsettings.json`
+o su override de entorno: `Mail:Host`, `Mail:Port`, `Mail:From` y `Mail:Username`.
+Configura `Mail:Password` en los User Secrets de la API o mediante la variable
+`Mail__Password`; deja el valor JSON vacío. No guardar contraseñas reales en Git.
 
-Edita los archivos privados de API y AppHost con la conexión real a PostgreSQL. La API
-requiere además una clave JWT aleatoria de al menos 32 bytes. Puedes generarla con
-`RandomNumberGenerator` (no reutilices el valor `CHANGE_ME` de la plantilla). Si usas
-Aspire, AppHost inyecta la conexión PostgreSQL en API; la conexión de API permite
-ejecutarla también sin Aspire. Los archivos privados de cada servicio son ignorados
-por Git y nunca se copian al publicar.
-
-Los User Secrets existentes y las variables de entorno siguen siendo compatibles y
-tienen prioridad sobre los archivos JSON. El comando opcional
-`scripts/postgres-local.ps1 secrets` conserva su comportamiento anterior.
-Para la guía de despliegue y orden de precedencia, consulta
-[`docs/03-configuracion-centralizada.md`](docs/03-configuracion-centralizada.md).
+Los archivos privados existentes siguen siendo compatibles por motivos de migración:
+no se eliminan, versionan ni publican. Los User Secrets, variables de entorno y CLI
+conservan su prioridad. Consulta [configuración centralizada](docs/03-configuracion-centralizada.md).
 
 > **Credenciales expuestas históricamente:** si alguna contraseña real estuvo en archivos
 > versionados, debe rotarse en PostgreSQL. No se reescribe el historial Git sin

@@ -52,6 +52,31 @@ public class SharedConfigurationTests
     }
 
     [Fact]
+    public void Mail_settings_inherit_and_allow_secure_provider_override_without_private_template()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"clickgest-mail-"+Guid.NewGuid().ToString("N"));
+        try
+        {
+            foreach(var area in new[]{"Global","API","Web"}) Directory.CreateDirectory(Path.Combine(root,area));
+            File.WriteAllText(Path.Combine(root,"Global","appsettings.json"),"{}");
+            File.WriteAllText(Path.Combine(root,"Web","appsettings.json"),"{}");
+            File.WriteAllText(Path.Combine(root,"API","appsettings.json"),"""{"Mail":{"Host":"","Port":587,"From":"","Username":"","Password":""}}""");
+            File.WriteAllText(Path.Combine(root,"API","appsettings.Development.json"),"""{"Mail":{"Host":"smtp.example.com","From":"noreply@example.com"}}""");
+            using var api=new ConfigurationManager();
+            api.AddInMemoryCollection(new Dictionary<string,string?>{["Mail:Password"]="fixture"});
+            api.AddSharedSettings("API","Development",root,root);
+            Assert.Equal("smtp.example.com",api["Mail:Host"]);
+            Assert.Equal("587",api["Mail:Port"]);
+            Assert.Equal("fixture",api["Mail:Password"]);
+            using var web=new ConfigurationManager();
+            web.AddSharedSettings("Web","Development",root,root);
+            Assert.Null(web["Mail:Host"]);
+            Assert.Null(web["Mail:Password"]);
+        }
+        finally { Directory.Delete(root,recursive:true); }
+    }
+
+    [Fact]
     public void Missing_private_files_are_optional_and_invalid_areas_rejected()
     {
         var root = Path.Combine(Path.GetTempPath(), "clickgest-config-" + Guid.NewGuid().ToString("N"));
