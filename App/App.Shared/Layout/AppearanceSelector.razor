@@ -14,7 +14,9 @@
 </div>
 
 @code {
-    public sealed record LocalAppearance(string Mode, bool Pending, string Stamp);
+    public sealed record LocalAppearance(string Mode, bool Pending, string Stamp, bool Dark);
+    [Parameter] public EventCallback<bool> DarkChanged { get; set; }
+    private bool? previousDark;
     public sealed record ServerAppearance(string? Mode);
     private readonly CancellationTokenSource stop = new();
     private Task? loop;
@@ -62,8 +64,13 @@
             StateHasChanged();
         }
 
-        if (!user.HasValue || !tenant.HasValue) return;
         var local = await JS.InvokeAsync<LocalAppearance>("clickgestAppearance.snapshot", key);
+        if (previousDark != local.Dark)
+        {
+            previousDark = local.Dark;
+            await DarkChanged.InvokeAsync(local.Dark);
+        }
+        if (!user.HasValue || !tenant.HasValue) return;
         if (loaded && !local.Pending) return;
         try
         {

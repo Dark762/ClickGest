@@ -52,7 +52,7 @@
     }
     globalThis.clickgestAppearance = {
         activate: key => queue(() => activate(key)),
-        snapshot: key => queue(async () => { if (scope !== key) await activate(key); paint(); return { ...state }; }),
+        snapshot: key => queue(async () => { if (scope !== key) await activate(key); paint(); return { ...state, dark: document.documentElement.dataset.cgTheme === 'dark' }; }),
         accept: (key, stamp, mode) => queue(async () => {
             if (scope !== key || state.stamp !== stamp || !valid(mode)) return;
             state = { mode, pending: false, stamp }; await write(key, state); await write(key.split(':')[0] + ':guest', {mode, pending:false, stamp:''}); paint();
