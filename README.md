@@ -240,3 +240,7 @@ smoke tests MAUI en dispositivos antes de cerrar la fase.
 
 Ver [cierre fase 1 y criterios](docs/02-cierre-fase-1.md). Los documentos de diagnóstico previos
 reflejan sus respectivos cortes históricos, no el estado nuevo.
+
+## Apariencia y estrategia offline
+
+Consulta [diseño, persistencia y alcance offline](docs/04-apariencia-y-offline.md). La migración 0008 añade preferencias independientes para web/móvil/escritorio. No reemplaza las migraciones anteriores. El soporte offline de negocio debe implementarse por módulo con sincronización y seguridad explícitas.

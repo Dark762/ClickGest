@@ -1,0 +1,36 @@
+<div class="cg-auth">
+    <aside class="cg-brand">
+        <div class="cg-wordmark"><span class="cg-mark" aria-hidden="true">CG</span> ClickGest</div>
+        <div>
+            <h1>Toda tu gestión,<br /> en un solo lugar.</h1>
+            <p>Gestiona tu empresa mayorista con ClickGest.</p>
+        </div>
+        <div class="cg-illustration" aria-hidden="true">
+            <div class="cg-preview-sidebar">
+                <MudIcon Icon="@Icons.Material.Filled.Dashboard" />
+                <MudIcon Icon="@Icons.Material.Filled.Inventory2" />
+                <MudIcon Icon="@Icons.Material.Filled.ShoppingCart" />
+                <MudIcon Icon="@Icons.Material.Filled.People" />
+            </div>
+            <div class="cg-preview-content">
+                <div class="cg-preview-tiles">
+                    @foreach (var icon in new[]{Icons.Material.Filled.Inventory2,Icons.Material.Filled.ShoppingCart,Icons.Material.Filled.People})
+                    {
+                        <div class="cg-preview-tile"><MudIcon Icon="@icon" /><i></i></div>
+                    }
+                </div>
+                <div class="cg-preview-grid">
+                    <div class="cg-preview-tile cg-bars"><i></i><i></i><i></i><i></i><i></i></div>
+                    <div class="cg-preview-tile cg-preview-list"><i></i><i></i><i></i><i></i></div>
+                </div>
+            </div>
+        </div>
+    </aside>
+    <main class="cg-auth-panel">
+        <div class="cg-auth-content">
+            <div class="cg-wordmark cg-mobile-mark"><span class="cg-mark" aria-hidden="true">CG</span> ClickGest</div>
+            @ChildContent
+        </div>
+    </main>
+</div>
+@code { [Parameter] public RenderFragment? ChildContent { get; set; } }

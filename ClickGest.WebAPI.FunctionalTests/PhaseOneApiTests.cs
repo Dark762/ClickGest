@@ -69,6 +69,37 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db):IClassFixture<Isolated
         await c.ExecuteAsync("UPDATE Security.users SET is_active=false WHERE email='api-b@example.com'");
         Assert.Equal(HttpStatusCode.Unauthorized,(await clientB.GetAsync("/api/tenant/roles")).StatusCode);
     }
+    [Fact]
+    public async Task AppearanceIsAuthenticatedScopedAndSeparatedByPlatform()
+    {
+        await using var factory=Factory();
+        using var anonymous=factory.CreateClient();
+        const string endpoint="/api/me/appearance/";
+        Assert.Equal(HttpStatusCode.Unauthorized,(await anonymous.GetAsync(endpoint+"web")).StatusCode);
+        var credential=TestCredential();
+        await Register(anonymous,"THEME-A","theme-a@example.com",credential);
+        await Register(anonymous,"THEME-B","theme-b@example.com",credential);
+        using var a=factory.CreateClient(); Authenticate(a,await Login(anonymous,"theme-a@example.com",credential));
+        using var b=factory.CreateClient(); Authenticate(b,await Login(anonymous,"theme-b@example.com",credential));
+        Assert.Equal(HttpStatusCode.NoContent,(await a.PutAsJsonAsync(endpoint+"web",new {Mode="dark"})).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await a.PutAsJsonAsync(endpoint+"mobile",new {Mode="light"})).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await a.PutAsJsonAsync(endpoint+"desktop",new {Mode="system"})).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await a.PutAsJsonAsync(endpoint+"web",new {Mode="unknown"})).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await a.GetAsync(endpoint+"tablet")).StatusCode);
+        async Task<string?> Mode(HttpClient c,string platform)
+        {
+            using var response=await c.GetAsync(endpoint+platform); response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<Appearance>())?.Mode;
+        }
+        Assert.Equal("dark",await Mode(a,"web"));
+        Assert.Equal("light",await Mode(a,"mobile"));
+        Assert.Equal("system",await Mode(a,"desktop"));
+        Assert.Null(await Mode(b,"web"));
+        Assert.Equal(HttpStatusCode.NoContent,(await a.PutAsJsonAsync(endpoint+"web",new {Mode="light"})).StatusCode);
+        Assert.Equal("light",await Mode(a,"web"));
+    }
+    private sealed record Appearance(string? Mode);
+
     private sealed record Invitation(string Token);
     private sealed record Acceptance(string Token,string Password,string FullName);
     [Fact]

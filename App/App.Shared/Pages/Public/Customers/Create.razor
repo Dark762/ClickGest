@@ -1,21 +1,22 @@
 @page "/customers/create"
 
-<MudText Typo="Typo.h4">Nuevo Cliente</MudText>
+<AuthShell>
+<h2>Registrar empresa</h2>
 
 <MudForm @ref="Form">
-    <MudTextField @bind-Value="Model.FullName" Label="Nombre completo" For="@(() => Model.FullName)" Required="true" />
-    <MudTextField @bind-Value="Model.TaxId" Label="NIF / CIF" For="@(() => Model.TaxId)" Required="true" />
-    <MudTextField @bind-Value="Model.DocumentTypeId" Label="Tipo de documento" For="@(() => Model.DocumentTypeId)" Required="true" />
-    <MudTextField @bind-Value="Model.ContactEmail" Label="Email de contacto" For="@(() => Model.ContactEmail)" Required="true" />
-    <MudTextField @bind-Value="Model.CommercialName" Label="Nombre comercial" For="@(() => Model.CommercialName)" Required="true" />
+    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.FullName" Label="Nombre completo" For="@(() => Model.FullName)" Required="true" />
+    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.TaxId" Label="NIF / CIF" For="@(() => Model.TaxId)" Required="true" />
+    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.DocumentTypeId" Label="Tipo de documento" For="@(() => Model.DocumentTypeId)" Required="true" />
+    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.ContactEmail" Label="Email de contacto" For="@(() => Model.ContactEmail)" Required="true" />
+    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.CommercialName" Label="Nombre comercial" For="@(() => Model.CommercialName)" Required="true" />
 
-    <MudTextField @bind-Value="Model.UserFullName" Label="Nombre del usuario administrador" For="@(() => Model.UserFullName)" Required="true" />
-    <MudTextField @bind-Value="Model.UserEmail" Label="Email del usuario" For="@(() => Model.UserEmail)" Required="true" />
-    <MudTextField @bind-Value="Model.Password" Label="Contraseña" InputType="InputType.Password" For="@(() => Model.Password)" Required="true" />
-    <MudTextField @bind-Value="Model.TaxIdTenant" Label="NIF del tenant" For="@(() => Model.TaxIdTenant)" Required="true" />
+    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.UserFullName" Label="Nombre del usuario administrador" For="@(() => Model.UserFullName)" Required="true" />
+    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.UserEmail" Label="Email del usuario" For="@(() => Model.UserEmail)" Required="true" />
+    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.Password" Label="Contraseña" InputType="InputType.Password" For="@(() => Model.Password)" Required="true" />
+    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.TaxIdTenant" Label="NIF del tenant" For="@(() => Model.TaxIdTenant)" Required="true" />
 
-    <MudTextField @bind-Value="Model.LegalName" Label="Razón social (opcional)" />
-    <MudTextField @bind-Value="Model.Address" Label="Dirección (opcional)" />
+    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.LegalName" Label="Razón social (opcional)" />
+    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.Address" Label="Dirección (opcional)" />
 
     <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="IsLoading" OnClick="@SubmitAsync">
         @(IsLoading ? "Guardando..." : "Guardar")
@@ -26,6 +27,9 @@
 {
     <MudAlert Severity="Severity.Error" Class="mt-4">@ErrorMessage</MudAlert>
 }
+
+<MudButton Href="/login">Volver al inicio de sesión</MudButton>
+</AuthShell>
 
 @code {
     [Inject] private App.Shared.Services.CustomerApiClient Api { get; set; } = null!;

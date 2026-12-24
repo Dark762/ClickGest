@@ -2,37 +2,34 @@
 @inject AuthSession Session
 @inject NavigationManager Navigation
 
-<MudContainer MaxWidth="MaxWidth.ExtraSmall" Class="mt-10">
-    <MudPaper Elevation="2" Class="pa-6">
-        <MudText Typo="Typo.h4">Accede a ClickGest</MudText>
-        <MudText Typo="Typo.body2" Class="mb-4">Gestiona tu empresa mayorista.</MudText>
-        <MudForm @ref="form">
-            <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" Required="true" Disabled="@busy" />
-            <MudTextField T="string" @bind-Value="enteredSecret" Label="Contraseña" InputType="InputType.Password" Required="true" Disabled="@busy" />
-            @if (options.Length > 0)
-            {
-                <MudSelect T="Guid?" @bind-Value="tenant" Label="Selecciona empresa" Required="true" Disabled="@busy">
-                    @foreach (var option in options)
-                    {
-                        <MudSelectItem T="Guid?" Value="@((Guid?)option.Id)">@option.CommercialName</MudSelectItem>
-                    }
-                </MudSelect>
-            }
-            <MudButton FullWidth="true" OnClick="Submit" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary" Class="mt-4">@(busy ? "Accediendo…" : "Iniciar sesión")</MudButton>
-        </MudForm>
-        @if(error is not null){<MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert>}
-        <MudButton Href="/customers/create" Class="mt-2">Registrar empresa</MudButton>
-        <MudButton Href="/invitations/accept">Aceptar invitación</MudButton>
-        <MudButton Href="/account/recovery">Recuperar contraseña</MudButton>
-        <MudButton Href="/account/verification">Verificar correo</MudButton>
-    </MudPaper>
-</MudContainer>
+<AuthShell>
+    <h2>Bienvenido a ClickGest</h2>
+    <p class="cg-subtitle">Introduce tus credenciales para acceder.</p>
+    <MudForm @ref="form">
+        <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" Variant="Variant.Outlined" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Email" Required="true" Disabled="@busy" />
+        <MudTextField T="string" @bind-Value="enteredSecret" Label="Contraseña" InputType="@(showPassword ? InputType.Text : InputType.Password)" Variant="Variant.Outlined" Adornment="Adornment.End" AdornmentIcon="@(showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)" OnAdornmentClick="@(() => showPassword = !showPassword)" AdornmentAriaLabel="@(showPassword ? "Ocultar contraseña" : "Mostrar contraseña")" Required="true" Disabled="@busy" Class="mt-3" />
+        @if (options.Length > 0)
+        {
+            <MudSelect T="Guid?" @bind-Value="tenant" Label="Selecciona empresa" Variant="Variant.Outlined" Required="true" Disabled="@busy" Class="mt-3">
+                @foreach (var option in options)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)option.Id)">@option.CommercialName</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        <div class="cg-forgot"><MudLink Href="/account/recovery">¿Has olvidado tu contraseña?</MudLink></div>
+        <MudButton FullWidth="true" OnClick="Submit" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-primary">@(busy ? "Accediendo…" : "Iniciar sesión")</MudButton>
+    </MudForm>
+    @if(error is not null){<MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert>}
+    <div class="cg-register">¿Aún no tienes cuenta? <MudLink Href="/customers/create">Registrar empresa</MudLink></div>
+    <div class="cg-secondary"><MudLink Href="/invitations/accept">Aceptar invitación</MudLink><MudLink Href="/account/verification">Verificar correo</MudLink></div>
+</AuthShell>
 @code {
     private MudForm? form;
     private string email="",enteredSecret="";
     private Guid? tenant;
     private AuthTenantOption[] options=[];
-    private bool busy;
+    private bool busy, showPassword;
     private string? error;
     private async Task Submit()
     {
@@ -45,6 +42,7 @@
             if(reply.RequiresTenantSelection){options=reply.AvailableTenants;return;}
             enteredSecret="";Navigation.NavigateTo("/main");
         }
+        catch (HttpRequestException) { error="Sin conexión con el servidor. Vuelve a intentarlo cuando se restablezca.";enteredSecret=""; }
         catch { error="No se pudo iniciar sesión. Comprueba tus datos.";enteredSecret="";tenant=null;options=[]; }
         finally { busy=false; }
     }

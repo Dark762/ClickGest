@@ -1,9 +1,34 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 
-<MudThemeProvider />
+<MudThemeProvider Theme="@theme" IsDarkMode="@dark" />
+<MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<MudLayout Style="background: #FFFFFF;">
+<MudLayout Class="cg-layout">
+    <AppearanceSelector DarkChanged="SetDark" />
+    <div class="cg-offline-notice" role="status">Sin conexión. Las operaciones que requieren el servidor no están disponibles.</div>
     @Body
 </MudLayout>
+
+@code {
+    private bool dark;
+    private void SetDark(bool value) { dark = value; }
+    private readonly MudTheme theme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#4338ca", Background = "#f8fafc", Surface = "#ffffff",
+            TextPrimary = "#17153d", TextSecondary = "#526079",
+            AppbarBackground = "#ffffff", AppbarText = "#17153d",
+            DrawerBackground = "#ffffff", DrawerText = "#17153d"
+        },
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#6357e9", Background = "#101322", Surface = "#1b2032",
+            TextPrimary = "#f1f3fc", TextSecondary = "#a9b5ca",
+            AppbarBackground = "#1b2032", AppbarText = "#f1f3fc",
+            DrawerBackground = "#1b2032", DrawerText = "#f1f3fc"
+        }
+    };
+}

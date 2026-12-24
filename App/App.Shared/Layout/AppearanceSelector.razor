@@ -1,0 +1,112 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject AuthSession Session
+@inject AppearancePlatform Platform
+
+<div class="cg-appearance">
+    <label for="cg-appearance-mode">Apariencia</label>
+    <select id="cg-appearance-mode" data-cg-mode aria-describedby="cg-appearance-status">
+        <option value="system">Sistema</option>
+        <option value="light">Claro</option>
+        <option value="dark">Oscuro</option>
+    </select>
+    <span id="cg-appearance-status" class="cg-sync" role="status">@status</span>
+</div>
+
+@code {
+    public sealed record LocalAppearance(string Mode, bool Pending, string Stamp, bool Dark);
+    [Parameter] public EventCallback<bool> DarkChanged { get; set; }
+    private bool? previousDark;
+    public sealed record ServerAppearance(string? Mode);
+    private readonly CancellationTokenSource stop = new();
+    private Task? loop;
+    private string? scope;
+    private bool loaded;
+    private string status = "";
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) loop = RunAsync();
+        return Task.CompletedTask;
+    }
+
+    private async Task RunAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(4));
+        try
+        {
+            do
+            {
+                try { await InvokeAsync(SyncAsync); }
+                catch (JSDisconnectedException) { }
+                catch (JSException) { }
+                catch (ObjectDisposedException) when (stop.IsCancellationRequested) { break; }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+            } while (await timer.WaitForNextTickAsync(stop.Token));
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    }
+
+    private async Task SyncAsync()
+    {
+        await Session.GetAuthenticationStateAsync();
+        var user = Session.User?.Id;
+        var tenant = Session.Tenant?.Id;
+        // Guest preferences only affect the appearance before authentication.
+        var key = user.HasValue && tenant.HasValue
+            ? $"{Platform.Name}:{tenant}:{user}" : $"{Platform.Name}:guest";
+        if (scope != key)
+        {
+            await JS.InvokeVoidAsync("clickgestAppearance.activate", key);
+            scope = key;
+            loaded = false;
+            status = "";
+            StateHasChanged();
+        }
+
+        var local = await JS.InvokeAsync<LocalAppearance>("clickgestAppearance.snapshot", key);
+        if (previousDark != local.Dark)
+        {
+            previousDark = local.Dark;
+            await DarkChanged.InvokeAsync(local.Dark);
+        }
+        if (!user.HasValue || !tenant.HasValue) return;
+        if (loaded && !local.Pending) return;
+        try
+        {
+            var path = $"api/me/appearance/{Platform.Name}";
+            if (local.Pending)
+            {
+                using var saved = await Session.SendAsync(HttpMethod.Put, path, new { local.Mode }, user, tenant);
+                saved.EnsureSuccessStatusCode();
+                await JS.InvokeVoidAsync("clickgestAppearance.accept", key, local.Stamp, local.Mode);
+            }
+            else
+            {
+                using var response = await Session.SendAsync(HttpMethod.Get, path, null, user, tenant);
+                response.EnsureSuccessStatusCode();
+                var remote = await response.Content.ReadFromJsonAsync<ServerAppearance>();
+                if (remote?.Mode is null)
+                {
+                    using var saved = await Session.SendAsync(HttpMethod.Put, path, new { local.Mode }, user, tenant);
+                    saved.EnsureSuccessStatusCode();
+                }
+                await JS.InvokeVoidAsync("clickgestAppearance.accept", key, local.Stamp, remote?.Mode ?? local.Mode);
+            }
+            loaded = true;
+            status = "Sincronizado";
+        }
+        catch (HttpRequestException) { status = "Pendiente de sincronizar"; }
+        catch (OperationCanceledException) { status = "Pendiente de sincronizar"; }
+        catch (InvalidOperationException) { status = "Preferencia no sincronizada"; }
+        StateHasChanged();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        stop.Cancel();
+        if (loop is not null) _ = loop.ContinueWith(t => { _ = t.Exception; stop.Dispose(); }, TaskScheduler.Default);
+        else stop.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
