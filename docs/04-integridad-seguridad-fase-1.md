@@ -18,7 +18,7 @@ Fecha: 2026-12-24. Base: develop, a9e21ea. Alcance exclusivo: correcciones de in
 
 ## Validación
 
-El SDK .NET no está instalado en el entorno de edición; no se ejecutó build/test localmente. El workflow CI debe construir API, Web, AppHost, Watchdog y ejecutar unitarias, integración PostgreSQL, HTTP y escaneo de secretos en la rama/PR. Revisar resultados del commit efectivamente publicado antes de aprobar el merge. La prueba sobre copia histórica y rotación real se mantienen pendientes.
+El SDK .NET no está instalado en el entorno de edición; no se ejecutó build/test localmente. La [CI del commit de código `fbd89f4`](https://github.com/Dark762/ClickGest/actions/runs/51612684016) terminó en **success**: API, Blazor, AppHost y Watchdog, publicación y exclusión de privados, pruebas unitarias, integración PostgreSQL, HTTP y escaneo de secretos. El commit posterior que recoge esta evidencia únicamente modifica documentación; revisar los checks del HEAD de la PR antes de aprobar el merge. La prueba sobre copia histórica y rotación real se mantienen pendientes.
 
 ## Siguiente bloque
 

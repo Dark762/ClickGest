@@ -375,7 +375,7 @@ Estado de referencia: `develop` en `a9e21ea04c6547d6461eae4a2f5eb81f4b6b6246`, C
 - [x] Evitar serialización íntegra de entidades sensibles: proyecciones explícitas de auditoría, exclusión JSON de PasswordHash y rechazo de Guid.Empty en AuditLog.
 - [x] Incorporar migración 0007 de alcance comercial: claves foráneas compuestas por tenant, ámbito de sale_items con backfill desde su venta y rechazo de datos históricos incoherentes sin borrarlos.
 - [x] Añadir pruebas de regresión de identificadores y datos sensibles de auditoría, referencias cruzadas comerciales, casos legítimos y reejecución de la migración.
-- [ ] Confirmar ejecución satisfactoria de CI del nuevo commit; no inferir resultados del commit anterior.
+- [x] CI del commit de código `fbd89f4` exitosa ([GitHub Actions #51612684016](https://github.com/Dark762/ClickGest/actions/runs/51612684016)): build API/Blazor/AppHost/Watchdog, publicación, unitarias, integración PostgreSQL, HTTP y escaneo de secretos. Revalidar cualquier cambio posterior.
 - [ ] Confirmar con el propietario la rotación de todas las credenciales históricamente expuestas y la actualización de los servicios dependientes. No consultar, copiar, imprimir ni reescribir secretos o historial Git como parte de esta tarea.
 - [ ] Validar 0007 sobre copia representativa de una base existente antes del despliegue (backup, revisión de colisiones y ventana de mantenimiento).
 
