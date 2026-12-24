@@ -1,33 +1,16 @@
-﻿using ClickGest.Shared.Abstractions;
-using MediatR;
-using System;
-using System.Collections.Generic;
-using System.Text;
+using ClickGest.Shared.Abstractions;
 
 namespace ClickGest.Infrastructure.Persistence.Abstractions
 {
+    // Persistence must not publish audit events or serialize domain entities.
+    // The application use case owns explicit audit writes and the transaction.
     public abstract class BaseRepository<T> where T : Entity
     {
         protected readonly IDbConnectionFactory _connectionFactory;
-        private readonly IMediator _mediator;
 
-        protected BaseRepository(IDbConnectionFactory connectionFactory, IMediator mediator)
+        protected BaseRepository(IDbConnectionFactory connectionFactory)
         {
             _connectionFactory = connectionFactory;
-            _mediator = mediator;
         }
-
-        protected async Task CommitEventsAsync(T entity)
-        {
-            if (entity.AuditableEvent == null || !entity.AuditableEvent.Any()) return;
-
-            foreach (var domainEvent in entity.AuditableEvent)
-            {
-                await _mediator.Publish(domainEvent);
-            }
-
-            entity.ClearDomainEvents();
-        }
-
     }
 }

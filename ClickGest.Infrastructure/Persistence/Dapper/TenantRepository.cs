@@ -2,7 +2,6 @@
 using ClickGest.Domain.Interfaces;
 using ClickGest.Shared.Abstractions;
 using Dapper;
-using MediatR;
 using Microsoft.AspNetCore.Connections;
 using System;
 using System.Collections.Generic;
@@ -13,7 +12,7 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
 {
     public class TenantRepository :  GenericRepository<Tenant> , ITenantRepository
     {
-        public TenantRepository(IDbConnectionFactory connectionFactory, IMediator mediator) : base(connectionFactory, mediator)
+        public TenantRepository(IDbConnectionFactory connectionFactory) : base(connectionFactory)
         {
         }
 
@@ -21,10 +20,10 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
         {
             const string sql = @"
             INSERT INTO Management.tenants (
-                customer_id, commercial_name, legal_name, tax_id, document_type_id,
+                id, customer_id, commercial_name, legal_name, tax_id, document_type_id,
                 address, postal_code, country_id, state_id, city_id, is_subscription_active
             ) VALUES (
-                @CustomerId, @CommercialName, @LegalName, @TaxId, @DocumentTypeId,
+                @Id, @CustomerId, @CommercialName, @LegalName, @TaxId, @DocumentTypeId,
                 @Address, @PostalCode, @CountryId, @StateId, @CityId, @IsSubscriptionActive
             ) RETURNING id;";
 

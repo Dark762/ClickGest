@@ -112,4 +112,49 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db):IClassFixture<Isolated
         Assert.Equal(1,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.tenants t JOIN Management.customers c ON t.customer_id=c.id WHERE c.tax_id='RACE'"));
         foreach(var r in requests)r.Dispose();
     }
+
+    [Fact]
+    public async Task OnboardingAuditUsesPersistedIdentifiersAndNeverSerializesCredentials()
+    {
+        await using var factory = Factory();
+        using var client = factory.CreateClient();
+        var credential = TestCredential();
+        await Register(client,"AUDIT-UUID","audit-uuid@example.com",credential);
+        await using var c = new NpgsqlConnection(db.ConnectionString);
+        var ids = await c.QuerySingleAsync<(Guid Customer,Guid Tenant,Guid User,Guid Role,string PasswordHash)>("""
+            SELECT customer.id, t.id, u.id, r.id, u.password_hash
+            FROM Management.customers customer
+            JOIN Management.tenants t ON t.customer_id=customer.id
+            JOIN Security.tenant_users tu ON tu.tenant_id=t.id
+            JOIN Security.users u ON u.id=tu.user_id
+            JOIN Security.roles r ON r.id=tu.role_id AND r.tenant_id=t.id
+            WHERE customer.contact_email='audit-uuid@example.com'
+            """);
+        var rows = (await c.QueryAsync<(string EntityName,Guid EntityId,Guid UserId,string Json)>("""
+            SELECT entity_name,entity_id,user_id,new_values::text
+            FROM Security.audit_logs WHERE tenant_id=@Tenant
+            """, new { ids.Tenant })).ToList();
+        Assert.Equal(5,rows.Count);
+        var expected = new Dictionary<string,Guid>
+        {
+            ["Customer"]=ids.Customer, ["Tenant"]=ids.Tenant, ["User"]=ids.User,
+            ["Role"]=ids.Role, ["TenantUser"]=ids.User
+        };
+        foreach(var row in rows)
+        {
+            Assert.Equal(expected[row.EntityName],row.EntityId);
+            Assert.Equal(ids.User,row.UserId);
+            Assert.DoesNotContain(credential,row.Json);
+            Assert.DoesNotContain(ids.PasswordHash,row.Json);
+            Assert.DoesNotContain("PasswordHash",row.Json,StringComparison.OrdinalIgnoreCase);
+            using var json=System.Text.Json.JsonDocument.Parse(row.Json);
+            if(row.EntityName=="TenantUser")
+            {
+                Assert.Equal(ids.Tenant,json.RootElement.GetProperty("TenantId").GetGuid());
+                Assert.Equal(ids.User,json.RootElement.GetProperty("UserId").GetGuid());
+                Assert.Equal(ids.Role,json.RootElement.GetProperty("RoleId").GetGuid());
+            }
+            else Assert.Equal(row.EntityId,json.RootElement.GetProperty("Id").GetGuid());
+        }
+    }
 }

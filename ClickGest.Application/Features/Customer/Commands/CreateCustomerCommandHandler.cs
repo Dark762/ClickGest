@@ -73,8 +73,7 @@ namespace ClickGest.Application.Features.Customers.Commands
                     request.FullName,
                     request.TaxId,
                     request.DocumentTypeId,
-                    request.ContactEmail.Trim().ToLowerInvariant(),
-                    null
+                    request.ContactEmail.Trim().ToLowerInvariant()
                 );
 
                 var customerId = await _uow.Customers.AddAsync(customer, _uow.Transaction);

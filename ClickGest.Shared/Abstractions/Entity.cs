@@ -16,10 +16,6 @@ namespace ClickGest.Shared.Abstractions
             CreatedAt = DateTime.UtcNow;
         }
 
-        private readonly List<IAuditableEvent> _auditableEvent = new();
-        public IReadOnlyCollection<IAuditableEvent> AuditableEvent => _auditableEvent.AsReadOnly();
 
-        public void AddDomainEvent(IAuditableEvent domainEvent) => _auditableEvent.Add(domainEvent);
-        public void ClearDomainEvents() => _auditableEvent.Clear();
     }
 }

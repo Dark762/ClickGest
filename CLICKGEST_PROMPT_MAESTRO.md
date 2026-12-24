@@ -364,6 +364,55 @@ Prioriza en este orden, adaptando las estimaciones al estado verificado del repo
 
 **MVP vendible mínimo:** la web debe permitir a una empresa registrarse e ingresar, gestionar catálogo (incluidas unidades esenciales), clientes/proveedores, entrada de mercancía, stock, creación/confirmación de pedidos y reservas, preparación/despacho/entrega/cierre básicos operados por personal interno, consulta de indicadores y exportaciones esenciales. La experiencia especializada de picking/reparto, el portal de autoservicio, múltiples almacenes completos, tareas nativas y offline avanzado pueden llegar después. Si el segmento piloto requiere caducidad/lotes desde la primera versión (por ejemplo alimentación), promover esos requisitos a fase 2 antes de comercializar en ese segmento.
 
+### 11.1. Checklist de cierre de fase 1 (estado vivo)
+
+Estado de referencia: `develop` en `a9e21ea04c6547d6461eae4a2f5eb81f4b6b6246`, CI #18 exitosa. Fase 0/1 avanzada; no se considera cerrada por el mero hecho de tener código ni por la CI de un commit anterior. El MVP comercial de fase 2 todavía no está implementado.
+
+#### Bloque 1 — Integridad y seguridad (prioridad P0)
+
+- [x] Unificar UUID de Customer, Tenant, User y Role entre dominio, persistencia y auditoría del onboarding. TenantRepository y UserRepository insertan explícitamente el ID de la entidad.
+- [x] Retirar los eventos de auditoría heredados con identificadores vacíos y el publicador genérico desde los repositorios. Conservar auditoría explícita por caso de uso y en su transacción.
+- [x] Evitar serialización íntegra de entidades sensibles: proyecciones explícitas de auditoría, exclusión JSON de PasswordHash y rechazo de Guid.Empty en AuditLog.
+- [x] Incorporar migración 0007 de alcance comercial: claves foráneas compuestas por tenant, ámbito de sale_items con backfill desde su venta y rechazo de datos históricos incoherentes sin borrarlos.
+- [x] Añadir pruebas de regresión de identificadores y datos sensibles de auditoría, referencias cruzadas comerciales, casos legítimos y reejecución de la migración.
+- [ ] Confirmar ejecución satisfactoria de CI del nuevo commit; no inferir resultados del commit anterior.
+- [ ] Confirmar con el propietario la rotación de todas las credenciales históricamente expuestas y la actualización de los servicios dependientes. No consultar, copiar, imprimir ni reescribir secretos o historial Git como parte de esta tarea.
+- [ ] Validar 0007 sobre copia representativa de una base existente antes del despliegue (backup, revisión de colisiones y ventana de mantenimiento).
+
+El código de este bloque queda entregado para revisión; la aplicación de migraciones a producción y la rotación histórica son acciones operativas independientes. Véase [informe del bloque 1](docs/04-integridad-seguridad-fase-1.md).
+
+#### Bloque 2 — Base de datos y migraciones
+
+- [ ] Adoptar un ejecutor formal (evaluar DbUp) con tabla de versiones y baseline seguro 0001–0007.
+- [ ] Separar bootstrap de migraciones productivas y validar inicialización y actualización sin pérdida.
+
+#### Bloque 3 — Autenticación y sesiones
+
+- [ ] Persistencia web segura, validación de renovación y revocación, protección por entorno.
+- [ ] Validar SMTP real, recuperación completa y verificación obligatoria según entorno.
+
+#### Bloque 4 — Administración SaaS
+
+- [ ] Evaluar contexto del operador SaaS independiente del tenant comercial.
+- [ ] Validar activación/suspensión, expiración, límites concurrentes, invitaciones y roles.
+
+#### Bloque 5 — Pruebas y calidad
+
+- [ ] Ampliar rollback de onboarding con fallo deliberado sobre PostgreSQL real.
+- [ ] Ampliar pruebas de aislamiento, concurrencia, seguridad y regresión.
+
+#### Bloque 6 — Infraestructura y plataformas
+
+- [ ] Verificar imagen Docker, entornos, web y MAUI Windows/Android; documentar plataformas Apple.
+- [ ] Exigir checks de CI en develop según decisión del propietario.
+
+#### Bloque 7 — Documentación y cierre
+
+- [ ] Actualizar README y ADR, matriz de requisitos y pruebas.
+- [ ] Documentar limitaciones, evidencias de CI y cierre definitivo; integrar en develop tras revisión.
+
+No iniciar módulos de fase 2 sobre relaciones comerciales sin integridad tenant ni declarar fase 1 cerrada mientras permanezcan pendientes críticos. No considerar RLS un sustituto de la autorización en aplicación.
+
 ## 12. Artefactos y documentación que debes producir
 
 No generes documentación genérica que contradiga el código. Crea/actualiza archivos en `docs/` o la estructura existente, con referencias a casos de uso, decisiones y estado real.
