@@ -1,5 +1,4 @@
-﻿using ClickGest.Domain.Events;
-using ClickGest.Shared.Abstractions;
+﻿using ClickGest.Shared.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -52,7 +51,6 @@ namespace ClickGest.Domain.Entities
                 IsSubscriptionActive = true
             };
 
-            tenant.AddDomainEvent(new TenantCreateEvent(tenant));
 
             return tenant;
         }

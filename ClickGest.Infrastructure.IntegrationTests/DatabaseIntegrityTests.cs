@@ -83,4 +83,68 @@ public sealed class DatabaseIntegrityTests(IsolatedPostgres db):IClassFixture<Is
         await c.ExecuteAsync(await File.ReadAllTextAsync(file));
         Assert.Equal(5,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.permissions WHERE code IN ('roles.read','roles.manage','users.read','users.manage','tenant.manage')"));
     }
+
+    [Fact]
+    public async Task CommercialReferencesRejectCrossTenantParentsAndAcceptOwnTenant()
+    {
+        await using var c = new NpgsqlConnection(db.ConnectionString);
+        await c.OpenAsync();
+        var a = Guid.NewGuid(); var b = Guid.NewGuid();
+        var ca = Guid.NewGuid(); var cb = Guid.NewGuid();
+        var user = Guid.NewGuid();
+        var category = Guid.NewGuid(); var supplier = Guid.NewGuid();
+        var client = Guid.NewGuid(); var product = Guid.NewGuid();
+        var sale = Guid.NewGuid(); var ownProduct = Guid.NewGuid();
+        var args = new { a, b, ca, cb, user, category, supplier, client, product, sale, ownProduct };
+        await c.ExecuteAsync("""
+            INSERT INTO Management.customers(id,full_name,tax_id,contact_email) VALUES
+              (@ca,'A','COMM-A','comm-a@example.com'),(@cb,'B','COMM-B','comm-b@example.com');
+            INSERT INTO Management.tenants(id,customer_id,commercial_name) VALUES (@a,@ca,'A'),(@b,@cb,'B');
+            INSERT INTO Security.users(id,email,password_hash,full_name) VALUES (@user,'comm@example.com','fixture-only','Test');
+            INSERT INTO Management.categories(id,tenant_id,name) VALUES (@category,@b,'Category B');
+            INSERT INTO Management.suppliers(id,tenant_id,company_name) VALUES (@supplier,@b,'Supplier B');
+            INSERT INTO Management.business_clients(id,tenant_id,full_name) VALUES (@client,@b,'Client B');
+            INSERT INTO Management.products(id,tenant_id,name,category_id,supplier_id)
+              VALUES (@product,@b,'Product B',@category,@supplier),(@ownProduct,@a,'Product A',NULL,NULL);
+            INSERT INTO Management.sales(id,tenant_id,user_id,invoice_number,total_amount)
+              VALUES (@sale,@a,@user,'COMM-SALE',10);
+            """, args);
+
+        string[] crossTenantWrites =
+        [
+            "UPDATE Management.products SET category_id=@category WHERE id=@ownProduct",
+            "UPDATE Management.products SET supplier_id=@supplier WHERE id=@ownProduct",
+            "UPDATE Management.sales SET business_client_id=@client WHERE id=@sale",
+            "INSERT INTO Management.sale_items(tenant_id,sale_id,product_id,quantity,unit_price,total_line) VALUES(@a,@sale,@product,1,10,10)",
+            "INSERT INTO Management.sale_items(tenant_id,sale_id,product_id,quantity,unit_price,total_line) VALUES(@b,@sale,@product,1,10,10)",
+            "INSERT INTO Management.inventory_logs(tenant_id,product_id,movement_type,quantity,previous_stock,new_stock) VALUES(@a,@product,'RESTOCK',1,0,1)"
+        ];
+        foreach (var statement in crossTenantWrites)
+        {
+            var fk = await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteAsync(statement,args));
+            Assert.Equal("23503",fk.SqlState);
+        }
+
+        Assert.Equal(1, await c.ExecuteAsync("""
+            INSERT INTO Management.sale_items(tenant_id,sale_id,product_id,quantity,unit_price,total_line)
+            VALUES(@a,@sale,@ownProduct,1,10,10)
+            """,args));
+        Assert.Equal(1, await c.ExecuteAsync("""
+            INSERT INTO Management.inventory_logs(tenant_id,product_id,movement_type,quantity,previous_stock,new_stock)
+            VALUES(@a,@ownProduct,'RESTOCK',1,0,1)
+            """,args));
+
+        // Nullable parent deletion must not clear the product's tenant.
+        await c.ExecuteAsync("DELETE FROM Management.categories WHERE id=@category",args);
+        Assert.True(await c.ExecuteScalarAsync<bool>(
+            "SELECT tenant_id=@b AND category_id IS NULL FROM Management.products WHERE id=@product",args));
+        await c.ExecuteAsync("DELETE FROM Management.suppliers WHERE id=@supplier",args);
+        Assert.True(await c.ExecuteScalarAsync<bool>(
+            "SELECT tenant_id=@b AND supplier_id IS NULL FROM Management.products WHERE id=@product",args));
+
+        var migration = Path.Combine(AppContext.BaseDirectory,"Sql","Migrations","0007_commercial_tenant_integrity.sql");
+        await c.ExecuteAsync(await File.ReadAllTextAsync(migration));
+        Assert.Equal(1,await c.ExecuteScalarAsync<int>(
+            "SELECT count(*)::int FROM Management.sale_items WHERE sale_id=@sale AND tenant_id=@a",args));
+    }
 }

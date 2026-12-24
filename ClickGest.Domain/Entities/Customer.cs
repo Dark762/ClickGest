@@ -1,5 +1,4 @@
 ﻿using ClickGest.Domain.Constants;
-using ClickGest.Domain.Events;
 using ClickGest.Shared.Abstractions;
 using System;
 using System.Collections.Generic;
@@ -24,7 +23,7 @@ namespace ClickGest.Domain.Entities
         private Customer() { }
 
         
-        public static Customer Create(string fullName, string taxId, string documentTypeId, string email, Guid? userId)
+        public static Customer Create(string fullName, string taxId, string documentTypeId, string email)
         {
             var customer = new Customer
             {
@@ -38,7 +37,6 @@ namespace ClickGest.Domain.Entities
                 IsActive = true
             };
 
-            customer.AddDomainEvent(new CustomerCreatedEvent(customer, userId));
 
             return customer;
         }

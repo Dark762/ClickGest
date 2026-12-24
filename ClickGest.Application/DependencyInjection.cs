@@ -1,7 +1,5 @@
 ﻿using ClickGest.Application.Behaviors;
 using ClickGest.Shared.Common;
-using ClickGest.Application.EventHandlers;
-using ClickGest.Shared.Abstractions;
 using ClickGest.Shared.Services;
 using FluentValidation;
 using MediatR;
@@ -25,7 +23,6 @@ namespace ClickGest.Application
                 cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
             });
 
-            services.AddScoped<INotificationHandler<IAuditableEvent>, AuditHandler>();
 
             services.AddSingleton<IPasswordHasher, PasswordHasher>();
 

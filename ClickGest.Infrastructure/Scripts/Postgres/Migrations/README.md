@@ -35,3 +35,19 @@ Flyway) y una tabla de versiones antes de la Fase 2.
 Aplicar en orden y con backup previo. 0005 se detiene ante colisiones de email (no elimina filas);
 resolverlas de forma explícita y reintentar. Migraciones nuevas son idempotentes en el esquema esperado.
 Evitar revertir 0005/0006 si contienen datos: exportar y planificar recuperación.
+
+### 0007 — Integridad multi-tenant comercial
+
+Aplica después de 0006. Añade `sale_items.tenant_id` y lo completa desde la venta
+asociada; valida luego seis relaciones compuestas: producto/categoría,
+producto/proveedor, venta/cliente comercial, línea/venta, línea/producto y
+movimiento/producto. Conserva los FK originales y las reglas de borrado.
+
+Requiere PostgreSQL 16 o posterior y copia de seguridad previa. Probar primero en
+una copia representativa, con una ventana de mantenimiento: la validación puede
+adquirir bloqueos sobre las tablas. Si existen cruces históricos entre tenants,
+la migración falla atómicamente; no modifica ni elimina referencias para
+forzar que pasen. Corregir los datos con autorización, repetir y verificar.
+El código futuro que inserte líneas deberá proporcionar explícitamente
+`tenant_id`. No eliminar la columna ni revertir claves con datos en producción
+sin plan de recuperación; restaurar el backup ante una incidencia de migración.

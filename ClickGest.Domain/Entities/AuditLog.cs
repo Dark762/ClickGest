@@ -19,6 +19,9 @@ namespace ClickGest.Domain.Entities
 
         public static AuditLog Create(Guid tenantId, Guid? userId, string actionId, string entityName, Guid? entityId, string? oldValues, string? newValues)
         {
+            if (tenantId == Guid.Empty || userId == Guid.Empty || entityId == Guid.Empty)
+                throw new ArgumentException("Los identificadores de auditoría no pueden ser Guid.Empty.");
+
             return new AuditLog
             {
                 TenantId = tenantId,

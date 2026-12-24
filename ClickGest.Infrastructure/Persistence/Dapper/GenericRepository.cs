@@ -1,6 +1,5 @@
 ﻿using ClickGest.Infrastructure.Persistence.Abstractions;
 using ClickGest.Shared.Abstractions;
-using MediatR;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -11,7 +10,7 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
     public abstract class GenericRepository<T> : BaseRepository<T>, IGenericRepository<T> where T : 
         Entity
     {
-        protected GenericRepository(IDbConnectionFactory connectionFactory, IMediator mediator) : base(connectionFactory, mediator)
+        protected GenericRepository(IDbConnectionFactory connectionFactory) : base(connectionFactory)
         {
         }
 

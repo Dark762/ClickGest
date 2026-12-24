@@ -3,7 +3,6 @@ using ClickGest.Domain.Interfaces;
 using ClickGest.Infrastructure.Persistence.Abstractions;
 using ClickGest.Shared.Abstractions;
 using Dapper;
-using MediatR;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -13,8 +12,8 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
 {
     public class CustomerRepository : GenericRepository<Customer> , ICustomerRepository
     {
-        public CustomerRepository(IDbConnectionFactory factory, IMediator mediator)
-        : base(factory, mediator) { }
+        public CustomerRepository(IDbConnectionFactory factory)
+        : base(factory) { }
 
         public override async Task<Guid> AddAsync(Customer entity, IDbTransaction? transaction = null)
         {

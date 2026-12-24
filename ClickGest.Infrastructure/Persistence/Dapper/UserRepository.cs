@@ -3,7 +3,6 @@ using ClickGest.Domain.Interfaces;
 using ClickGest.Domain.ReadModels;
 using ClickGest.Shared.Abstractions;
 using Dapper;
-using MediatR;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -13,7 +12,7 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
 {
     public class UserRepository : GenericRepository<User>, IUserRepository
     {
-        public UserRepository(IDbConnectionFactory connectionFactory, IMediator mediator) : base(connectionFactory, mediator)
+        public UserRepository(IDbConnectionFactory connectionFactory) : base(connectionFactory)
         {
         }
 
@@ -21,12 +20,12 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
         {
             const string sql = @"
             INSERT INTO Security.users (
-                email, 
+                id, email,
                 password_hash, 
                 full_name, 
                 is_active
             ) VALUES (
-                @Email, 
+                @Id, @Email,
                 @PasswordHash, 
                 @FullName, 
                 @IsActive
