@@ -55,3 +55,7 @@ sin plan de recuperación; restaurar el backup ante una incidencia de migración
 ### 0008 — Preferencias de apariencia
 
 Aplica después de 0007. Guarda modo claro, oscuro o sistema por usuario, empresa y plataforma (web, mobile, desktop). La FK compuesta elimina las preferencias al eliminar la membresía. No guarda credenciales ni datos de sesión.
+
+### 0009 — Registro progresivo
+
+Aplicar después de 0008. Añade solicitudes de registro (correo, hash temporal de contraseña, hash de código, expiración), sesiones limitadas de incorporación (hash, usuario, expiración) y tipos DNI, TIE, pasaporte y otro documento. No modifica cuentas existentes ni activa empresas. No ejecutar DB.SQL contra datos existentes. Eliminar registros caducados periódicamente como parte del mantenimiento. No exponer los hashes en logs, exportaciones o copias compartidas.

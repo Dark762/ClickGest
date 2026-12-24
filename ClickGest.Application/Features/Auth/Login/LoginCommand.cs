@@ -79,7 +79,9 @@ namespace ClickGest.Application.Features.Auth.Login
 
             if (memberships.Count == 0)
             {
-                return Result<LoginResponse>.Failure(AuthErrors.NoTenantAccess);
+                return user.EmailVerified && request.TenantId is null
+                    ? Result<LoginResponse>.Success(LoginResponse.OnboardingRequired(new(user.Id,user.Email,user.FullName)))
+                    : Result<LoginResponse>.Failure(AuthErrors.NoTenantAccess);
             }
 
             TenantMembership? selected = request.TenantId is Guid requestedTenantId

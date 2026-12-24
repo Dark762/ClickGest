@@ -147,23 +147,9 @@ responde en `http://localhost:5073` y la web en `http://localhost:5197` (los pue
 variar). En `Development` la API usa HTTP y expone OpenAPI/Scalar en `/docs`, health checks
 en `/health` y `/alive`.
 
-### Verificación rápida del onboarding
+### Registro progresivo
 
-```powershell
-$body = @{
-    fullName = 'Cliente Demo'; taxId = 'B12345678'; documentTypeId = 'CIF'
-    contactEmail = 'demo@example.com'; commercialName = 'Demo SL'
-    userFullName = 'Owner Demo'; userEmail = 'owner@example.com'; password = 'Password123!'
-    taxIdTenant = 'T12345678'; legalName = 'Demo SL'; address = 'Calle 1'; countryId = 'ES'
-} | ConvertTo-Json
-
-Invoke-RestMethod -Method Post -Uri 'http://localhost:5073/api/Customers' `
-    -ContentType 'application/json' -Body $body
-```
-
-La primera llamada devuelve `201` con el `Guid` del cliente y crea cliente, tenant, usuario,
-rol `Owner`, membresía y cinco registros de auditoría. Repetir el mismo `taxId` devuelve
-`409`.
+Usa /register (también /customers/create). Configura SMTP, aplica 0009 y verifica el código recibido. La sesión inicial permite completar el perfil y configurar el negocio; el endpoint antiguo POST /api/Customers está retirado. Ver [registro progresivo](docs/05-registro-progresivo.md).
 
 ## Estado de la Fase 0/1
 

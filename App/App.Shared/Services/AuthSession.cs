@@ -10,7 +10,7 @@ public sealed record AuthUser(Guid Id,string Email,string FullName);
 public sealed record AuthTenant(Guid Id,string CommercialName,Guid RoleId,string RoleName,string[] Permissions);
 public sealed record AuthTenantOption(Guid Id,string CommercialName,Guid RoleId,string RoleName);
 public sealed record AuthReply(bool RequiresTenantSelection,string? AccessToken,DateTimeOffset? AccessTokenExpiresAt,
-    string? RefreshToken,DateTimeOffset? RefreshTokenExpiresAt,AuthUser User,AuthTenant? Tenant,AuthTenantOption[] AvailableTenants);
+    string? RefreshToken,DateTimeOffset? RefreshTokenExpiresAt,AuthUser User,AuthTenant? Tenant,AuthTenantOption[] AvailableTenants,bool RequiresOnboarding=false,string? OnboardingToken=null);
 
 public interface ISessionStore
 {
@@ -30,6 +30,8 @@ public sealed class AuthSession(HttpClient http,ISessionStore store) : Authentic
     private static readonly AuthenticationState Anonymous = new(new ClaimsPrincipal(new ClaimsIdentity()));
     private readonly SemaphoreSlim gate=new(1,1);
     private AuthReply? current;
+    private string? onboardingToken;
+    public bool HasOnboarding=>!string.IsNullOrEmpty(onboardingToken);
     private bool initialized;
     public AuthTenant? Tenant=>current?.Tenant;
     public AuthUser? User=>current?.User;
@@ -59,11 +61,11 @@ public sealed class AuthSession(HttpClient http,ISessionStore store) : Authentic
     {
         if(reply.Tenant is null||string.IsNullOrEmpty(reply.AccessToken)||string.IsNullOrEmpty(reply.RefreshToken))throw new InvalidOperationException("Sesión no válida.");
         await store.WriteAsync(reply.RefreshToken);
-        current=reply;initialized=true;NotifyAuthenticationStateChanged(Task.FromResult(State()));
+        onboardingToken=null;current=reply;initialized=true;NotifyAuthenticationStateChanged(Task.FromResult(State()));
     }
     private async Task ClearLocked()
     {
-        current=null;initialized=true;
+        onboardingToken=null;current=null;initialized=true;
         try {await store.WriteAsync(null);} finally {NotifyAuthenticationStateChanged(Task.FromResult(Anonymous));}
     }
     private async Task<bool> RefreshLocked(string refresh)
@@ -82,7 +84,13 @@ public sealed class AuthSession(HttpClient http,ISessionStore store) : Authentic
             using var response=await http.PostAsJsonAsync("api/auth/login",new LoginPayload(email,password,tenantId));
             if(!response.IsSuccessStatusCode)throw new InvalidOperationException("No se pudo iniciar sesión. Comprueba tus datos y el acceso a la empresa.");
             var reply=await response.Content.ReadFromJsonAsync<AuthReply>()??throw new InvalidOperationException("Respuesta no válida.");
-            if(!reply.RequiresTenantSelection)await SetLocked(reply);
+            if(reply.RequiresOnboarding)
+            {
+                if(string.IsNullOrEmpty(reply.OnboardingToken))throw new InvalidOperationException("Sesión limitada no válida.");
+                await store.WriteAsync(null);current=null;onboardingToken=reply.OnboardingToken;initialized=true;
+                NotifyAuthenticationStateChanged(Task.FromResult(Anonymous));
+            }
+            else if(!reply.RequiresTenantSelection)await SetLocked(reply);
             return reply;
         }
         finally {gate.Release();}
@@ -132,12 +140,43 @@ public sealed class AuthSession(HttpClient http,ISessionStore store) : Authentic
             :await http.PostAsJsonAsync("api/account/recovery/confirm",new ResetPayload(token,newCredential??""));
         response.EnsureSuccessStatusCode();
     }
+    public async Task StartRegistrationAsync(string email,string password)
+    {
+        using var response=await http.PostAsJsonAsync("api/registration/start",new {Email=email,Password=password});
+        response.EnsureSuccessStatusCode();
+    }
+    public async Task VerifyRegistrationAsync(string email,string password,string token)
+    {
+        using var response=await http.PostAsJsonAsync("api/registration/verify",new {Email=email,Password=password,Token=token});
+        response.EnsureSuccessStatusCode();
+    }
+    public async Task<HttpResponseMessage> OnboardingAsync(HttpMethod method,string path,object? body=null)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            if(onboardingToken is not {} token)throw new InvalidOperationException("Inicia sesión para continuar.");
+            using var request=new HttpRequestMessage(method,"api/registration/"+path){Content=body is null?null:JsonContent.Create(body)};
+            request.Headers.Authorization=new AuthenticationHeaderValue("Onboarding",token);
+            var response=await http.SendAsync(request);
+            if(response.StatusCode==HttpStatusCode.Unauthorized)await ClearLocked();
+            return response;
+        }
+        finally{gate.Release();}
+    }
     public async Task LogoutAsync()
     {
         await gate.WaitAsync();
         try
         {
-            if(current?.AccessToken is {} access)
+            if(onboardingToken is {} limited)
+            {
+                using var request=new HttpRequestMessage(HttpMethod.Post,"api/registration/logout");
+                request.Headers.Authorization=new AuthenticationHeaderValue("Onboarding",limited);
+                using var response=await http.SendAsync(request);
+                response.EnsureSuccessStatusCode();
+            }
+            else if(current?.AccessToken is {} access)
             {
                 if(current.AccessTokenExpiresAt<=DateTimeOffset.UtcNow.AddSeconds(40)&&current.RefreshToken is {} refresh)
                     await RefreshLocked(refresh);

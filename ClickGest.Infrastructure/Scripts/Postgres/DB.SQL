@@ -23,6 +23,8 @@ DROP TABLE IF EXISTS Management."categories" CASCADE;
 drop table if EXISTS Management."app_settings" cascade;
 drop table if exists Management."inventory_logs" cascade;
 -- Tablas de Seguridad
+DROP TABLE IF EXISTS Security."onboarding_sessions" CASCADE;
+DROP TABLE IF EXISTS Security."registration_requests" CASCADE;
 DROP TABLE IF EXISTS Security."user_appearance" CASCADE;
 DROP TABLE IF EXISTS Security."account_events" CASCADE;
 DROP TABLE IF EXISTS Security."account_tokens" CASCADE;

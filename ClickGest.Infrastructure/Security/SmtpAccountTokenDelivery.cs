@@ -15,6 +15,15 @@ public sealed class SmtpAccountTokenDelivery(IConfiguration configuration):IAcco
         using var smtp=new SmtpClient(configuration["Mail:Host"]!,configuration.GetValue("Mail:Port",587)){EnableSsl=true};
         var username=configuration["Mail:Username"];
         if(!string.IsNullOrWhiteSpace(username))smtp.Credentials=new NetworkCredential(username,configuration["Mail:Password"]);
+        if(purpose is "registration" or "registration_exists")
+        {
+            bool exists=purpose=="registration_exists";
+            using var registration=new MailMessage(configuration["Mail:From"]!,email,
+                exists?"ClickGest: solicitud de registro":"ClickGest: confirma tu registro",
+                exists?"Ya hay una cuenta asociada a este correo. Inicia sesión o usa la recuperación de contraseña en ClickGest. Si no solicitaste el registro, ignora este mensaje.":
+                $"Introduce este código en la pantalla de registro de ClickGest para verificar tu correo y completar tu perfil:\n\n{token}\n\nCaduca en 30 minutos. Si no lo solicitaste, ignora este mensaje. No compartas el código.");
+            await smtp.SendMailAsync(registration);return;
+        }
         bool verify=purpose=="verify";
         using var msg=new MailMessage(configuration["Mail:From"]!,email,verify?"ClickGest: verifica tu correo":"ClickGest: recuperación de cuenta",
             $"Introduce este código en ClickGest para {(verify?"verificar tu correo":"restablecer tu contraseña")}:\n\n{token}\n\nCaduca en 30 minutos. Si no lo solicitaste, ignora este mensaje.");

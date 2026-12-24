@@ -24,8 +24,13 @@ namespace ClickGest.Application.Features.Auth
         DateTimeOffset? RefreshTokenExpiresAt,
         UserSummary User,
         TenantSummary? Tenant,
-        IReadOnlyList<TenantOption> AvailableTenants)
+        IReadOnlyList<TenantOption> AvailableTenants,
+        bool RequiresOnboarding = false,
+        string? OnboardingToken = null)
     {
+        public static LoginResponse OnboardingRequired(UserSummary user) =>
+            new(false, null, null, null, null, user, null, Array.Empty<TenantOption>(), true);
+
         public static LoginResponse SelectionRequired(UserSummary user, IReadOnlyList<TenantOption> tenants) =>
             new(true, null, null, null, null, user, null, tenants);
     }

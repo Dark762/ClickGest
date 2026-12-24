@@ -7,6 +7,11 @@ using Dapper;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using ClickGest.Application.Features.Accounts;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using System.Collections.Concurrent;
 using Npgsql;
 using Xunit;
 
@@ -15,8 +20,15 @@ namespace ClickGest.WebAPI.FunctionalTests;
 public sealed class PhaseOneApiTests(IsolatedPostgres db):IClassFixture<IsolatedPostgres>
 {
     private sealed record Tenant(Guid Id, Guid RoleId);
-    private sealed record LoginResponse(string? AccessToken,string? RefreshToken,Tenant? Tenant);
-    private sealed record Registration(string FullName,string TaxId,string DocumentTypeId,string ContactEmail,string CommercialName,string UserFullName,string UserEmail,string Password,string TaxIdTenant);
+    private sealed record LoginResponse(string? AccessToken,string? RefreshToken,Tenant? Tenant,bool RequiresOnboarding=false,string? OnboardingToken=null);
+    private sealed record Business(string Name,string DocumentTypeId,string DocumentNumber,string CountryId="ES");
+    private sealed class CapturedMail:IAccountTokenDelivery
+    {
+        public bool IsConfigured=>true;
+        public ConcurrentDictionary<string,(string Purpose,string Code)> Messages {get;}=new();
+        public Task SendAsync(string email,string purpose,string token){Messages[email]=(purpose,token);return Task.CompletedTask;}
+    }
+    private readonly CapturedMail mail=new();
     private sealed record LoginRequest(string Email,string Password,Guid? TenantId=null);
     private static string TestCredential()=>Convert.ToHexString(RandomNumberGenerator.GetBytes(16))+"!a";
     private WebApplicationFactory<Program> Factory()
@@ -25,11 +37,30 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db):IClassFixture<Isolated
         Environment.SetEnvironmentVariable("ConnectionStrings__clickgest",db.ConnectionString);
         Environment.SetEnvironmentVariable("Authentication__Jwt__SigningKey",Convert.ToHexString(RandomNumberGenerator.GetBytes(48)));
         Environment.SetEnvironmentVariable("Authentication__RateLimit__PermitLimit","200");
-        return new WebApplicationFactory<Program>().WithWebHostBuilder(b=>b.UseEnvironment("Development"));
+        return new WebApplicationFactory<Program>().WithWebHostBuilder(b=>{b.UseEnvironment("Development");b.ConfigureTestServices(services=>{services.RemoveAll<IAccountTokenDelivery>();services.AddSingleton<IAccountTokenDelivery>(mail);});});
     }
-    private static async Task Register(HttpClient client,string name,string email,string credential)
+    private async Task<string> VerifiedAccount(HttpClient client,string email,string credential)
     {
-        using var r=await client.PostAsJsonAsync("/api/Customers",new Registration(name,name,"NIF",email,name,name,email,credential,name+"-T"));
+        Assert.Equal(HttpStatusCode.Accepted,(await client.PostAsJsonAsync("/api/registration/start",new {Email=email,Password=credential})).StatusCode);
+        var message=mail.Messages[email];Assert.Equal("registration",message.Purpose);
+        Assert.Equal(HttpStatusCode.NoContent,(await client.PostAsJsonAsync("/api/registration/verify",new {Email=email,Password=credential,Token=message.Code})).StatusCode);
+        var login=await client.PostAsJsonAsync("/api/auth/login",new LoginRequest(email,credential));
+        Assert.Equal(HttpStatusCode.OK,login.StatusCode);
+        var reply=await login.Content.ReadFromJsonAsync<LoginResponse>();Assert.NotNull(reply);Assert.True(reply.RequiresOnboarding);
+        Assert.Null(reply.AccessToken);Assert.Null(reply.RefreshToken);Assert.Null(reply.Tenant);Assert.NotNull(reply.OnboardingToken);
+        return reply.OnboardingToken!;
+    }
+    private static async Task<HttpResponseMessage> Limited(HttpClient client,string token,HttpMethod method,string path,object? body=null)
+    {
+        using var request=new HttpRequestMessage(method,"/api/registration/"+path){Content=body is null?null:JsonContent.Create(body)};
+        request.Headers.Authorization=new AuthenticationHeaderValue("Onboarding",token);
+        return await client.SendAsync(request);
+    }
+    private async Task Register(HttpClient client,string name,string email,string credential)
+    {
+        var token=await VerifiedAccount(client,email,credential);
+        Assert.Equal(HttpStatusCode.NoContent,(await Limited(client,token,HttpMethod.Put,"profile",new {FullName=name})).StatusCode);
+        using var r=await Limited(client,token,HttpMethod.Post,"business",new Business(name,"NIF",name));
         Assert.Equal(HttpStatusCode.Created,r.StatusCode);
     }
     private static async Task<LoginResponse> Login(HttpClient client,string email,string credential)
@@ -69,6 +100,33 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db):IClassFixture<Isolated
         await c.ExecuteAsync("UPDATE Security.users SET is_active=false WHERE email='api-b@example.com'");
         Assert.Equal(HttpStatusCode.Unauthorized,(await clientB.GetAsync("/api/tenant/roles")).StatusCode);
     }
+    [Fact]
+    public async Task ProgressiveRegistrationRejectsUnverifiedAndSeparatesLimitedSession()
+    {
+        await using var factory=Factory();using var client=factory.CreateClient();
+        var email="progressive@example.com";var credential=TestCredential();
+        Assert.Equal(HttpStatusCode.Gone,(await client.PostAsJsonAsync("/api/Customers",new {})).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted,(await client.PostAsJsonAsync("/api/registration/start",new {Email=email,Password=credential})).StatusCode);
+        var code=mail.Messages[email].Code;
+        Assert.Equal(HttpStatusCode.Unauthorized,(await client.PostAsJsonAsync("/api/auth/login",new LoginRequest(email,credential))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsJsonAsync("/api/registration/verify",new {Email=email,Password=TestCredential(),Token=code})).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await client.PostAsJsonAsync("/api/registration/verify",new {Email=email,Password=credential,Token=code})).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsJsonAsync("/api/registration/verify",new {Email=email,Password=credential,Token=code})).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted,(await client.PostAsJsonAsync("/api/registration/start",new {Email=email,Password=TestCredential()})).StatusCode);
+        Assert.Equal("registration_exists",mail.Messages[email].Purpose);
+        var login=await client.PostAsJsonAsync("/api/auth/login",new LoginRequest(email,credential));var reply=await login.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(reply);Assert.True(reply.RequiresOnboarding);Assert.Null(reply.AccessToken);Assert.NotNull(reply.OnboardingToken);
+        var token=reply.OnboardingToken!;
+        using(var request=new HttpRequestMessage(HttpMethod.Get,"/api/auth/me"))
+        {request.Headers.Authorization=new AuthenticationHeaderValue("Onboarding",token);Assert.Equal(HttpStatusCode.Unauthorized,(await client.SendAsync(request)).StatusCode);}
+        Assert.Equal(HttpStatusCode.OK,(await Limited(client,token,HttpMethod.Get,"profile")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await Limited(client,token,HttpMethod.Post,"business",new Business("Test","TIE","TIE-TEST"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await Limited(client,token,HttpMethod.Put,"profile",new {FullName="Test User"})).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,(await Limited(client,token,HttpMethod.Post,"business",new Business("Test","TIE","TIE-TEST"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,(await Limited(client,token,HttpMethod.Get,"profile")).StatusCode);
+        Assert.NotNull((await Login(client,email,credential)).Tenant);
+    }
+
     [Fact]
     public async Task AppearanceIsAuthenticatedScopedAndSeparatedByPlatform()
     {
@@ -133,10 +191,12 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db):IClassFixture<Isolated
         await using var factory=Factory();
         using var client=factory.CreateClient();
         var credential=TestCredential();
-        var body=new Registration("Race","RACE","NIF","race@example.com","Race","Race","race@example.com",credential,"RACE-T");
-        var requests=await Task.WhenAll(client.PostAsJsonAsync("/api/Customers",body),client.PostAsJsonAsync("/api/Customers",body));
-        Assert.Contains(requests,x=>x.StatusCode==HttpStatusCode.Created);
-        Assert.Contains(requests,x=>x.StatusCode==HttpStatusCode.Conflict);
+        var token=await VerifiedAccount(client,"race@example.com",credential);
+        Assert.Equal(HttpStatusCode.NoContent,(await Limited(client,token,HttpMethod.Put,"profile",new {FullName="Race"})).StatusCode);
+        var body=new Business("Race","NIF","RACE");
+        var requests=await Task.WhenAll(Limited(client,token,HttpMethod.Post,"business",body),Limited(client,token,HttpMethod.Post,"business",body));
+        Assert.Single(requests,x=>x.StatusCode==HttpStatusCode.Created);
+        Assert.Contains(requests,x=>x.StatusCode==HttpStatusCode.Unauthorized);
         await using var c=new NpgsqlConnection(db.ConnectionString);
         Assert.Equal(1,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.customers WHERE tax_id='RACE'"));
         Assert.Equal(1,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.users WHERE email='race@example.com'"));

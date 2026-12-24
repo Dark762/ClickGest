@@ -1,0 +1,107 @@
+@page "/onboarding"
+@inject AuthSession Session
+@inject NavigationManager Nav
+
+<AuthShell>
+    @if(loading)
+    {
+        <MudProgressLinear Indeterminate="true" />
+        <p class="cg-subtitle">Cargando tu cuenta…</p>
+    }
+    else if(!Session.HasOnboarding)
+    {
+        <h2>Configura tu cuenta</h2>
+        <p class="cg-subtitle">Inicia sesión con tu correo verificado para continuar.</p>
+        <MudButton Href="/login" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">Iniciar sesión</MudButton>
+    }
+    else if(!loaded)
+    {
+        <h2>No se pudo cargar tu cuenta</h2>
+        <MudButton OnClick="Load" Color="Color.Primary" Variant="Variant.Filled">Reintentar</MudButton>
+    }
+    else if(!profileSaved)
+    {
+        <h2>Completa tu perfil</h2>
+        <p class="cg-subtitle">Tu correo está verificado. Solo necesitamos saber cómo llamarte.</p>
+        <MudTextField T="string" Value="@email" Label="Correo verificado" Variant="Variant.Outlined" ReadOnly="true" />
+        <MudTextField T="string" @bind-Value="fullName" Label="Nombre y apellidos" Variant="Variant.Outlined" MaxLength="100" Class="mt-3" Required="true" Disabled="@busy" />
+        <MudButton OnClick="SaveProfile" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="cg-primary mt-5" Disabled="@(busy||string.IsNullOrWhiteSpace(fullName))">Guardar y continuar</MudButton>
+    }
+    else if(!business)
+    {
+        <h2>Bienvenido, @fullName</h2>
+        <p class="cg-subtitle">Tu cuenta está lista. Para acceder a la gestión comercial, configura tu negocio o únete al equipo de una empresa.</p>
+        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Class="cg-primary" OnClick="OpenBusiness">Configurar mi negocio</MudButton>
+        <MudButton FullWidth="true" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3" Href="/invitations/accept">Tengo una invitación</MudButton>
+        <MudButton FullWidth="true" OnClick="@(() => profileSaved=false)" Class="mt-3">Editar mi perfil</MudButton>
+    }
+    else
+    {
+        <h2>Configura tu negocio</h2>
+        <p class="cg-subtitle">Empresa o autónomo. Introduce los datos básicos del titular; podrás completar el resto más adelante.</p>
+        <MudForm @ref="form">
+            <MudTextField T="string" @bind-Value="businessName" Label="Nombre del negocio o titular" Variant="Variant.Outlined" Required="true" MaxLength="150" Disabled="@busy" />
+            <MudSelect T="string" Value="@country" ValueChanged="ChangeCountry" Label="País" Variant="Variant.Outlined" Required="true" Class="mt-3" Disabled="@busy">
+                @foreach(var item in countries){<MudSelectItem T="string" Value="@item.Id">@item.Name</MudSelectItem>}
+            </MudSelect>
+            <MudSelect T="string" @bind-Value="documentType" Label="Tipo de documento" Variant="Variant.Outlined" Required="true" Class="mt-3" Disabled="@busy">
+                @foreach(var item in documents.Where(x=>x.CountryId is null||x.CountryId==country)){<MudSelectItem T="string" Value="@item.Id">@item.Id · @item.Description</MudSelectItem>}
+            </MudSelect>
+            <MudTextField T="string" @bind-Value="documentNumber" Label="Número de documento / identificación fiscal" Variant="Variant.Outlined" Required="true" MaxLength="20" Class="mt-3" Disabled="@busy" />
+            <MudTextField T="string" @bind-Value="legalName" Label="Razón social (si es distinta)" Variant="Variant.Outlined" MaxLength="150" Class="mt-3" Disabled="@busy" />
+            <MudButton OnClick="CreateBusiness" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Class="cg-primary mt-5" Disabled="@busy">Crear negocio</MudButton>
+        </MudForm>
+        <MudButton OnClick="@(() => business=false)" Disabled="@busy" FullWidth="true">Más adelante</MudButton>
+    }
+    @if(error is not null){<MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert>}
+    @if(Session.HasOnboarding&&!loading){<MudButton FullWidth="true" OnClick="Logout" Class="mt-3" Disabled="@busy">Cerrar sesión</MudButton>}
+</AuthShell>
+@code {
+    public sealed record Profile(string Email,string FullName);
+    public sealed record Country(string Id,string Name);
+    public sealed record Document(string Id,string? CountryId,string Description);
+    public sealed record Catalog(Country[] Countries,Document[] Documents);
+    private string email="",fullName="",businessName="",country="",documentType="",documentNumber="",legalName="";
+    private Country[] countries=[];private Document[] documents=[];
+    private bool loading,loaded,busy,profileSaved,business;
+    private string? error;private MudForm? form;
+    protected override Task OnInitializedAsync()=>Load();
+    private async Task Load()
+    {
+        if(!Session.HasOnboarding)return;
+        loading=true;error=null;
+        try{
+            using var response=await Session.OnboardingAsync(HttpMethod.Get,"profile");response.EnsureSuccessStatusCode();
+            var profile=await response.Content.ReadFromJsonAsync<Profile>()??throw new InvalidOperationException();
+            email=profile.Email;fullName=profile.FullName;profileSaved=!string.IsNullOrWhiteSpace(fullName);loaded=true;
+        }catch{error="No se pudo cargar el perfil. Revisa tu conexión o vuelve a iniciar sesión.";}finally{loading=false;}
+    }
+    private async Task SaveProfile()
+    {
+        busy=true;error=null;
+        try{using var response=await Session.OnboardingAsync(HttpMethod.Put,"profile",new {FullName=fullName});response.EnsureSuccessStatusCode();profileSaved=true;}
+        catch{error="No se pudo guardar el perfil. Comprueba la conexión.";}finally{busy=false;}
+    }
+    private async Task OpenBusiness()
+    {
+        busy=true;error=null;
+        try{using var response=await Session.OnboardingAsync(HttpMethod.Get,"catalog");response.EnsureSuccessStatusCode();
+            var catalog=await response.Content.ReadFromJsonAsync<Catalog>()??throw new InvalidOperationException();
+            countries=catalog.Countries;documents=catalog.Documents;
+            if(string.IsNullOrEmpty(country))country=countries.Length==1?countries[0].Id:"";
+            business=true;
+        }catch{error="No se pudo obtener el catálogo de documentos. Reintenta con conexión.";}finally{busy=false;}
+    }
+    private void ChangeCountry(string value){country=value;documentType="";}
+    private async Task CreateBusiness()
+    {
+        if(form is null)return;await form.ValidateAsync();if(!form.IsValid)return;
+        busy=true;error=null;
+        try{
+            using var response=await Session.OnboardingAsync(HttpMethod.Post,"business",new {Name=businessName,DocumentTypeId=documentType,DocumentNumber=documentNumber,CountryId=country,LegalName=legalName});
+            if(response.StatusCode==System.Net.HttpStatusCode.Conflict){error="No se pudo crear el negocio con estos datos. Si ya existe, solicita una invitación a su propietario.";return;}
+            response.EnsureSuccessStatusCode();await Session.LogoutAsync();Nav.NavigateTo("/login");
+        }catch{error="No se pudo confirmar la creación. Si ya se procesó, vuelve a iniciar sesión; si no, reintenta con conexión.";}finally{busy=false;}
+    }
+    private async Task Logout(){try{await Session.LogoutAsync();}catch{}Nav.NavigateTo("/login");}
+}

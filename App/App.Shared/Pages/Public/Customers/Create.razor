@@ -1,67 +1,63 @@
 @page "/customers/create"
+@page "/register"
+@inject AuthSession Session
+@inject NavigationManager Nav
 
 <AuthShell>
-<h2>Registrar empresa</h2>
-
-<MudForm @ref="Form">
-    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.FullName" Label="Nombre completo" For="@(() => Model.FullName)" Required="true" />
-    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.TaxId" Label="NIF / CIF" For="@(() => Model.TaxId)" Required="true" />
-    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.DocumentTypeId" Label="Tipo de documento" For="@(() => Model.DocumentTypeId)" Required="true" />
-    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.ContactEmail" Label="Email de contacto" For="@(() => Model.ContactEmail)" Required="true" />
-    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.CommercialName" Label="Nombre comercial" For="@(() => Model.CommercialName)" Required="true" />
-
-    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.UserFullName" Label="Nombre del usuario administrador" For="@(() => Model.UserFullName)" Required="true" />
-    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.UserEmail" Label="Email del usuario" For="@(() => Model.UserEmail)" Required="true" />
-    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.Password" Label="Contraseña" InputType="InputType.Password" For="@(() => Model.Password)" Required="true" />
-    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.TaxIdTenant" Label="NIF del tenant" For="@(() => Model.TaxIdTenant)" Required="true" />
-
-    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.LegalName" Label="Razón social (opcional)" />
-    <MudTextField Variant="Variant.Outlined" @bind-Value="Model.Address" Label="Dirección (opcional)" />
-
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="IsLoading" OnClick="@SubmitAsync">
-        @(IsLoading ? "Guardando..." : "Guardar")
-    </MudButton>
-</MudForm>
-
-@if (!string.IsNullOrEmpty(ErrorMessage))
-{
-    <MudAlert Severity="Severity.Error" Class="mt-4">@ErrorMessage</MudAlert>
-}
-
-<MudButton Href="/login">Volver al inicio de sesión</MudButton>
+    @if (!verify)
+    {
+        <h2>Crea tu cuenta</h2>
+        <p class="cg-subtitle">Empieza con tu correo electrónico y una contraseña.</p>
+    }
+    else
+    {
+        <h2>Verifica tu correo</h2>
+        <p class="cg-subtitle">Si la dirección puede registrarse, recibirás un código. Si ya tienes una cuenta, recibirás instrucciones para acceder. Comprueba también el correo no deseado.</p>
+    }
+    <MudForm @ref="form">
+        <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" Variant="Variant.Outlined" Required="true" Disabled="@busy" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Email" />
+        <MudTextField T="string" @bind-Value="password" Label="Contraseña" InputType="@(showPassword ? InputType.Text : InputType.Password)" Variant="Variant.Outlined" Required="true" Disabled="@busy" Class="mt-3" Adornment="Adornment.End" AdornmentIcon="@(showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)" OnAdornmentClick="@(() => showPassword = !showPassword)" AdornmentAriaLabel="@(showPassword ? "Ocultar contraseña" : "Mostrar contraseña")" HelperText="Mínimo 8 caracteres" />
+        @if (verify)
+        {
+            <MudTextField T="string" @bind-Value="token" Label="Código recibido por correo" Variant="Variant.Outlined" Required="true" Disabled="@busy" Class="mt-3" />
+        }
+        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-primary mt-5" Disabled="@busy" OnClick="Submit">@(busy ? "Procesando…" : verify ? "Verificar y continuar" : "Crear cuenta")</MudButton>
+    </MudForm>
+    @if (error is not null) { <MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert> }
+    <div class="cg-register">
+        @if(verify) { <MudLink OnClick="Back">Solicitar otro código o cambiar correo</MudLink> }
+        else { <MudLink OnClick="HaveCode">Ya tengo un código</MudLink> }
+    </div>
+    <div class="cg-secondary">¿Ya tienes una cuenta? <MudLink Href="/login">Iniciar sesión</MudLink></div>
 </AuthShell>
 
 @code {
-    [Inject] private App.Shared.Services.CustomerApiClient Api { get; set; } = null!;
-    [Inject] private ISnackbar Snackbar { get; set; } = null!;
-
-    private MudForm? Form;
-    private App.Shared.Services.CreateCustomerRequest Model { get; set; } = new();
-    private bool IsLoading;
-    private string? ErrorMessage;
-
-    private async Task SubmitAsync()
+    private MudForm? form;
+    private string email="",password="",token="";
+    private bool verify,busy,showPassword;
+    private string? error;
+    private void HaveCode(){verify=true;error=null;}
+    private void Back(){verify=false;token="";error=null;}
+    private async Task Submit()
     {
-        if (Form is null) return;
-        await Form.ValidateAsync();
-
-        if (!Form.IsValid) return;
-
-        IsLoading = true;
-        ErrorMessage = null;
-
+        if(form is null||busy)return;
+        await form.ValidateAsync();if(!form.IsValid)return;
+        if(password.Length<8||System.Text.Encoding.UTF8.GetByteCount(password)>72){error="Usa una contraseña de al menos 8 caracteres (máximo 72 bytes).";return;}
+        busy=true;error=null;
         try
         {
-            var id = await Api.CreateAsync(Model);
-            Snackbar.Add($"Cliente creado con ID: {id}", Severity.Success);
+            if(!verify){await Session.StartRegistrationAsync(email,password);verify=true;showPassword=false;return;}
+            await Session.VerifyRegistrationAsync(email,password,token.Trim());
+            var reply=await Session.LoginAsync(email,password,null);
+            password=token="";
+            Nav.NavigateTo(reply.RequiresOnboarding?"/onboarding":"/login");
         }
-        catch (Exception ex)
+        catch(HttpRequestException ex)
         {
-            ErrorMessage = ex.Message;
+            error=ex.StatusCode is null?"Sin conexión con el servidor. Inténtalo cuando vuelva la conexión.":
+                verify?"No se pudo verificar el código. Comprueba el correo, la contraseña y el código, o inicia sesión si ya verificaste tu cuenta.":"No se pudo enviar la solicitud. Comprueba tus datos e inténtalo de nuevo.";
         }
-        finally
-        {
-            IsLoading = false;
-        }
+        catch{error="No se pudo continuar. Si ya verificaste tu correo, intenta iniciar sesión.";}
+        finally{busy=false;}
     }
 }
