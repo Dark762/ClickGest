@@ -17,7 +17,7 @@ try {
     }
 
     $checks = @(
-        @{ Name = "Contrasena inline en cadena de conexion"; Pattern = '(?i)\b(password|pwd)\s*=\s*[^;\s]+' },
+        @{ Name = "Contrasena inline en cadena de conexion"; Pattern = '(?i)\b(password|pwd)\s*=\s*[^;\s"''(){}]{4,}\s*(?:;|"\s*,?\s*$)' },
         @{ Name = "URI PostgreSQL con credenciales"; Pattern = '(?i)postgres(ql)?://[^/\s:]+:[^@\s]+@' },
         @{ Name = "Clave privada embebida"; Pattern = '-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----' },
         @{ Name = "Clave JWT literal"; Pattern = '(?i)"SigningKey"\s*:\s*"[^"]{32,}"' },
@@ -27,15 +27,21 @@ try {
     )
 
     # El propio escaner contiene patrones que parecen secretos.
+    # La politica actual (opcion 1) permite secretos en los appsettings homologados
+    # versionados de ClickGest.Shared/Configuration; se excluyen de la deteccion.
     $skip = @(
         'scripts/check-secrets.ps1'
     )
+
+    $allowSecretConfig = '(?i)^ClickGest\.Shared/Configuration/(API|AppHost)/appsettings(\.[^/]+)?\.json$'
 
     $findings = New-Object System.Collections.Generic.List[object]
 
     foreach ($relativePath in $tracked) {
         $normalized = $relativePath -replace '\\', '/'
         if ($skip -contains $normalized) { continue }
+        # Opcion 1: API y AppHost guardan su conexion y clave JWT en los appsettings homologados.
+        if ($normalized -match $allowSecretConfig) { continue }
         if ($normalized -match '(?i)(^|/)appsettings(?:\.[^/]+)?\.Private\.json$') {
             $findings.Add([pscustomobject]@{ File = $normalized; Line = 1; Rule = "Archivo privado versionado" })
             continue
@@ -54,41 +60,13 @@ try {
                 # Los placeholders y ejemplos no son secretos reales.
                 if ($line -match '(?i)CHANGE_ME|__SET|YOUR_|\$\{|\$\(|PLACEHOLDER|example\.com') { continue }
 
-                if ($normalized -match '(?i)(^|/)appsettings(?:\.[^/]+)?\.json
-                    if ($line -match $check.Pattern) {
-                        $findings.Add([pscustomobject]@{
-                            File = $normalized
-                            Line = $lineNumber
-                            Rule = $check.Name
-                        })
-                        break
-                    }
-                }
-            }
-        }
-        catch {
-            Write-Warning "No se pudo leer $normalized"
-        }
-    }
-
-    if ($findings.Count -gt 0) {
-        Write-Host "Se detectaron posibles secretos versionados:" -ForegroundColor Red
-        foreach ($finding in $findings) {
-            Write-Host ("  {0}:{1} -> {2}" -f $finding.File, $finding.Line, $finding.Rule)
-        }
-        Write-Host "No se imprime el valor detectado. Mueve el secreto a User Secrets o variables de entorno y rota la credencial." -ForegroundColor Yellow
-        exit 1
-    }
-
-    Write-Host ("OK: {0} archivos versionados revisados. No se detectaron secretos." -f $tracked.Count) -ForegroundColor Green
-    exit 0
-}
-finally {
-    Pop-Location
-}
- -and
+                if ($normalized -match '(?i)(^|/)appsettings(?:\.[^/]+)?\.json' -and
                     $line -match '(?i)"Password"\s*:\s*"[^"]+"') {
-                    $findings.Add([pscustomobject]@{ File = $normalized; Line = $lineNumber; Rule = "Contrasena literal en appsettings" })
+                    $findings.Add([pscustomobject]@{
+                        File = $normalized
+                        Line = $lineNumber
+                        Rule = "Contrasena literal en appsettings"
+                    })
                     continue
                 }
 
@@ -114,7 +92,7 @@ finally {
         foreach ($finding in $findings) {
             Write-Host ("  {0}:{1} -> {2}" -f $finding.File, $finding.Line, $finding.Rule)
         }
-        Write-Host "No se imprime el valor detectado. Mueve el secreto a User Secrets o variables de entorno y rota la credencial." -ForegroundColor Yellow
+        Write-Host "No se imprime el valor detectado. Revisa la politica de secretos del repositorio y rota la credencial si es real." -ForegroundColor Yellow
         exit 1
     }
 

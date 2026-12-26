@@ -5,7 +5,7 @@ using System.Text;
 
 namespace ClickGest.Domain.Entities
 {
-    public class Tenant: Entity
+    public class Tenant : Entity
     {
         public Guid CustomerId { get; private set; }
         public string CommercialName { get; private set; } = string.Empty;
@@ -21,7 +21,7 @@ namespace ClickGest.Domain.Entities
 
         public bool IsSubscriptionActive { get; private set; }
 
-       
+
         private Tenant() { }
 
         public static Tenant Create(

@@ -29,7 +29,7 @@ namespace ClickGest.API.Controllers
         public sealed record RefreshRequest(string RefreshToken);
 
         [HttpPost("login")]
-        [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [AllowAnonymous]
         [EnableRateLimiting("sensitive")]
         [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
@@ -45,13 +45,13 @@ namespace ClickGest.API.Controllers
                 Request.Headers.UserAgent.ToString());
 
             Result<LoginResponse> result = await _mediator.Send(command);
-            if(result.IsFailure)return AuthFailure(result.Error);
-            var reply=result.Value!;
-            if(reply.RequiresOnboarding)
+            if (result.IsFailure) return AuthFailure(result.Error);
+            var reply = result.Value!;
+            if (reply.RequiresOnboarding)
             {
-                var token=await registration.IssueSessionAsync(reply.User.Id,request.Password);
-                if(token is null)return AuthFailure(AuthErrors.InvalidCredentials);
-                return Ok(reply with {OnboardingToken=token});
+                var token = await registration.IssueSessionAsync(reply.User.Id, request.Password);
+                if (token is null) return AuthFailure(AuthErrors.InvalidCredentials);
+                return Ok(reply with { OnboardingToken = token });
             }
             return Ok(reply);
         }

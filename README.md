@@ -50,11 +50,14 @@ servicio PostgreSQL del sistema:
 .\scripts\postgres-local.ps1 init    # crea el clúster y aplica DB.SQL + migraciones
 .\scripts\postgres-local.ps1 start
 .\scripts\postgres-local.ps1 status
-.\scripts\postgres-local.ps1 secrets # configura User Secrets de AppHost y API
+.\scripts\postgres-local.ps1 settings # actualiza appsettings.json de AppHost y API
 .\scripts\postgres-local.ps1 stop
 ```
 
 La contraseña generada se guarda en `.local/postgres/password.txt` (no versionada).
+`settings` (alias `secrets`) escribe `ConnectionStrings:clickgest` en los
+`appsettings.json` homologados de `ClickGest.Shared/Configuration/{AppHost,API}` y una
+clave JWT aleatoria de 48 bytes en el de API si la actual no es válida.
 `init` solo actúa sobre ese clúster aislado; `reset` lo recrea desde cero.
 
 ## Configuración centralizada por servicio y entorno
@@ -65,19 +68,21 @@ Cada servicio servidor carga solo `Global` y su carpeta: `API`, `Web`,
 
 Todos los ajustes disponibles se declaran en los `appsettings.json` habituales de cada área.
 Usa `appsettings.Development.json`, `appsettings.Staging.json` y
-`appsettings.Production.json` para valores no sensibles de cada entorno.
-No necesitas copiar ni crear plantillas privadas de ejemplo.
+`appsettings.Production.json` para los valores de cada entorno.
+No se usan plantillas ni archivos `appsettings.Private.json`.
 
-Para desarrollo, el script opcional `scripts/postgres-local.ps1 secrets` configura las
-conexiones de API y AppHost mediante User Secrets. La clave JWT debe configurarse como
-secreto aleatorio de al menos 32 bytes. Para SMTP, edita `Configuration/API/appsettings.json`
-o su override de entorno: `Mail:Host`, `Mail:Port`, `Mail:From` y `Mail:Username`.
-Configura `Mail:Password` en los User Secrets de la API o mediante la variable
-`Mail__Password`; deja el valor JSON vacío. No guardar contraseñas reales en Git.
+La conexión de PostgreSQL y la clave JWT se leen directamente de los `appsettings.json`
+homologados de `AppHost` y `API` (política de secretos, opción 1). Para desarrollo local,
+`scripts/postgres-local.ps1 settings` actualiza ambos valores sin imprimirlos; reinicia
+el AppHost y la API tras ejecutarlo o editar los JSON. La clave JWT debe ser aleatoria
+de al menos 32 bytes. Para SMTP, edita `Configuration/API/appsettings.json` o su override
+de entorno: `Mail:Host`, `Mail:Port`, `Mail:From`, `Mail:Username` y `Mail:Password`
+(también puede configurarse con `Mail__Password` o User Secrets de la API).
 
-Los archivos privados existentes siguen siendo compatibles por motivos de migración:
-no se eliminan, versionan ni publican. Los User Secrets, variables de entorno y CLI
-conservan su prioridad. Consulta [configuración centralizada](docs/03-configuracion-centralizada.md).
+`scripts/check-secrets.ps1` excluye del escaneo los `appsettings` homologados de `API` y
+`AppHost` y revisa el resto del repositorio. Los User Secrets, variables de entorno y CLI
+conservan su prioridad si están presentes.
+Consulta [configuración centralizada](docs/03-configuracion-centralizada.md).
 
 > **Credenciales expuestas históricamente:** si alguna contraseña real estuvo en archivos
 > versionados, debe rotarse en PostgreSQL. No se reescribe el historial Git sin
@@ -145,7 +150,8 @@ Usa /register (también /customers/create). Configura SMTP, aplica 0009 y verifi
 
 Implementado en este corte:
 
-- Configuración versionada sin secretos, plantillas y escaneo en CI.
+- Configuración centralizada homologada (API/AppHost con valores de desarrollo y
+  escaneo de secretos ajustado en CI).
 - Onboarding transaccional con rol `Owner`, membresía y cinco registros de auditoría
   usando la misma conexión/transacción.
 - Errores de validación y de PostgreSQL mapeados a `ProblemDetails` sin filtrar detalles.
@@ -185,7 +191,8 @@ almacenamiento del navegador. Al recargar la página se requiere iniciar sesión
 el refresh token en SecureStorage. Validar el uso real por plataforma antes de publicar.
 
 Configure una clave JWT aleatoria de 32 bytes o más (no reutilizar los placeholders):
-`Authentication__Jwt__SigningKey` mediante entorno o User Secrets de ClickGest.API.
+`Authentication:Jwt:SigningKey` en `Configuration/API/appsettings.json` (generada por
+`scripts/postgres-local.ps1 settings`), o mediante entorno / User Secrets de ClickGest.API.
 Aplique a una base **existente** las migraciones SQL 0001 a 0006 en orden; nunca DB.SQL contra datos reales.
 Si hay emails históricos que colisionan por mayúsculas/espacios, resolverlos antes de 0005; la migración
 fallará sin borrar información.

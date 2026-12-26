@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace ClickGest.API.Controllers
 {
 
-    public  class BaseController : ControllerBase
+    public class BaseController : ControllerBase
     {
 
         protected IActionResult HandleResult<T>(Result<T> result)

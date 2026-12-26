@@ -7,7 +7,7 @@ using System.Text;
 
 namespace ClickGest.Infrastructure.Persistence.Dapper
 {
-    public abstract class GenericRepository<T> : BaseRepository<T>, IGenericRepository<T> where T : 
+    public abstract class GenericRepository<T> : BaseRepository<T>, IGenericRepository<T> where T :
         Entity
     {
         protected GenericRepository(IDbConnectionFactory connectionFactory) : base(connectionFactory)

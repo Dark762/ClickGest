@@ -14,7 +14,7 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
 
         public DapperContext(string connectionString)
         {
-            
+
             _connectionString = connectionString
                 ?? throw new ArgumentNullException(nameof(connectionString));
         }
@@ -22,7 +22,7 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
         public IDbConnection CreateConnection()
         {
             var connection = new NpgsqlConnection(_connectionString);
-            connection.Open(); 
+            connection.Open();
             return connection;
         }
 

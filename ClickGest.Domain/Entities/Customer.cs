@@ -19,10 +19,10 @@ namespace ClickGest.Domain.Entities
         public DateTime? TrialEndDate { get; set; }
         public bool IsActive { get; set; } = true;
 
-        
+
         private Customer() { }
 
-        
+
         public static Customer Create(string fullName, string taxId, string documentTypeId, string email)
         {
             var customer = new Customer

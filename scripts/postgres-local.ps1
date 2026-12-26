@@ -13,11 +13,13 @@
       start   Arranca el cluster.
       stop    Detiene el cluster.
       status  Indica si esta en marcha y muestra los datos de conexion (sin contrasena).
-      secrets Configura User Secrets de AppHost y API con la contrasena del cluster.
+      settings Actualiza los appsettings.json homologados de AppHost y API con la
+              conexion del cluster y una clave JWT aleatoria si no existe una valida.
+      secrets Alias de 'settings'.
       reset   DESTRUCTIVO: elimina el cluster y lo vuelve a crear desde cero.
 
 .PARAMETER Action
-    init | start | stop | status | secrets | reset. Por defecto: status.
+    init | start | stop | status | settings | secrets | reset. Por defecto: status.
 
 .PARAMETER Port
     Puerto TCP del cluster aislado. Por defecto: 55432.
@@ -34,7 +36,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('init', 'start', 'stop', 'status', 'secrets', 'reset')]
+    [ValidateSet('init', 'start', 'stop', 'status', 'settings', 'secrets', 'reset')]
     [string]$Action = 'status',
 
     [int]$Port = 55432
@@ -220,7 +222,33 @@ function Invoke-Reset {
     Invoke-Init
 }
 
-function Invoke-Secrets {
+function Set-JsonValue([string]$path, [string]$property, [string]$value) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "No existe el archivo de configuracion: $path"
+    }
+
+    $content = [IO.File]::ReadAllText($path)
+    $pattern = '(?m)^(\s*"' + [regex]::Escape($property) + '"\s*:\s*")[^"]*(")'
+    if (-not [regex]::IsMatch($content, $pattern)) {
+        throw "No se encontro '$property' en $path"
+    }
+
+    $evaluator = [System.Text.RegularExpressions.MatchEvaluator] {
+        param($match)
+        return $match.Groups[1].Value + $value + $match.Groups[2].Value
+    }
+    $updated = [regex]::Replace($content, $pattern, $evaluator)
+    [IO.File]::WriteAllText($path, $updated, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function New-JwtSigningKey {
+    $bytes = New-Object byte[] 48
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return [Convert]::ToBase64String($bytes)
+}
+
+function Invoke-Settings {
     if (-not (Test-Path $passwordFile)) {
         throw "No existe $passwordFile. Ejecuta 'init' primero."
     }
@@ -228,15 +256,34 @@ function Invoke-Secrets {
     $dbPassword = (Get-Content $passwordFile -Raw).Trim()
     $connectionString = "Host=localhost;Port=$Port;Database=$database;Username=$dbUser;Password=${dbPassword}"
 
-    foreach ($project in @('ClickGest.AppHost', 'ClickGest.API')) {
-        & dotnet user-secrets set 'ConnectionStrings:clickgest' $connectionString `
-            --project (Join-Path $repoRoot $project)
-        if ($LASTEXITCODE -ne 0) {
-            throw "No se pudo configurar User Secrets en $project."
+    $apiSettings = Join-Path $repoRoot 'ClickGest.Shared\Configuration\API\appsettings.json'
+    $appHostSettings = Join-Path $repoRoot 'ClickGest.Shared\Configuration\AppHost\appsettings.json'
+
+    $signingKey = $null
+    try {
+        $existing = Get-Content -LiteralPath $apiSettings -Raw | ConvertFrom-Json
+        $candidate = [string]$existing.Authentication.Jwt.SigningKey
+        if ($candidate.Length -ge 32 -and $candidate -notlike 'CHANGE_ME*') {
+            $signingKey = $candidate
         }
     }
+    catch {
+        Write-Warning 'No se pudo leer la configuracion de API; se generara una clave JWT nueva.'
+    }
 
-    Write-Host 'User Secrets configurados en ClickGest.AppHost y ClickGest.API.'
+    if (-not $signingKey) {
+        $signingKey = New-JwtSigningKey
+    }
+
+    Set-JsonValue $appHostSettings 'clickgest' $connectionString
+    Set-JsonValue $apiSettings 'clickgest' $connectionString
+    Set-JsonValue $apiSettings 'SigningKey' $signingKey
+
+    Write-Host 'Configuracion actualizada en ClickGest.Shared/Configuration/{AppHost,API}/appsettings.json (valores ocultos). Reinicia AppHost para aplicarla.'
+}
+
+function Invoke-Secrets {
+    Invoke-Settings
 }
 
 switch ($Action) {
@@ -244,6 +291,7 @@ switch ($Action) {
     'start' { Invoke-Start }
     'stop' { Invoke-Stop }
     'status' { Invoke-Status }
+    'settings' { Invoke-Settings }
     'secrets' { Invoke-Secrets }
     'reset' { Invoke-Reset }
 }

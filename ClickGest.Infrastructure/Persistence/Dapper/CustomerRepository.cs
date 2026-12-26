@@ -10,7 +10,7 @@ using System.Text;
 
 namespace ClickGest.Infrastructure.Persistence.Dapper
 {
-    public class CustomerRepository : GenericRepository<Customer> , ICustomerRepository
+    public class CustomerRepository : GenericRepository<Customer>, ICustomerRepository
     {
         public CustomerRepository(IDbConnectionFactory factory)
         : base(factory) { }

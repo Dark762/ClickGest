@@ -10,7 +10,8 @@ namespace ClickGest.Application
 {
     public static class DependencyInjection
     {
-        public static IServiceCollection AddApplication(this IServiceCollection services) {
+        public static IServiceCollection AddApplication(this IServiceCollection services)
+        {
 
 
             var assembly = Assembly.GetExecutingAssembly();
@@ -18,7 +19,8 @@ namespace ClickGest.Application
             services.AddValidatorsFromAssembly(assembly);
 
 
-            services.AddMediatR(cfg => {
+            services.AddMediatR(cfg =>
+            {
                 cfg.RegisterServicesFromAssembly(Assembly.GetExecutingAssembly());
                 cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
             });

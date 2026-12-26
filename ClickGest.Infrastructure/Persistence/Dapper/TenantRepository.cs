@@ -10,7 +10,7 @@ using System.Text;
 
 namespace ClickGest.Infrastructure.Persistence.Dapper
 {
-    public class TenantRepository :  GenericRepository<Tenant> , ITenantRepository
+    public class TenantRepository : GenericRepository<Tenant>, ITenantRepository
     {
         public TenantRepository(IDbConnectionFactory connectionFactory) : base(connectionFactory)
         {
@@ -41,7 +41,7 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                 }
             }
 
-           
+
         }
 
         public override Task DeleteAsync(Guid id, IDbTransaction? transaction = null)

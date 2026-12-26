@@ -9,8 +9,8 @@ public sealed record InviteRequest(string Email, Guid RoleId);
 public sealed record AcceptInviteRequest(string Token, string Password, string? FullName);
 public sealed record AssignRoleRequest(Guid RoleId);
 public sealed record SetCustomerStatusRequest(bool IsActive);
-public sealed record PlanDto(string Id,string Name,int? MaxUsers,int? MaxTenants,decimal MonthlyPrice);
-public sealed record SetSubscriptionRequest(string PlanId,string StatusId,DateTimeOffset? EndDate);
+public sealed record PlanDto(string Id, string Name, int? MaxUsers, int? MaxTenants, decimal MonthlyPrice);
+public sealed record SetSubscriptionRequest(string PlanId, string StatusId, DateTimeOffset? EndDate);
 
 
 public interface IAdministrationStore
@@ -18,7 +18,7 @@ public interface IAdministrationStore
     Task<bool> IsPlatformAdminAsync(Guid userId);
     Task<IReadOnlyList<CustomerAdminDto>> GetCustomersAsync(Guid actor, int offset);
     Task<IReadOnlyList<PlanDto>> GetPlansAsync(Guid actor);
-    Task<bool> SetSubscriptionAsync(Guid actor,Guid customerId,SetSubscriptionRequest request);
+    Task<bool> SetSubscriptionAsync(Guid actor, Guid customerId, SetSubscriptionRequest request);
     Task<bool> SetCustomerStatusAsync(Guid actor, Guid customerId, bool active);
     Task<IReadOnlyList<MemberDto>> GetMembersAsync(Guid tenantId);
     Task<IReadOnlyList<InvitationDto>> GetInvitationsAsync(Guid tenantId);

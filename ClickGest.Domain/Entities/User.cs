@@ -16,13 +16,15 @@ namespace ClickGest.Domain.Entities
 
 
 
-        public static User Create(string email, string passwordHash, string fullName) { 
-        
-            var user = new User() { 
-                    Email = email,
-                    PasswordHash = passwordHash,
-                    FullName = fullName,
-                    IsActive = true
+        public static User Create(string email, string passwordHash, string fullName)
+        {
+
+            var user = new User()
+            {
+                Email = email,
+                PasswordHash = passwordHash,
+                FullName = fullName,
+                IsActive = true
             };
 
 

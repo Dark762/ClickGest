@@ -10,7 +10,8 @@ namespace ClickGest.Shared.Extensions
 {
     public static class DependencyInjection
     {
-        public static IServiceCollection AddSharedServices(this IServiceCollection services) {
+        public static IServiceCollection AddSharedServices(this IServiceCollection services)
+        {
 
             services.AddSingleton<IPasswordHasher, PasswordHasher>();
 

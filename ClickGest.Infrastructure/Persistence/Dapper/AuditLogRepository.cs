@@ -41,6 +41,6 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
             }
         }
 
-        
+
     }
 }

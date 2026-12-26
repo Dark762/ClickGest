@@ -4,8 +4,11 @@
 
 `ClickGest.Shared/Configuration/{Global,API,Web,AppHost,Watchdog}/` contiene
 `appsettings.json`, `appsettings.Development.json`, `appsettings.Staging.json` y
-`appsettings.Production.json`. Los archivos versionados son valores públicos, vacíos
-o placeholders; nunca deben contener credenciales reales.
+`appsettings.Production.json`. Según la política vigente (opción 1), la conexión de
+PostgreSQL y la clave JWT de desarrollo se guardan directamente en los `appsettings.json`
+homologados y versionados de `API` y `AppHost`; el resto de áreas no contiene secretos.
+`scripts/check-secrets.ps1` excluye del escaneo esos dos `appsettings.json` homologados
+y sigue detectando secretos en cualquier otro archivo del repositorio.
 
 - Global: ajustes comunes de servidor, sin secretos.
 - API: PostgreSQL, JWT, SMTP, CORS y autenticación.
@@ -18,7 +21,7 @@ o placeholders; nunca deben contener credenciales reales.
 En la solución .NET, `AddSharedSettings("API")` (o el nombre del área correspondiente)
 carga los archivos en tiempo de arranque. AppHost usa el mismo cargador mediante su
 `ConfigurationManager`. La compilación y publicación copian explícitamente los
-cuatro JSON públicos de Global y del servicio; no se usa un comodín para secretos.
+cuatro JSON de Global y del servicio; no se usa un comodín para archivos privados.
 
 ## Orden de precedencia (menor a mayor)
 
@@ -31,16 +34,30 @@ cuatro JSON públicos de Global y del servicio; no se usa un comodín para secre
 
 Development busca la carpeta central en el checkout; sin código fuente, como al
 publicar, se usa Configuration junto al ejecutable. Staging y Production leen la
-carpeta Configuration de la publicación. Los privados opcionales se cargan al arrancar;
-reinicia el servicio después de cambiar credenciales.
+carpeta Configuration de la publicación. Los archivos se cargan al arrancar;
+reinicia el servicio después de cambiar credenciales. Los `appsettings.Private.json`
+opcionales del cargador permanecen soportados por compatibilidad, pero este flujo no
+los utiliza.
 
 ## Desarrollo local
 
-No hay plantillas `appsettings.Private.Example.json`. El esquema de cada servicio
-está en su `appsettings.json` habitual y los archivos de entorno sobreescriben solo
-los valores necesarios. Para SMTP, edita la sección `Mail` de
-`ClickGest.Shared/Configuration/API/appsettings.json` o su override Development.
-Ejemplo sin credenciales:
+No hay plantillas `appsettings.Private.Example.json` ni se usan archivos
+`appsettings.Private.json`. El esquema de cada servicio está en su `appsettings.json`
+homologado y los archivos de entorno sobreescriben solo los valores necesarios.
+`ConnectionStrings:clickgest` y `Authentication:Jwt:SigningKey` se leen desde:
+
+- `ClickGest.Shared/Configuration/AppHost/appsettings.json` (AppHost / Aspire).
+- `ClickGest.Shared/Configuration/API/appsettings.json` (API y validación JWT).
+
+Para actualizar ambos valores a la vez con el clúster aislado de desarrollo,
+ejecuta `.\scripts\postgres-local.ps1 settings` (alias `secrets`). El script reescribe
+`ConnectionStrings:clickgest` en `AppHost` y `API` y genera una clave JWT aleatoria
+de 48 bytes en `API` solo si la actual es placeholder o tiene menos de 32 bytes;
+no imprime valores. Reinicia AppHost y la API después de ejecutarlo.
+
+Para SMTP, edita la sección `Mail` de `ClickGest.Shared/Configuration/API/appsettings.json`
+o su override de entorno, y configura `Mail:Password` ahí mismo o mediante la variable
+`Mail__Password` / User Secrets del proyecto API. Ejemplo:
 
 ```json
 "Mail": {
@@ -52,11 +69,9 @@ Ejemplo sin credenciales:
 }
 ```
 
-Guarda la contraseña de SMTP en User Secrets de API o en la variable
-`Mail__Password` del proceso. Del mismo modo, suministra los secretos PostgreSQL
-y JWT mediante User Secrets/variables de entorno, no en archivos versionados.
-Los proyectos API y AppHost ya tienen UserSecretsId. Para configurar una clave nueva
-sin imprimirla en PowerShell (solo cuando se inicializa o rota intencionadamente):
+Los User Secrets y las variables de entorno siguen teniendo prioridad sobre los JSON
+si se configuran. Para rotar la clave JWT sin imprimirla en PowerShell (solo cuando
+se inicializa o rota intencionadamente):
 
 ```powershell
 $bytes = New-Object byte[] 32
@@ -65,36 +80,26 @@ try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
 dotnet user-secrets set "Authentication:Jwt:SigningKey" ([Convert]::ToBase64String($bytes)) --project ClickGest.API/ClickGest.API.csproj
 ```
 
-Para SMTP puedes utilizar el administrador de User Secrets de Visual Studio del
-proyecto ClickGest.API, con la clave JSON `Mail:Password`. No es necesario agregar
-un archivo al repositorio. La configuración privada previamente creada permanece
-compatible; si existe, tiene prioridad sobre los JSON normales. Migra cualquier
-clave privada a User Secrets o variables protegidas y elimina solo las entradas
-obsoletas de tu archivo local después de comprobar el arranque.
-
 ## Hosting sin gestor de secretos
 
 1. Publica únicamente la API/servicio servidor; no publiques el checkout completo.
-2. Copia el archivo privado al servidor **después** de publicar, en
-   Configuration/API/appsettings.Private.json (o el área correspondiente). Puedes usar
-   appsettings.Production.Private.json para distinguir ambientes. Los JSON públicos
-   están en la carpeta de salida, no dentro de wwwroot.
-3. Restringe el permiso de lectura a la cuenta del servicio y al administrador.
-   El servidor HTTP no debe servir esa carpeta. Mantén copias de seguridad cifradas y
-   no envíes el archivo por correo/chat.
-4. Si tu hosting permite ubicar archivos fuera del directorio de publicación,
+2. Los `appsettings.json` de `Configuration/{Global,Área}` se copian a la salida de
+   publicación (no dentro de wwwroot). Sustituye en el servidor los valores de
+   `ConnectionStrings:clickgest` y `Authentication:Jwt:SigningKey` de los JSON
+   publicados, o sobreescríbelos con variables de entorno protegidas del host.
+3. Restringe el permiso de lectura de la carpeta `Configuration` a la cuenta del
+   servicio y al administrador. El servidor HTTP no debe servir esa carpeta.
+4. Si tu hosting permite ubicar configuración fuera del directorio de publicación,
    usa la variable `ClickGest__Configuration__PrivateRoot` con una ruta como
-   `/etc/clickgest/private` o `D:\\ClickGest\\private`. Coloca los archivos en
-   sus subcarpetas de área (API, Web, etc.). De esta manera sobreviven a una nueva
-   publicación. Si no puedes configurar esa variable, conserva y repón el archivo
-   privado después de cada despliegue, antes de arrancar.
+   `/etc/clickgest/private` o `D:\\ClickGest\\private` y coloca los archivos en sus
+   subcarpetas de área (API, Web, etc.). De esta manera sobreviven a una nueva
+   publicación; el cargador detecta esa ruta antes que la carpeta local.
 5. El entorno lo selecciona el host, p. ej. ASPNETCORE_ENVIRONMENT=Production;
    sin configuración explícita, ASP.NET Core utiliza Production.
 
-Los archivos privados contienen texto plano: es una alternativa para hostings
-limitados, no un almacén de secretos cifrado. Cuando exista un gestor de secretos o
-variables protegidas, prefiérelos. No copies credenciales a WebAssembly o MAUI y no
-desactives la validación JWT.
+Estos archivos contienen texto plano: no son un almacén cifrado. Cuando exista un
+gestor de secretos o variables protegidas, prefiérelos. No copies credenciales a
+WebAssembly o MAUI y no desactives la validación JWT.
 
 Para SMTP, los campos de Mail son Host, Port, From, Username, Password.
 SMTP debe estar configurado para el registro progresivo y la recuperación de cuenta. Verifica el envío real. No publiques credenciales.

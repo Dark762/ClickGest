@@ -96,6 +96,6 @@ namespace ClickGest.Infrastructure.Persistence
             _connection = null;
         }
 
-        
+
     }
 }
