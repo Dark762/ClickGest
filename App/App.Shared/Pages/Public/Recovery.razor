@@ -1,0 +1,67 @@
+@page "/account/recovery"
+@inject AuthSession Session
+
+<AuthShell>
+    @if (sent)
+    {
+        <h2>Revisa tu correo</h2>
+        <p class="cg-subtitle">Si existe una cuenta asociada a <strong>@email</strong>, recibirás un enlace para restablecer tu contraseña.</p>
+        <MudAlert Severity="Severity.Info" Class="mt-4">El enlace caduca en 30 minutos. Revisa también la carpeta de correo no deseado.</MudAlert>
+        <MudButton FullWidth="true" OnClick="ChangeEmail" Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Large" Class="cg-primary mt-4">Usar otro correo</MudButton>
+    }
+    else
+    {
+        <h2>¿Olvidaste tu contraseña?</h2>
+        <p class="cg-subtitle">Introduce el correo de tu cuenta y te enviaremos un enlace para crear una nueva contraseña.</p>
+        <MudForm @ref="form">
+            <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" Variant="Variant.Outlined" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Email" Required="true" RequiredError="Introduce tu correo electrónico." Validation="@(new Func<string, string?>(ValidateEmail))" Disabled="@busy" />
+            <MudButton FullWidth="true" OnClick="Submit" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-primary mt-4">@(busy ? "Enviando…" : "Enviar enlace de recuperación")</MudButton>
+        </MudForm>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert>
+        }
+    }
+    <div class="cg-register"><MudLink Href="/login">Volver al inicio de sesión</MudLink></div>
+</AuthShell>
+
+@code {
+    private MudForm? form;
+    private string email = "";
+    private bool busy, sent;
+    private string? error;
+
+    private static string? ValidateEmail(string value)
+        => value is not null && value.Trim().Length <= 150 && new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(value.Trim())
+            ? null : "Introduce un correo electrónico válido.";
+
+    private async Task Submit()
+    {
+        if (busy || form is null) return;
+        await form.ValidateAsync();
+        if (!form.IsValid) return;
+        busy = true;
+        error = null;
+        try
+        {
+            email = email.Trim();
+            await Session.RequestCodeAsync(email, false);
+            sent = true;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            error = "Demasiadas solicitudes. Espera unos minutos antes de volver a intentarlo.";
+        }
+        catch
+        {
+            error = "No se pudo enviar la solicitud. Comprueba tu conexión e inténtalo de nuevo.";
+        }
+        finally { busy = false; }
+    }
+
+    private void ChangeEmail()
+    {
+        sent = false;
+        error = null;
+    }
+}
