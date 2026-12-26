@@ -159,6 +159,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     private sealed record Appearance(string? Mode);
 
     private sealed record Invitation(string Token);
+    private sealed record ListedInvitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
     private sealed record Acceptance(string Token, string Password, string FullName);
     [Fact]
     public async Task OwnerInvitesMemberAndLimitedRoleCannotManage()
@@ -176,6 +177,15 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         using var invited = await client.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = "viewer@example.com", RoleId = roleId });
         Assert.Equal(HttpStatusCode.Created, invited.StatusCode);
         var code = await invited.Content.ReadFromJsonAsync<Invitation>(); Assert.NotNull(code);
+        using var listed = await client.GetAsync("/api/tenant/admin/invitations");
+        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+        var invitations = await listed.Content.ReadFromJsonAsync<ListedInvitation[]>();
+        Assert.NotNull(invitations);
+        var item = Assert.Single(invitations, x => x.Email == "viewer@example.com");
+        Assert.Equal(roleId, item.RoleId);
+        Assert.Equal("PENDING", item.Status);
+        Assert.Equal(TimeSpan.Zero, item.ExpiresAt.Offset);
+        Assert.True(item.ExpiresAt > DateTimeOffset.UtcNow);
         var newCredential = TestCredential(); var acceptance = new Acceptance(code.Token, newCredential, "Viewer");
         Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept", acceptance)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept", acceptance)).StatusCode);
