@@ -1,69 +1,446 @@
 @page "/admin/team"
 @attribute [Authorize]
 @inject AuthSession Session
-<MudContainer MaxWidth="MaxWidth.Large" Class="mt-6">
-    <MudButton Href="/main">Volver</MudButton>
-    <MudText Typo="Typo.h4">Usuarios y roles</MudText>
-    @if(error is not null){<MudAlert Severity="Severity.Warning">@error</MudAlert>}
-    @if(Session.Has("users.read"))
-    {
-        <MudTable Items="@members" Dense="true">
-            <HeaderContent><MudTh>Nombre</MudTh><MudTh>Correo</MudTh><MudTh>Rol</MudTh><MudTh>Acción</MudTh></HeaderContent>
-            <RowTemplate><MudTd>@context.FullName</MudTd><MudTd>@context.Email</MudTd><MudTd>@context.RoleName</MudTd><MudTd>
-                @if(IsOwner && context.RoleName!="Owner")
-                {
-                    <MudButton Disabled="@busy" OnClick="@(()=>Assign(context.UserId))">Asignar rol seleccionado</MudButton>
-                    <MudButton Disabled="@busy" Color="Color.Error" OnClick="@(()=>Remove(context.UserId))">Revocar</MudButton>
-                }
-            </MudTd></RowTemplate>
-        </MudTable>
-        @if(IsOwner)
+
+<PageTitle>Usuarios y roles | ClickGest</PageTitle>
+
+<main class="cg-team">
+    <nav class="cg-team-breadcrumb" aria-label="Ruta de navegación">
+        <a href="/main"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Inicio</a>
+        <span aria-hidden="true">/</span>
+        <span>Equipo de la empresa</span>
+    </nav>
+
+    <header class="cg-team-hero">
+        <div class="cg-team-hero-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" /></div>
+        <div class="cg-team-hero-copy">
+            <h1>Usuarios y roles</h1>
+            <p>Gestiona el acceso y los permisos de tu equipo.</p>
+        </div>
+        @if (Session.Tenant is { } tenant)
         {
-            <MudPaper Class="pa-4 mt-4">
-                <MudText Typo="Typo.h6">Crear rol</MudText>
-                <MudTextField T="string" @bind-Value="roleName" Label="Nombre" />
-                @foreach(var permission in permissionCodes)
-                {
-                    <MudCheckBox T="bool" Value="@selected.Contains(permission)" ValueChanged="@((bool active)=>Toggle(permission,active))" Label="@permission" />
-                }
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@busy" OnClick="CreateRole">Crear rol</MudButton>
-                <MudText Typo="Typo.h6" Class="mt-4">Invitar usuario</MudText>
-                <MudSelect T="Guid?" @bind-Value="roleId" Label="Rol">
-                    @foreach(var role in roles.Where(r=>r.Name!="Owner"&&r.IsActive))
-                    {<MudSelectItem T="Guid?" Value="@((Guid?)role.Id)">@role.Name</MudSelectItem>}
-                </MudSelect>
-                <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" />
-                <MudButton Disabled="@busy" OnClick="Invite">Generar invitación</MudButton>
-                @if(inviteCode is not null){<MudAlert Severity="Severity.Info">Entrega este código por un canal privado; no vuelve a mostrarse: @inviteCode</MudAlert><MudButton OnClick="@(()=>inviteCode=null)">Ocultar código</MudButton>}
-            </MudPaper>
+            <div class="cg-team-organization"><MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Small" /><span>@tenant.CommercialName</span></div>
         }
-        <MudText Typo="Typo.h6" Class="mt-4">Invitaciones</MudText>
-        <MudTable Items="@invitations" Dense="true">
-            <HeaderContent><MudTh>Correo</MudTh><MudTh>Estado</MudTh><MudTh>Vencimiento</MudTh><MudTh></MudTh></HeaderContent>
-            <RowTemplate><MudTd>@context.Email</MudTd><MudTd>@context.Status</MudTd><MudTd>@context.ExpiresAt.ToLocalTime()</MudTd><MudTd>
-                @if(IsOwner && context.Status=="PENDING"){<MudButton Disabled="@busy" OnClick="@(()=>Cancel(context.Id))">Cancelar</MudButton>}
-            </MudTd></RowTemplate>
-        </MudTable>
+    </header>
+
+    @if (!CanRead)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mt-4">No tienes permisos para consultar usuarios.</MudAlert>
     }
-    else{<MudAlert Severity="Severity.Warning">No tienes permisos para consultar usuarios.</MudAlert>}
-</MudContainer>
-@code{
-    private sealed record Member(Guid UserId,string Email,string FullName,Guid? RoleId,string? RoleName);
-    private sealed record Role(Guid Id,string Name,string? Description,bool IsActive);
-    private sealed record Invitation(Guid Id,string Email,Guid? RoleId,string Status,DateTimeOffset ExpiresAt);
-    private sealed record InviteResponse(Guid Id,string Token,DateTimeOffset ExpiresAt);
-    private Member[] members=[];private Role[] roles=[];private Invitation[] invitations=[];
-    private string[] permissionCodes=["roles.read","roles.manage","users.read","users.manage","tenant.manage"];
-    private HashSet<string> selected=new(StringComparer.Ordinal);
-    private string roleName="",email="";private Guid? roleId;private string? inviteCode,error;private bool busy;
-    private bool IsOwner=>Session.Tenant?.RoleName=="Owner";
-    protected override async Task OnInitializedAsync()=>await Load();
-    private void Toggle(string p,bool active){if(active)selected.Add(p);else selected.Remove(p);}
-    private async Task Load(){try{if(!Session.Has("users.read"))return;members=await Session.GetAsync<Member[]>("api/tenant/admin/members");invitations=await Session.GetAsync<Invitation[]>("api/tenant/admin/invitations");if(Session.Has("roles.read"))roles=await Session.GetAsync<Role[]>("api/tenant/roles");}catch{error="No se pudo cargar la administración.";} }
-    private async Task Change(HttpMethod method,string path,object? body=null){busy=true;error=null;try{using var r=await Session.SendAsync(method,path,body);r.EnsureSuccessStatusCode();await Load();}catch{error="Operación rechazada o no disponible.";}finally{busy=false;}}
-    private Task CreateRole()=>Change(HttpMethod.Post,"api/tenant/admin/roles",new {Name=roleName,Permissions=selected.ToArray()});
-    private Task Assign(Guid id)=>roleId.HasValue?Change(HttpMethod.Put,$"api/tenant/admin/members/{id}/role",new {RoleId=roleId.Value}):Task.CompletedTask;
-    private Task Remove(Guid id)=>Change(HttpMethod.Delete,$"api/tenant/admin/members/{id}");
-    private Task Cancel(Guid id)=>Change(HttpMethod.Delete,$"api/tenant/admin/invitations/{id}");
-    private async Task Invite(){if(!roleId.HasValue)return;busy=true;error=null;inviteCode=null;try{using var r=await Session.SendAsync(HttpMethod.Post,"api/tenant/admin/invitations",new {Email=email,RoleId=roleId.Value});r.EnsureSuccessStatusCode();inviteCode=(await r.Content.ReadFromJsonAsync<InviteResponse>())?.Token;await Load();}catch{error="No se pudo crear la invitación.";}finally{busy=false;}}
+    else
+    {
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert>
+        }
+        @if (notice is not null)
+        {
+            <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert>
+        }
+        @if (loading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" />
+        }
+        @if (!loaded && !loading)
+        {
+            <div class="cg-team-retry">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy || loading)" OnClick="Refresh">Volver a cargar</MudButton>
+            </div>
+        }
+        @if (loaded)
+        {
+            <div class="cg-team-tabs" role="group" aria-label="Secciones del equipo">
+                <button type="button" class="@TabClass("users")" aria-pressed="@(tab == "users" ? "true" : "false")" disabled="@(busy || loading)" @onclick='() => SelectTab("users")'>
+                    <MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Small" /> Usuarios <span>@members.Length</span>
+                </button>
+                @if (CanReadRoles || CanManageRoles)
+                {
+                    <button type="button" class="@TabClass("roles")" aria-pressed="@(tab == "roles" ? "true" : "false")" disabled="@(busy || loading)" @onclick='() => SelectTab("roles")'>
+                        <MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Small" /> Roles
+                    </button>
+                }
+                <button type="button" class="@TabClass("invitations")" aria-pressed="@(tab == "invitations" ? "true" : "false")" disabled="@(busy || loading)" @onclick='() => SelectTab("invitations")'>
+                    <MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Small" /> Invitaciones
+                    <span title="Invitaciones pendientes">@invitations.Count(i => i.Status == "PENDING")</span>
+                </button>
+            </div>
+
+            @if (tab == "users")
+            {
+                <section class="cg-team-panel" aria-labelledby="team-users-heading">
+                    <div class="cg-team-panel-head">
+                        <div>
+                            <h2 id="team-users-heading">Miembros del equipo</h2>
+                            <p>@members.Length usuarios mostrados</p>
+                        </div>
+                        @if (CanManageUsers)
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" Class="cg-team-primary" Disabled="@(busy || loading)" OnClick='@(() => SelectTab("invitations"))'>Invitar usuario</MudButton>
+                        }
+                    </div>
+                    <div class="cg-team-toolbar">
+                        <label class="cg-team-search">
+                            <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
+                            <input type="search" aria-label="Buscar usuarios" placeholder="Buscar por nombre, correo o rol" @bind="search" @bind:event="oninput" />
+                        </label>
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy || loading)" OnClick="Refresh">Actualizar</MudButton>
+                    </div>
+                    @if (editingMember is not null)
+                    {
+                        <div class="cg-team-inline-form">
+                            <div><h3>Cambiar rol de @editingMember.FullName</h3><p>El nuevo rol determinará sus permisos.</p></div>
+                            <MudSelect T="Guid?" @bind-Value="assignmentRoleId" Label="Nuevo rol" Variant="Variant.Outlined" Disabled="@(busy || loading)" Class="cg-team-inline-select">
+                                @foreach (var role in AssignableRoles)
+                                {
+                                    <MudSelectItem T="Guid?" Value="@((Guid?)role.Id)">@role.Name</MudSelectItem>
+                                }
+                            </MudSelect>
+                            <div class="cg-team-actions">
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy || loading || !assignmentRoleId.HasValue || assignmentRoleId == editingMember.RoleId)" OnClick="Assign">Guardar rol</MudButton>
+                                <MudButton Disabled="@(busy || loading)" OnClick="ClearMemberAction">Cancelar</MudButton>
+                            </div>
+                        </div>
+                    }
+                    @if (removingMember is not null)
+                    {
+                        <div class="cg-team-confirm" role="group" aria-label="Confirmar revocación">
+                            <div><h3>¿Revocar acceso a @removingMember.FullName?</h3><p>Perderá el acceso a esta empresa y se revocarán sus sesiones correspondientes.</p></div>
+                            <div class="cg-team-actions">
+                                <MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="@(busy || loading)" OnClick="Remove">Revocar acceso</MudButton>
+                                <MudButton Disabled="@(busy || loading)" OnClick="ClearMemberAction">Cancelar</MudButton>
+                            </div>
+                        </div>
+                    }
+                    @if (FilteredMembers.Length == 0)
+                    {
+                        <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" /><h3>@(members.Length == 0 ? "Aún no hay miembros" : "No se encontraron usuarios")</h3><p>@(members.Length == 0 ? "Los miembros de tu empresa aparecerán aquí." : "Prueba con otro término de búsqueda.")</p></div>
+                    }
+                    else
+                    {
+                        <div class="cg-team-table-wrap">
+                            <table class="cg-team-table" role="table">
+                                <thead><tr><th scope="col">Usuario</th><th scope="col">Correo electrónico</th><th scope="col">Rol</th><th scope="col">Acciones</th></tr></thead>
+                                <tbody>
+                                    @foreach (var member in FilteredMembers)
+                                    {
+                                        <tr @key="member.UserId">
+                                            <td data-label="Usuario">
+                                                <div class="cg-team-person"><span class="cg-team-avatar" aria-hidden="true">@Initials(member.FullName, member.Email)</span><strong>@(string.IsNullOrWhiteSpace(member.FullName) ? member.Email : member.FullName)</strong></div>
+                                            </td>
+                                            <td data-label="Correo electrónico">@member.Email</td>
+                                            <td data-label="Rol"><span class="cg-team-pill @(member.RoleName == "Owner" ? "cg-team-pill-owner" : "")">@RoleLabel(member.RoleName)</span></td>
+                                            <td data-label="Acciones">
+                                                @if (CanManageUsers && member.RoleName != "Owner")
+                                                {
+                                                    <div class="cg-team-row-actions">
+                                                        @if (AssignableRoles.Any())
+                                                        {
+                                                            <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Edit" Disabled="@(busy || loading)" OnClick="@(() => BeginAssign(member))">Cambiar rol</MudButton>
+                                                        }
+                                                        <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.PersonRemove" Disabled="@(busy || loading)" OnClick="@(() => BeginRemove(member))">Revocar</MudButton>
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <span class="cg-team-muted">@(member.RoleName == "Owner" ? "Acceso protegido" : "—")</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </section>
+            }
+            else if (tab == "roles" && (CanReadRoles || CanManageRoles))
+            {
+                <div class="cg-team-split">
+                    @if (CanReadRoles)
+                    {
+                        <section class="cg-team-panel" aria-labelledby="team-roles-heading">
+                            <div class="cg-team-panel-head"><div><h2 id="team-roles-heading">Roles de la empresa</h2><p>@roles.Length roles mostrados</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" /></span></div>
+                            @if (roles.Length == 0)
+                            {
+                                <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Large" /><h3>No hay roles disponibles</h3></div>
+                            }
+                            else
+                            {
+                                <ul class="cg-team-role-list">
+                                    @foreach (var role in roles)
+                                    {
+                                        <li @key="role.Id">
+                                            <span class="cg-team-role-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Small" /></span>
+                                            <div><strong>@RoleLabel(role.Name)</strong>@if (!string.IsNullOrWhiteSpace(role.Description)) { <p>@role.Description</p> }</div>
+                                            <span class="cg-team-pill @(role.IsActive ? "cg-team-pill-good" : "")">@(role.IsActive ? "Activo" : "Inactivo")</span>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </section>
+                    }
+                    @if (CanManageRoles)
+                    {
+                        <section class="cg-team-panel cg-team-form-panel" aria-labelledby="team-create-heading">
+                            <div class="cg-team-panel-head"><div><h2 id="team-create-heading">Crear rol</h2><p>Define los permisos que tendrá el nuevo rol.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Large" /></span></div>
+                            <MudTextField T="string" @bind-Value="roleName" Label="Nombre del rol" Placeholder="Ej. Almacén" Variant="Variant.Outlined" Immediate="true" MaxLength="50" Disabled="@(busy || loading)" />
+                            <h3 class="cg-team-permission-heading">Permisos</h3>
+                            <p class="cg-team-muted">Algunas acciones están reservadas al propietario, aunque se asigne el permiso.</p>
+                            <div class="cg-team-permissions">
+                                @foreach (var permission in PermissionOptions)
+                                {
+                                    <div class="cg-team-permission">
+                                        <MudCheckBox T="bool" Value="@selected.Contains(permission.Code)" ValueChanged="@((bool active) => Toggle(permission.Code, active))" Label="@permission.Label" Color="Color.Primary" Disabled="@(busy || loading)" />
+                                        <span>@permission.Description</span>
+                                    </div>
+                                }
+                            </div>
+                            <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Class="cg-team-primary" Disabled="@(busy || loading || !ValidRoleName)" OnClick="CreateRole">Crear rol</MudButton>
+                        </section>
+                    }
+                </div>
+            }
+            else if (tab == "invitations")
+            {
+                <div class="cg-team-split cg-team-invite-split">
+                    <section class="cg-team-panel" aria-labelledby="team-invitations-heading">
+                        <div class="cg-team-panel-head"><div><h2 id="team-invitations-heading">Invitaciones generadas</h2><p>@invitations.Length registros mostrados</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Large" /></span></div>
+                        @if (cancellingInvitation is not null)
+                        {
+                            <div class="cg-team-confirm" role="group" aria-label="Confirmar cancelación">
+                                <div><h3>¿Cancelar la invitación?</h3><p>@cancellingInvitation.Email ya no podrá utilizarla.</p></div>
+                                <div class="cg-team-actions"><MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="@(busy || loading)" OnClick="Cancel">Confirmar</MudButton><MudButton Disabled="@(busy || loading)" OnClick="@(() => cancellingInvitation = null)">Volver</MudButton></div>
+                            </div>
+                        }
+                        @if (invitations.Length == 0)
+                        {
+                            <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Large" /><h3>Aún no hay invitaciones</h3><p>Las invitaciones y su estado aparecerán en esta sección.</p></div>
+                        }
+                        else
+                        {
+                            <div class="cg-team-table-wrap">
+                                <table class="cg-team-table" role="table">
+                                    <thead><tr><th scope="col">Correo</th><th scope="col">Estado</th><th scope="col">Vencimiento (UTC)</th><th scope="col">Acciones</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var invitation in invitations)
+                                        {
+                                            <tr @key="invitation.Id">
+                                                <td data-label="Correo">@invitation.Email</td>
+                                                <td data-label="Estado"><span class="cg-team-pill @StatusClass(invitation.Status)">@StatusLabel(invitation.Status)</span></td>
+                                                <td data-label="Vencimiento (UTC)">@invitation.ExpiresAt.UtcDateTime.ToString("dd/MM/yyyy HH:mm")</td>
+                                                <td data-label="Acciones">
+                                                    @if (CanManageUsers && invitation.Status == "PENDING")
+                                                    {
+                                                        <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="@(busy || loading)" OnClick="@(() => cancellingInvitation = invitation)">Cancelar</MudButton>
+                                                    }
+                                                    else { <span class="cg-team-muted">—</span> }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </section>
+                    @if (CanManageUsers)
+                    {
+                        <section class="cg-team-panel cg-team-form-panel" aria-labelledby="team-invite-heading">
+                            <div class="cg-team-panel-head"><div><h2 id="team-invite-heading">Invitar usuario</h2><p>Asigna un rol y genera su invitación.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.PersonAdd" Size="Size.Large" /></span></div>
+                            @if (!AssignableRoles.Any())
+                            {
+                                <MudAlert Severity="Severity.Info">No hay roles disponibles para invitar usuarios.</MudAlert>
+                                @if (CanManageRoles)
+                                {
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(busy || loading)" OnClick='@(() => SelectTab("roles"))'>Crear un rol</MudButton>
+                                }
+                            }
+                            <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" Variant="Variant.Outlined" Immediate="true" MaxLength="150" Disabled="@(busy || loading)" />
+                            <MudSelect T="Guid?" @bind-Value="inviteRoleId" Label="Rol" Variant="Variant.Outlined" Disabled="@(busy || loading || !AssignableRoles.Any())">
+                                @foreach (var role in AssignableRoles)
+                                {
+                                    <MudSelectItem T="Guid?" Value="@((Guid?)role.Id)">@role.Name</MudSelectItem>
+                                }
+                            </MudSelect>
+                            <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Email" Class="cg-team-primary" Disabled="@(busy || loading || !ValidInvitation || inviteCode is not null)" OnClick="Invite">Generar invitación</MudButton>
+                            @if (inviteCode is not null)
+                            {
+                                <div class="cg-team-invite-code" role="status">
+                                    <h3>Invitación generada</h3><p>Comparte este código por un canal privado. No volverá a mostrarse al recargar la página.</p>
+                                    <code>@inviteCode</code>
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(busy || loading)" OnClick="@(() => inviteCode = null)">Ocultar código</MudButton>
+                                </div>
+                            }
+                        </section>
+                    }
+                </div>
+            }
+        }
+    }
+</main>
+@code {
+    private sealed record Member(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName);
+    private sealed record Role(Guid Id, string Name, string? Description, bool IsActive);
+    private sealed record Invitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
+    private sealed record InviteResponse(Guid Id, string Token, DateTimeOffset ExpiresAt);
+    private sealed record PermissionOption(string Code, string Label, string Description);
+
+    private static readonly PermissionOption[] PermissionOptions =
+    [
+        new("roles.read", "Consultar roles", "Ver los roles disponibles."),
+        new("roles.manage", "Gestionar roles", "Crear y administrar roles."),
+        new("users.read", "Consultar usuarios", "Ver los miembros y las invitaciones."),
+        new("users.manage", "Gestionar usuarios", "Invitar, asignar roles y revocar accesos."),
+        new("tenant.manage", "Gestionar empresa", "Administrar la configuración de la empresa.")
+    ];
+
+    private Member[] members = [];
+    private Role[] roles = [];
+    private Invitation[] invitations = [];
+    private readonly HashSet<string> selected = new(StringComparer.Ordinal);
+    private string tab = "users", search = "", roleName = "", email = "";
+    private Guid? inviteRoleId, assignmentRoleId;
+    private Member? editingMember, removingMember;
+    private Invitation? cancellingInvitation;
+    private string? inviteCode, error, notice;
+    private bool busy, loading, loaded;
+
+    private bool IsOwner => Session.Tenant?.RoleName == "Owner";
+    private bool CanRead => Session.Has("users.read");
+    private bool CanReadRoles => Session.Has("roles.read");
+    private bool CanManageRoles => IsOwner && Session.Has("roles.manage");
+    private bool CanManageUsers => IsOwner && Session.Has("users.manage");
+    private IEnumerable<Role> AssignableRoles => roles.Where(r => r.Name != "Owner" && r.IsActive);
+    private bool ValidRoleName => !string.IsNullOrWhiteSpace(roleName) && roleName.Trim().Length <= 50 && !roleName.Trim().Equals("Owner", StringComparison.OrdinalIgnoreCase);
+    private bool ValidInvitation => inviteRoleId.HasValue && AssignableRoles.Any(r => r.Id == inviteRoleId.Value)
+        && !string.IsNullOrWhiteSpace(email) && email.Trim().Length <= 150
+        && new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email.Trim());
+    private Member[] FilteredMembers => string.IsNullOrWhiteSpace(search) ? members : members.Where(m =>
+        (m.FullName ?? "").Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) ||
+        (m.Email ?? "").Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) ||
+        RoleLabel(m.RoleName).Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private string TabClass(string value) => tab == value ? "cg-team-tab cg-team-tab-active" : "cg-team-tab";
+    private void SelectTab(string value)
+    {
+        if (busy || loading) return;
+        tab = value;
+        ClearMemberAction();
+        cancellingInvitation = null;
+    }
+    private static string RoleLabel(string? role) => role switch { "Owner" => "Propietario", null or "" => "Sin rol", _ => role };
+    private static string StatusLabel(string? status) => status switch
+    {
+        "PENDING" => "Pendiente", "ACCEPTED" => "Aceptada", "EXPIRED" => "Caducada",
+        "CANCELED" => "Cancelada", _ => string.IsNullOrWhiteSpace(status) ? "Sin estado" : status
+    };
+    private static string StatusClass(string? status) => status switch
+    {
+        "PENDING" => "cg-team-pill-pending", "ACCEPTED" => "cg-team-pill-good",
+        "EXPIRED" or "CANCELED" => "cg-team-pill-ended", _ => ""
+    };
+    private static string Initials(string? name, string email)
+    {
+        var parts = (string.IsNullOrWhiteSpace(name) ? email : name).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length == 0 ? "?" : string.Concat(parts.Take(2).Select(part => System.Globalization.StringInfo.GetNextTextElement(part))).ToUpperInvariant();
+    }
+    private void Toggle(string permission, bool active)
+    {
+        if (active) selected.Add(permission); else selected.Remove(permission);
+    }
+    private void ClearMemberAction()
+    {
+        editingMember = removingMember = null;
+        assignmentRoleId = null;
+    }
+    private void BeginAssign(Member member)
+    {
+        ClearMemberAction();
+        editingMember = member;
+        assignmentRoleId = AssignableRoles.Any(r => r.Id == member.RoleId) ? member.RoleId : null;
+    }
+    private void BeginRemove(Member member)
+    {
+        ClearMemberAction();
+        removingMember = member;
+    }
+
+    private async Task Refresh()
+    {
+        if (busy || loading) return;
+        notice = null;
+        await Load();
+    }
+    private async Task Load()
+    {
+        if (!CanRead) return;
+        loading = true;
+        error = null;
+        try
+        {
+            var nextMembers = await Session.GetAsync<Member[]>("api/tenant/admin/members");
+            var nextInvitations = await Session.GetAsync<Invitation[]>("api/tenant/admin/invitations");
+            var nextRoles = CanReadRoles ? await Session.GetAsync<Role[]>("api/tenant/roles") : Array.Empty<Role>();
+            members = nextMembers;
+            invitations = nextInvitations;
+            roles = nextRoles;
+            loaded = true;
+            if (inviteRoleId.HasValue && !AssignableRoles.Any(r => r.Id == inviteRoleId.Value)) inviteRoleId = null;
+        }
+        catch
+        {
+            error = loaded ? "No se pudo actualizar la información. Los datos mostrados pueden estar desactualizados." : "No se pudo cargar la administración. Comprueba tu conexión y tus permisos.";
+        }
+        finally { loading = false; }
+    }
+
+    private async Task Change(HttpMethod method, string path, object? body, string success, Action onSuccess)
+    {
+        if (busy || loading) return;
+        busy = true;
+        error = notice = null;
+        try
+        {
+            using var response = await Session.SendAsync(method, path, body);
+            response.EnsureSuccessStatusCode();
+            onSuccess();
+            notice = success;
+            await Load();
+        }
+        catch { error = "No se pudo confirmar la operación. Actualiza la información antes de intentarlo de nuevo."; }
+        finally { busy = false; }
+    }
+    private Task CreateRole() => CanManageRoles && ValidRoleName
+        ? Change(HttpMethod.Post, "api/tenant/admin/roles", new { Name = roleName.Trim(), Permissions = selected.ToArray() },
+            "Rol creado correctamente.", () => { roleName = ""; selected.Clear(); })
+        : Task.CompletedTask;
+    private Task Assign() => CanManageUsers && editingMember is { RoleName: not "Owner" } member && assignmentRoleId is Guid id
+        && AssignableRoles.Any(r => r.Id == id) && member.RoleId != id
+        ? Change(HttpMethod.Put, $"api/tenant/admin/members/{member.UserId}/role", new { RoleId = id }, "Rol actualizado.", ClearMemberAction)
+        : Task.CompletedTask;
+    private Task Remove() => CanManageUsers && removingMember is { RoleName: not "Owner" } member
+        ? Change(HttpMethod.Delete, $"api/tenant/admin/members/{member.UserId}", null, "Acceso revocado.", ClearMemberAction)
+        : Task.CompletedTask;
+    private Task Cancel() => CanManageUsers && cancellingInvitation is { Status: "PENDING" } invitation
+        ? Change(HttpMethod.Delete, $"api/tenant/admin/invitations/{invitation.Id}", null, "Invitación cancelada.", () => cancellingInvitation = null)
+        : Task.CompletedTask;
+    private async Task Invite()
+    {
+        if (busy || loading || !CanManageUsers || !ValidInvitation || inviteCode is not null) return;
+        busy = true;
+        error = notice = null;
+        try
+        {
+            using var response = await Session.SendAsync(HttpMethod.Post, "api/tenant/admin/invitations", new { Email = email.Trim(), RoleId = inviteRoleId!.Value });
+            response.EnsureSuccessStatusCode();
+            inviteCode = (await response.Content.ReadFromJsonAsync<InviteResponse>())?.Token;
+            if (string.IsNullOrEmpty(inviteCode)) throw new InvalidOperationException("Respuesta sin código.");
+            email = "";
+            inviteRoleId = null;
+            await Load();
+        }
+        catch { error = "No se pudo confirmar la invitación. Actualiza el listado antes de volver a intentarlo."; }
+        finally { busy = false; }
+    }
 }
