@@ -1,18 +1,22 @@
 using ClickGest.Application.Features.Accounts;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using System.Net;
 using System.Net.Mail;
 
 namespace ClickGest.Infrastructure.Security;
 
 /// <summary>Optional configured transactional mail transport. Credentials are provided by environment or User Secrets.</summary>
-public sealed class SmtpAccountTokenDelivery(IConfiguration configuration) : IAccountTokenDelivery
+public sealed class SmtpAccountTokenDelivery(IConfiguration configuration, IHostEnvironment environment) : IAccountTokenDelivery
 {
     public bool IsConfigured => !string.IsNullOrWhiteSpace(configuration["Mail:Host"]) && !string.IsNullOrWhiteSpace(configuration["Mail:From"]);
     public async Task SendAsync(string email, string purpose, string token)
     {
         if (!IsConfigured) throw new InvalidOperationException("Mail delivery is not configured.");
-        using var smtp = new SmtpClient(configuration["Mail:Host"]!, configuration.GetValue("Mail:Port", 587)) { EnableSsl = true };
+        var enableSsl = configuration.GetValue("Mail:EnableSsl", true);
+        if (!enableSsl && !environment.IsDevelopment())
+            throw new InvalidOperationException("SMTP sin TLS solo se permite en Development.");
+        using var smtp = new SmtpClient(configuration["Mail:Host"]!, configuration.GetValue("Mail:Port", 587)) { EnableSsl = enableSsl };
         var username = configuration["Mail:Username"];
         if (!string.IsNullOrWhiteSpace(username)) smtp.Credentials = new NetworkCredential(username, configuration["Mail:Password"]);
         if (purpose is "registration" or "registration_exists")

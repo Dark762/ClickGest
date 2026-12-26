@@ -112,3 +112,10 @@ valores a los archivos centrales públicos o privados según sean sensibles. La
 configuración tradicional de raíz sigue aceptándose, pero evita mantener dos
 versiones del mismo ajuste. No se modifican las bases de datos ni las credenciales
 existentes.
+
+## SMTP local con Mailpit
+
+En Development, la API utiliza SMTP por `localhost:1025` (sin autenticación ni TLS).
+La bandeja de prueba se abre en `http://localhost:8025/`. El host SMTP no incluye protocolo ni URL.
+`Mail:EnableSsl=false` se permite solo en Development; Staging y Production deben utilizar TLS.
+Si la API está en un contenedor, configura el nombre del servicio Mailpit o el host alcanzable desde la red del contenedor, no su propio localhost.
