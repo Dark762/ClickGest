@@ -17,19 +17,61 @@ public interface ISessionStore
     Task<string?> ReadAsync();
     Task WriteAsync(string? refreshToken);
 }
-// Web: only server-side circuit memory. Full reload requires login; tokens never enter browser storage.
+// Web credentials are held by the server-side session registry, not browser storage.
 public sealed class VolatileSessionStore : ISessionStore
 {
     public Task<string?> ReadAsync() => Task.FromResult<string?>(null);
     public Task WriteAsync(string? refreshToken) => Task.CompletedTask;
 }
-public sealed class AuthSession(HttpClient http, ISessionStore store) : AuthenticationStateProvider
+// The same snapshot and lock are shared by all web circuits of one browser session.
+public sealed class AuthSessionSnapshot
+{
+    public SemaphoreSlim Gate { get; } = new(1, 1);
+    public AuthReply? Current { get; set; }
+    public string? WebSessionId { get; set; }
+    public DateTimeOffset? WebExpiresAt { get; set; }
+}
+public interface IWebSessionBinding
+{
+    Task<AuthSessionSnapshot?> RestoreAsync(Task<AuthenticationState>? hostState);
+    Task EstablishAsync(AuthSessionSnapshot state);
+    void Invalidate(AuthSessionSnapshot state);
+}
+public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessionBinding? web = null)
+    : AuthenticationStateProvider, IHostEnvironmentAuthenticationStateProvider
 {
     private sealed record LoginPayload(string Email, string Password, Guid? TenantId);
     private sealed record InvitePayload(string Token, string Password, string? FullName);
     private static readonly AuthenticationState Anonymous = new(new ClaimsPrincipal(new ClaimsIdentity()));
-    private readonly SemaphoreSlim gate = new(1, 1);
-    private AuthReply? current;
+    private AuthSessionSnapshot state = new();
+    private AuthReply? current { get => state.Current; set => state.Current = value; }
+    private Task<AuthenticationState>? hostState;
+    private readonly SemaphoreSlim bindGate = new(1, 1);
+    private bool bound;
+    public void SetAuthenticationState(Task<AuthenticationState> authenticationState) => hostState = authenticationState;
+    private async Task<SemaphoreSlim> LockSessionAsync()
+    {
+        if (web is not null && !bound)
+        {
+            await bindGate.WaitAsync();
+            try
+            {
+                if (!bound)
+                {
+                    state = await web.RestoreAsync(hostState) ?? state;
+                    bound = true;
+                }
+            }
+            finally { bindGate.Release(); }
+        }
+        while (true)
+        {
+            var snapshot = state;
+            await snapshot.Gate.WaitAsync();
+            if (ReferenceEquals(snapshot, state)) return snapshot.Gate;
+            snapshot.Gate.Release();
+        }
+    }
     private string? onboardingToken;
     public bool HasOnboarding => !string.IsNullOrEmpty(onboardingToken);
     private bool initialized;
@@ -38,33 +80,61 @@ public sealed class AuthSession(HttpClient http, ISessionStore store) : Authenti
     public bool Has(string permission) => current?.Tenant?.Permissions.Contains(permission, StringComparer.Ordinal) == true;
     private AuthenticationState State()
     {
-        if (current?.Tenant is not { } tenant) return Anonymous;
+        if (!initialized || current?.Tenant is not { } tenant) return Anonymous;
         var claims = new List<Claim> { new(ClaimTypes.Name, current.User.FullName), new(ClaimTypes.NameIdentifier, current.User.Id.ToString()), new(ClaimTypes.Role, tenant.RoleName) };
         claims.AddRange(tenant.Permissions.Select(p => new Claim("permission", p)));
         return new(new ClaimsPrincipal(new ClaimsIdentity(claims, "ClickGest", ClaimTypes.Name, ClaimTypes.Role)));
     }
     public override async Task<AuthenticationState> GetAuthenticationStateAsync()
     {
-        await gate.WaitAsync();
+        var gate = await LockSessionAsync();
         try { await RestoreLocked(); return State(); } finally { gate.Release(); }
     }
     private async Task RestoreLocked()
     {
+        if (web is not null && state.WebExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            await ClearLocked();
+            return;
+        }
         if (initialized) return;
         initialized = true;
-        try { var refresh = await store.ReadAsync(); if (!string.IsNullOrEmpty(refresh)) await RefreshLocked(refresh); }
+        try
+        {
+            if (web is not null)
+            {
+                if (current is null) return;
+                if (current.AccessTokenExpiresAt <= DateTimeOffset.UtcNow.AddSeconds(40) && current.RefreshToken is { } refresh)
+                    await RefreshLocked(refresh);
+                else
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, "api/auth/me");
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", current.AccessToken);
+                    using var response = await http.SendAsync(request);
+                    if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) await ClearLocked();
+                    else response.EnsureSuccessStatusCode();
+                }
+            }
+            else
+            {
+                var refresh = await store.ReadAsync();
+                if (!string.IsNullOrEmpty(refresh)) await RefreshLocked(refresh);
+            }
+        }
         catch (HttpRequestException) { initialized = false; } // Network failure is not revocation.
         catch (OperationCanceledException) { initialized = false; }
         catch { await ClearLocked(); }
     }
-    private async Task SetLocked(AuthReply reply)
+    private async Task SetLocked(AuthReply reply, bool notify = true)
     {
         if (reply.Tenant is null || string.IsNullOrEmpty(reply.AccessToken) || string.IsNullOrEmpty(reply.RefreshToken)) throw new InvalidOperationException("Sesión no válida.");
         await store.WriteAsync(reply.RefreshToken);
-        onboardingToken = null; current = reply; initialized = true; NotifyAuthenticationStateChanged(Task.FromResult(State()));
+        onboardingToken = null; current = reply; initialized = true;
+        if (notify) NotifyAuthenticationStateChanged(Task.FromResult(State()));
     }
     private async Task ClearLocked()
     {
+        web?.Invalidate(state);
         onboardingToken = null; current = null; initialized = true;
         try { await store.WriteAsync(null); } finally { NotifyAuthenticationStateChanged(Task.FromResult(Anonymous)); }
     }
@@ -78,7 +148,7 @@ public sealed class AuthSession(HttpClient http, ISessionStore store) : Authenti
     }
     public async Task<AuthReply> LoginAsync(string email, string password, Guid? tenantId)
     {
-        await gate.WaitAsync();
+        var gate = await LockSessionAsync();
         try
         {
             using var response = await http.PostAsJsonAsync("api/auth/login", new LoginPayload(email, password, tenantId));
@@ -87,20 +157,46 @@ public sealed class AuthSession(HttpClient http, ISessionStore store) : Authenti
             if (reply.RequiresOnboarding)
             {
                 if (string.IsNullOrEmpty(reply.OnboardingToken)) throw new InvalidOperationException("Sesión limitada no válida.");
+                web?.Invalidate(state);
                 await store.WriteAsync(null); current = null; onboardingToken = reply.OnboardingToken; initialized = true;
                 NotifyAuthenticationStateChanged(Task.FromResult(Anonymous));
             }
-            else if (!reply.RequiresTenantSelection) await SetLocked(reply);
+            else if (!reply.RequiresTenantSelection)
+            {
+                if (web is null) await SetLocked(reply);
+                else
+                {
+                    // A fresh login must use a different handle, even for the same user.
+                    web.Invalidate(state);
+                    current = null;
+                    var replacement = new AuthSessionSnapshot();
+                    await replacement.Gate.WaitAsync();
+                    try
+                    {
+                        state = replacement;
+                        await SetLocked(reply, notify: false);
+                        await web.EstablishAsync(state);
+                        NotifyAuthenticationStateChanged(Task.FromResult(State()));
+                    }
+                    catch
+                    {
+                        await ClearLocked();
+                        throw;
+                    }
+                    finally { replacement.Gate.Release(); }
+                }
+            }
             return reply;
         }
         finally { gate.Release(); }
     }
     public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null, Guid? expectedUserId = null, Guid? expectedTenantId = null)
     {
-        await gate.WaitAsync();
+        var gate = await LockSessionAsync();
         try
         {
             await RestoreLocked();
+            if (web is not null && !initialized) throw new HttpRequestException("No se pudo restaurar la sesión.");
             if ((expectedUserId.HasValue && current?.User.Id != expectedUserId) ||
                 (expectedTenantId.HasValue && current?.Tenant?.Id != expectedTenantId))
                 throw new InvalidOperationException("La identidad de la sesión cambió.");
@@ -169,7 +265,7 @@ public sealed class AuthSession(HttpClient http, ISessionStore store) : Authenti
     }
     public async Task<HttpResponseMessage> OnboardingAsync(HttpMethod method, string path, object? body = null)
     {
-        await gate.WaitAsync();
+        var gate = await LockSessionAsync();
         try
         {
             if (onboardingToken is not { } token) throw new InvalidOperationException("Inicia sesión para continuar.");
@@ -183,9 +279,10 @@ public sealed class AuthSession(HttpClient http, ISessionStore store) : Authenti
     }
     public async Task LogoutAsync()
     {
-        await gate.WaitAsync();
+        var gate = await LockSessionAsync();
         try
         {
+            if (web is not null) await RestoreLocked();
             if (onboardingToken is { } limited)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, "api/registration/logout");

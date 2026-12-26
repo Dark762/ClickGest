@@ -186,9 +186,12 @@ Ver [`docs/00-diagnostico.md`](docs/00-diagnostico.md) y
 La fase 1 incluye login, selección de empresa, renovación y cierre de sesión; control de acceso por
 permisos y ámbito tenant; alta/revocación de miembros, roles e invitaciones; panel de operador SaaS
 separado; verificación de correo y recuperación mediante código de uso único; migraciones 0005/0006.
-La interfaz web usa Blazor Interactive Server para mantener el token en memoria del circuito, no en
-almacenamiento del navegador. Al recargar la página se requiere iniciar sesión; MAUI conserva únicamente
-el refresh token en SecureStorage. Validar el uso real por plataforma antes de publicar.
+La interfaz web usa Blazor Interactive Server y un registro de sesiones en memoria del servidor. Una cookie
+HttpOnly/Secure de sesión identifica el registro; nunca contiene JWT ni refresh tokens. La sesión se restaura
+al recargar la página, comparte la rotación de tokens entre pestañas y caduca como máximo al vencimiento
+original del refresh token. Reiniciar el host invalida estas sesiones; para múltiples réplicas se requiere un
+registro compartido con coordinación de la rotación. MAUI conserva el refresh token en SecureStorage.
+Validar el uso real por plataforma antes de publicar.
 
 Configure una clave JWT aleatoria de 32 bytes o más (no reutilizar los placeholders):
 `Authentication:Jwt:SigningKey` en `Configuration/API/appsettings.json` (generada por
