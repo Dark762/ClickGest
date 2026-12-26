@@ -83,13 +83,24 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
             WHERE tu.tenant_id=@TenantId ORDER BY u.email LIMIT 100
             """, new { TenantId = tenantId })).ToList();
     }
+    // Npgsql exposes timestamptz as UTC DateTime by default. Keep the public
+    // DateTimeOffset DTO independent from Dapper's constructor materialization.
+    private sealed record InvitationRow(Guid Id, string Email, Guid? RoleId, string Status, DateTime ExpiresAt);
+
     public async Task<IReadOnlyList<InvitationDto>> GetInvitationsAsync(Guid tenantId)
     {
         using var c = await factory.CreateConnectionAsync();
-        return (await c.QueryAsync<InvitationDto>("""
-            SELECT id,email,role_id,CASE WHEN status_id='PENDING' AND expires_at<=now() THEN 'EXPIRED' ELSE status_id END AS Status,expires_at
-            FROM Security.user_invitations WHERE tenant_id=@TenantId ORDER BY created_at DESC LIMIT 100
-            """, new { TenantId = tenantId })).ToList();
+        var rows = await c.QueryAsync<InvitationRow>("""
+            SELECT id AS Id, email AS Email, role_id AS RoleId,
+                   CASE WHEN status_id='PENDING' AND expires_at<=now() THEN 'EXPIRED' ELSE status_id END AS Status,
+                   expires_at AS ExpiresAt
+            FROM Security.user_invitations
+            WHERE tenant_id=@TenantId
+            ORDER BY created_at DESC LIMIT 100
+            """, new { TenantId = tenantId });
+
+        return rows.Select(row => new InvitationDto(row.Id, row.Email, row.RoleId, row.Status,
+            new DateTimeOffset(DateTime.SpecifyKind(row.ExpiresAt, DateTimeKind.Utc)))).ToList();
     }
     public async Task<Guid?> CreateRoleAsync(Guid tenantId, Guid actor, CreateRoleRequest request)
     {

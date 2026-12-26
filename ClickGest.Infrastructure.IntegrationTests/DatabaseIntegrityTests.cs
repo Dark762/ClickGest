@@ -29,6 +29,47 @@ public sealed class DatabaseIntegrityTests(IsolatedPostgres db) : IClassFixture<
         var unique = await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteAsync("INSERT INTO Security.users(email,password_hash,full_name) VALUES('INTEGR@example.com','fixture-only','Duplicate')"));
         Assert.Equal("23505", unique.SqlState);
     }
+    [Fact]
+    public async Task InvitationsMaterializeUtcExpiryNullableRoleAndRemainTenantScoped()
+    {
+        await using var c = new NpgsqlConnection(db.ConnectionString);
+        await c.OpenAsync();
+        var customer = Guid.NewGuid(); var tenant = Guid.NewGuid(); var otherTenant = Guid.NewGuid();
+        var role = Guid.NewGuid(); var pending = Guid.NewGuid(); var expired = Guid.NewGuid(); var other = Guid.NewGuid();
+        // Whole seconds allow exact comparison across PostgreSQL's microsecond resolution.
+        var future = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()).AddDays(1);
+        var past = future.AddDays(-2);
+        await c.ExecuteAsync("""
+            INSERT INTO Management.customers(id,full_name,tax_id,contact_email)
+              VALUES(@customer,'Invitation Test','INV-MAPPING','inv-mapping@example.com');
+            INSERT INTO Management.tenants(id,customer_id,commercial_name)
+              VALUES(@tenant,@customer,'Invitation A'),(@otherTenant,@customer,'Invitation B');
+            INSERT INTO Security.roles(id,tenant_id,name) VALUES(@role,@tenant,'Viewer');
+            INSERT INTO Security.user_invitations(id,tenant_id,role_id,email,token,status_id,expires_at)
+              VALUES(@pending,@tenant,@role,'pending@example.com','test-invitation-pending','PENDING',@future),
+                    (@expired,@tenant,NULL,'expired@example.com','test-invitation-expired','PENDING',@past),
+                    (@other,@otherTenant,NULL,'other@example.com','test-invitation-other','PENDING',@future);
+            """, new { customer, tenant, otherTenant, role, pending, expired, other, future, past });
+
+        await using var dataSource = NpgsqlDataSource.Create(db.ConnectionString);
+        var store = new AdministrationStore(new NpgsqlConnectionFactory(dataSource), new PasswordHasher());
+        var invitations = await store.GetInvitationsAsync(tenant);
+
+        Assert.Equal(2, invitations.Count);
+        var active = Assert.Single(invitations, x => x.Id == pending);
+        Assert.Equal(role, active.RoleId);
+        Assert.Equal("pending@example.com", active.Email);
+        Assert.Equal("PENDING", active.Status);
+        Assert.Equal(future, active.ExpiresAt);
+        Assert.Equal(TimeSpan.Zero, active.ExpiresAt.Offset);
+        var ended = Assert.Single(invitations, x => x.Id == expired);
+        Assert.Null(ended.RoleId);
+        Assert.Equal("EXPIRED", ended.Status);
+        Assert.Equal(past, ended.ExpiresAt);
+        Assert.Equal(TimeSpan.Zero, ended.ExpiresAt.Offset);
+        Assert.DoesNotContain(invitations, x => x.Id == other);
+    }
+
     private sealed class CapturedDelivery : IAccountTokenDelivery
     {
         public bool IsConfigured => true;
