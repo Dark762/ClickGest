@@ -54,6 +54,44 @@ try {
                 # Los placeholders y ejemplos no son secretos reales.
                 if ($line -match '(?i)CHANGE_ME|__SET|YOUR_|\$\{|\$\(|PLACEHOLDER|example\.com') { continue }
 
+                if ($normalized -match '(?i)(^|/)appsettings(?:\.[^/]+)?\.json
+                    if ($line -match $check.Pattern) {
+                        $findings.Add([pscustomobject]@{
+                            File = $normalized
+                            Line = $lineNumber
+                            Rule = $check.Name
+                        })
+                        break
+                    }
+                }
+            }
+        }
+        catch {
+            Write-Warning "No se pudo leer $normalized"
+        }
+    }
+
+    if ($findings.Count -gt 0) {
+        Write-Host "Se detectaron posibles secretos versionados:" -ForegroundColor Red
+        foreach ($finding in $findings) {
+            Write-Host ("  {0}:{1} -> {2}" -f $finding.File, $finding.Line, $finding.Rule)
+        }
+        Write-Host "No se imprime el valor detectado. Mueve el secreto a User Secrets o variables de entorno y rota la credencial." -ForegroundColor Yellow
+        exit 1
+    }
+
+    Write-Host ("OK: {0} archivos versionados revisados. No se detectaron secretos." -f $tracked.Count) -ForegroundColor Green
+    exit 0
+}
+finally {
+    Pop-Location
+}
+ -and
+                    $line -match '(?i)"Password"\s*:\s*"[^"]+"') {
+                    $findings.Add([pscustomobject]@{ File = $normalized; Line = $lineNumber; Rule = "Contrasena literal en appsettings" })
+                    continue
+                }
+
                 foreach ($check in $checks) {
                     if ($line -match $check.Pattern) {
                         $findings.Add([pscustomobject]@{

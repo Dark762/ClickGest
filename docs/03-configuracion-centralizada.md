@@ -36,31 +36,41 @@ reinicia el servicio después de cambiar credenciales.
 
 ## Desarrollo local
 
-Copia el archivo appsettings.Private.Example.json de cada servicio requerido a
-appsettings.Private.json en su propia carpeta y rellena los valores. Configura una
-clave JWT aleatoria por ambiente, no compartida con producción. Para generarla en
-PowerShell sin imprimirla, puedes crear el valor y escribirlo directamente en el JSON
-de API (no sobrescribe otros ajustes):
+No hay plantillas `appsettings.Private.Example.json`. El esquema de cada servicio
+está en su `appsettings.json` habitual y los archivos de entorno sobreescriben solo
+los valores necesarios. Para SMTP, edita la sección `Mail` de
+`ClickGest.Shared/Configuration/API/appsettings.json` o su override Development.
+Ejemplo sin credenciales:
+
+```json
+"Mail": {
+  "Host": "smtp.example.com",
+  "Port": 587,
+  "From": "noreply@example.com",
+  "Username": "noreply@example.com",
+  "Password": ""
+}
+```
+
+Guarda la contraseña de SMTP en User Secrets de API o en la variable
+`Mail__Password` del proceso. Del mismo modo, suministra los secretos PostgreSQL
+y JWT mediante User Secrets/variables de entorno, no en archivos versionados.
+Los proyectos API y AppHost ya tienen UserSecretsId. Para configurar una clave nueva
+sin imprimirla en PowerShell (solo cuando se inicializa o rota intencionadamente):
 
 ```powershell
-$path = "ClickGest.Shared/Configuration/API/appsettings.Private.json"
-if (-not (Test-Path $path)) {
-    Copy-Item "ClickGest.Shared/Configuration/API/appsettings.Private.Example.json" $path
-}
-$config = Get-Content $path -Raw | ConvertFrom-Json
 $bytes = New-Object byte[] 32
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-$config.Authentication.Jwt.SigningKey = [Convert]::ToBase64String($bytes)
-$config | ConvertTo-Json -Depth 20 | Set-Content $path -Encoding UTF8
+dotnet user-secrets set "Authentication:Jwt:SigningKey" ([Convert]::ToBase64String($bytes)) --project ClickGest.API/ClickGest.API.csproj
 ```
 
-Ejecuta este fragmento solo al crear o rotar intencionadamente la clave: cambiarla
-invalida los tokens de acceso existentes. Rellena también ConnectionStrings:clickgest;
-para Aspire configura AppHost y para ejecución autónoma configura API. Puedes usar
-User Secrets o variables de entorno en su lugar, sin volver a implementar la API.
-Si una configuración anterior de mayor prioridad contiene valores obsoletos, actualízala
-o elimínala localmente.
+Para SMTP puedes utilizar el administrador de User Secrets de Visual Studio del
+proyecto ClickGest.API, con la clave JSON `Mail:Password`. No es necesario agregar
+un archivo al repositorio. La configuración privada previamente creada permanece
+compatible; si existe, tiene prioridad sobre los JSON normales. Migra cualquier
+clave privada a User Secrets o variables protegidas y elimina solo las entradas
+obsoletas de tu archivo local después de comprobar el arranque.
 
 ## Hosting sin gestor de secretos
 
@@ -87,8 +97,7 @@ variables protegidas, prefiérelos. No copies credenciales a WebAssembly o MAUI 
 desactives la validación JWT.
 
 Para SMTP, los campos de Mail son Host, Port, From, Username, Password.
-SMTP es opcional hasta configurarlo. Verifica el correo real antes de activar
-Authentication:RequireVerifiedEmail.
+SMTP debe estar configurado para el registro progresivo y la recuperación de cuenta. Verifica el envío real. No publiques credenciales.
 
 ## Migración
 
