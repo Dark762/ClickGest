@@ -207,7 +207,9 @@ Verifique la identidad antes de conceder acceso; no otorgue este rol durante el 
 Mantenga una suscripción de administración operativa independiente para evitar bloquear al operador
 al suspender una empresa. El portal de administración no es accesible a un Owner por defecto.
 
-El envío de códigos requiere un servidor SMTP configurado y TLS:
+La recuperación de contraseña envía un enlace de un solo uso que abre `/account/reset` en la web. Configura `Mail:PublicWebUrl` (o `Mail__PublicWebUrl`) con la URL HTTPS pública de la aplicación web, no la URL de la API. En Development se configura `https://localhost:7226` para Mailpit. En dispositivos físicos, la URL debe ser accesible desde el navegador del dispositivo. El enlace caduca en 30 minutos y no se debe compartir. La solicitud y confirmación requieren conexión con el servidor.
+
+El envío de códigos y enlaces requiere un servidor SMTP configurado y TLS:
 `Mail__Host`, `Mail__Port` (587), `Mail__From`, `Mail__Username`, `Mail__Password` (secreto).
 Sin configuración, no se emite ningún código por pantalla ni en respuestas anónimas. Después de validar
 entrega real, habilite `Authentication__RequireVerifiedEmail=true` para exigir verificación en login,

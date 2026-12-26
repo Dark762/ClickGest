@@ -28,9 +28,38 @@ public sealed class SmtpAccountTokenDelivery(IConfiguration configuration, IHost
                 $"Introduce este código en la pantalla de registro de ClickGest para verificar tu correo y completar tu perfil:\n\n{token}\n\nCaduca en 30 minutos. Si no lo solicitaste, ignora este mensaje. No compartas el código.");
             await smtp.SendMailAsync(registration); return;
         }
-        bool verify = purpose == "verify";
-        using var msg = new MailMessage(configuration["Mail:From"]!, email, verify ? "ClickGest: verifica tu correo" : "ClickGest: recuperación de cuenta",
-            $"Introduce este código en ClickGest para {(verify ? "verificar tu correo" : "restablecer tu contraseña")}:\n\n{token}\n\nCaduca en 30 minutos. Si no lo solicitaste, ignora este mensaje.");
+        if (purpose == "reset")
+        {
+            var link = BuildResetLink(configuration["Mail:PublicWebUrl"], token);
+            using var reset = new MailMessage(configuration["Mail:From"]!, email,
+                "ClickGest: restablece tu contraseña",
+                $"Hemos recibido una solicitud para restablecer tu contraseña de ClickGest.\n\nAbre este enlace para crear una nueva contraseña:\n{link}\n\nEl enlace es de un solo uso y caduca en 30 minutos. Si no lo solicitaste, ignora este mensaje. No compartas el enlace.");
+            var safeLink = WebUtility.HtmlEncode(link.AbsoluteUri);
+            reset.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
+                $"<html lang=\"es\"><body><h1>Restablece tu contraseña</h1><p>Hemos recibido una solicitud para restablecer tu contraseña de ClickGest.</p><p><a href=\"{safeLink}\">Crear nueva contraseña</a></p><p>El enlace es de un solo uso y caduca en 30 minutos. Si no lo solicitaste, ignora este mensaje. No compartas el enlace.</p></body></html>",
+                System.Text.Encoding.UTF8, "text/html"));
+            await smtp.SendMailAsync(reset);
+            return;
+        }
+
+        if (purpose != "verify") throw new ArgumentException("Unsupported account token purpose.");
+        using var msg = new MailMessage(configuration["Mail:From"]!, email, "ClickGest: verifica tu correo",
+            $"Introduce este código en ClickGest para verificar tu correo:\n\n{token}\n\nCaduca en 30 minutos. Si no lo solicitaste, ignora este mensaje.");
         await smtp.SendMailAsync(msg);
+    }
+
+    public static Uri BuildResetLink(string? publicWebUrl, string token)
+    {
+        if (!Uri.TryCreate(publicWebUrl, UriKind.Absolute, out var web) ||
+            web.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(web.Host) ||
+            web.UserInfo.Length != 0 || web.Query.Length != 0 || web.Fragment.Length != 0)
+            throw new InvalidOperationException("Mail:PublicWebUrl must be an absolute HTTPS web URL.");
+        if (token is not { Length: 64 } || !token.All(Uri.IsHexDigit))
+            throw new ArgumentException("Invalid recovery token.");
+        return new UriBuilder(web)
+        {
+            Path = web.AbsolutePath.TrimEnd('/') + "/account/reset",
+            Fragment = "token=" + token
+        }.Uri;
     }
 }
