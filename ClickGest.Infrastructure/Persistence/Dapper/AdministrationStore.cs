@@ -30,20 +30,32 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         using var c = await factory.CreateConnectionAsync();
         return await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.platform_admins a JOIN Security.users u ON u.id=a.user_id WHERE a.user_id=@UserId AND u.is_active)", new { UserId = userId });
     }
+    private sealed record CustomerAdminRow(Guid Id, string FullName, string ContactEmail, string? PlanId, string? StatusId, bool IsActive,
+        DateTime? SubscriptionEndDate, DateTime? TrialEndDate);
+
+    private static DateTimeOffset? UtcOffset(DateTime? value) =>
+        value is { } date ? new DateTimeOffset(DateTime.SpecifyKind(date, DateTimeKind.Utc)) : null;
+
     public async Task<IReadOnlyList<CustomerAdminDto>> GetCustomersAsync(Guid actor, int offset)
     {
         using var c = await factory.CreateConnectionAsync();
-        return (await c.QueryAsync<CustomerAdminDto>("""
-            SELECT id,full_name,contact_email,plan_id,status_id,is_active FROM Management.customers
+        var rows = await c.QueryAsync<CustomerAdminRow>("""
+            SELECT id AS Id, full_name AS FullName, contact_email AS ContactEmail, plan_id AS PlanId,
+                   status_id AS StatusId, is_active AS IsActive, subscription_end_date AS SubscriptionEndDate,
+                   trial_end_date AS TrialEndDate
+            FROM Management.customers
             WHERE EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor)
             ORDER BY id LIMIT 100 OFFSET @Offset
-            """, new { Actor = actor, Offset = Math.Max(0, offset) })).ToList();
+            """, new { Actor = actor, Offset = Math.Max(0, offset) });
+        return rows.Select(row => new CustomerAdminDto(row.Id, row.FullName, row.ContactEmail, row.PlanId,
+            row.StatusId, row.IsActive, UtcOffset(row.SubscriptionEndDate), UtcOffset(row.TrialEndDate))).ToList();
     }
     public async Task<IReadOnlyList<PlanDto>> GetPlansAsync(Guid actor)
     {
         using var c = await factory.CreateConnectionAsync();
         return (await c.QueryAsync<PlanDto>("""
-            SELECT id,name,max_users,max_tenants,monthly_price FROM Management.subscription_plans
+            SELECT id AS Id, name AS Name, max_users AS MaxUsers, max_tenants AS MaxTenants, monthly_price AS MonthlyPrice
+            FROM Management.subscription_plans
             WHERE EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor) ORDER BY monthly_price
             """, new { Actor = actor })).ToList();
     }

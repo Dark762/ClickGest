@@ -70,6 +70,41 @@ public sealed class DatabaseIntegrityTests(IsolatedPostgres db) : IClassFixture<
         Assert.DoesNotContain(invitations, x => x.Id == other);
     }
 
+    [Fact]
+    public async Task PlatformCustomerListingReturnsUtcExpirationAndRequiresOperator()
+    {
+        await using var c = new NpgsqlConnection(db.ConnectionString);
+        await c.OpenAsync();
+        var actor = Guid.NewGuid(); var ordinaryUser = Guid.NewGuid();
+        var active = Guid.NewGuid(); var trial = Guid.NewGuid();
+        var expiry = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()).AddDays(10);
+        var trialExpiry = expiry.AddDays(-5);
+        await c.ExecuteAsync("""
+            INSERT INTO Security.users(id,email,password_hash,full_name)
+              VALUES(@actor,'platform-dates@example.com','fixture-only','Platform operator'),
+                    (@ordinaryUser,'platform-dates-member@example.com','fixture-only','Member');
+            INSERT INTO Security.platform_admins(user_id) VALUES(@actor);
+            INSERT INTO Management.customers(id,full_name,tax_id,contact_email,plan_id,status_id,subscription_end_date,trial_end_date)
+              VALUES(@active,'Active dates','PLAT-DATE-A','platform-date-a@example.com','basic','active',@expiry,NULL),
+                    (@trial,'Trial dates','PLAT-DATE-T','platform-date-t@example.com','trial','trialing',NULL,@trialExpiry);
+            """, new { actor, ordinaryUser, active, trial, expiry, trialExpiry });
+
+        await using var dataSource = NpgsqlDataSource.Create(db.ConnectionString);
+        var store = new AdministrationStore(new NpgsqlConnectionFactory(dataSource), new PasswordHasher());
+        var customers = await store.GetCustomersAsync(actor, 0);
+        var activeCustomer = Assert.Single(customers, x => x.Id == active);
+        Assert.Equal(expiry, activeCustomer.SubscriptionEndDate);
+        Assert.Equal(TimeSpan.Zero, activeCustomer.SubscriptionEndDate!.Value.Offset);
+        Assert.Null(activeCustomer.TrialEndDate);
+        var trialCustomer = Assert.Single(customers, x => x.Id == trial);
+        Assert.Null(trialCustomer.SubscriptionEndDate);
+        Assert.Equal(trialExpiry, trialCustomer.TrialEndDate);
+        Assert.Equal(TimeSpan.Zero, trialCustomer.TrialEndDate!.Value.Offset);
+        Assert.NotEmpty(await store.GetPlansAsync(actor));
+        Assert.Empty(await store.GetCustomersAsync(ordinaryUser, 0));
+        Assert.Empty(await store.GetPlansAsync(ordinaryUser));
+    }
+
     private sealed class CapturedDelivery : IAccountTokenDelivery
     {
         public bool IsConfigured => true;
