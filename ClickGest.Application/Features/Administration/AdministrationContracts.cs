@@ -3,7 +3,8 @@ namespace ClickGest.Application.Features.Administration;
 public sealed record MemberDto(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName);
 public sealed record InvitationDto(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
 public sealed record InviteResult(Guid Id, string Token, DateTimeOffset ExpiresAt);
-public sealed record CustomerAdminDto(Guid Id, string FullName, string ContactEmail, string? PlanId, string? StatusId, bool IsActive);
+public sealed record CustomerAdminDto(Guid Id, string FullName, string ContactEmail, string? PlanId, string? StatusId, bool IsActive,
+    DateTimeOffset? SubscriptionEndDate = null, DateTimeOffset? TrialEndDate = null);
 public sealed record CreateRoleRequest(string Name, string[] Permissions);
 public sealed record InviteRequest(string Email, Guid RoleId);
 public sealed record AcceptInviteRequest(string Token, string Password, string? FullName);

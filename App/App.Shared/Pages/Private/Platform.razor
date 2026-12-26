@@ -1,40 +1,360 @@
 @page "/admin/platform"
 @attribute [Authorize]
 @inject AuthSession Session
-<MudContainer MaxWidth="MaxWidth.Large" Class="mt-6">
-    <MudButton Href="/main">Volver</MudButton>
-    <MudText Typo="Typo.h4">Administración SaaS</MudText>
-    @if(error is not null){<MudAlert Severity="Severity.Warning">@error</MudAlert>}
-    <MudTable Items="@customers" Dense="true">
-        <HeaderContent><MudTh>Cliente SaaS</MudTh><MudTh>Plan</MudTh><MudTh>Estado</MudTh><MudTh>Acciones</MudTh></HeaderContent>
-        <RowTemplate><MudTd>@context.FullName</MudTd><MudTd>@context.PlanId</MudTd><MudTd>@context.StatusId / @(context.IsActive?"Activo":"Suspendido")</MudTd>
-            <MudTd><MudButton Disabled="@busy" OnClick="@(()=>Toggle(context))">@(context.IsActive?"Suspender":"Activar")</MudButton><MudButton Disabled="@busy" OnClick="@(()=>Choose(context))">Suscripción</MudButton></MudTd></RowTemplate>
-    </MudTable>
-    @if(editing is not null)
+
+<PageTitle>Administración de plataforma | ClickGest</PageTitle>
+
+<main class="cg-team cg-platform">
+    <nav class="cg-team-breadcrumb" aria-label="Ruta de navegación">
+        <a href="/main"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Inicio</a>
+        <span aria-hidden="true">/</span><span>Administración de plataforma</span>
+    </nav>
+
+    <header class="cg-team-hero cg-platform-hero">
+        <div class="cg-team-hero-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" /></div>
+        <div class="cg-team-hero-copy">
+            <h1>Administración de plataforma</h1>
+            <p>Gestiona los clientes SaaS, sus planes y el acceso a ClickGest.</p>
+        </div>
+        <div class="cg-team-organization"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /><span>Solo operadores</span></div>
+    </header>
+
+    @if (error is not null)
     {
-        <MudPaper Class="pa-4 mt-4">
-            <MudText Typo="Typo.h6">Suscripción: @editing.FullName</MudText>
-            <MudSelect T="string" @bind-Value="plan" Label="Plan">@foreach(var p in plans){<MudSelectItem T="string" Value="@p.Id">@p.Name</MudSelectItem>}</MudSelect>
-            <MudSelect T="string" @bind-Value="status" Label="Estado">@foreach(var st in statuses){<MudSelectItem T="string" Value="@st">@st</MudSelectItem>}</MudSelect>
-            <MudDatePicker @bind-Date="end" Label="Fecha de vencimiento (opcional para plan activo)" Clearable="true" />
-            <MudButton Disabled="@busy" OnClick="SaveSubscription" Variant="Variant.Filled" Color="Color.Primary">Guardar</MudButton>
-            <MudButton OnClick="@(()=>editing=null)">Cancelar</MudButton>
-        </MudPaper>
+        <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert>
     }
-    <MudButton Disabled="@(offset==0||busy)" OnClick="Previous">Anterior</MudButton>
-    <MudButton Disabled="@(customers.Length<100||busy)" OnClick="Next">Siguiente</MudButton>
-</MudContainer>
-@code{
-    private sealed record Customer(Guid Id,string FullName,string ContactEmail,string? PlanId,string? StatusId,bool IsActive);
-    private sealed record Plan(string Id,string Name,int? MaxUsers,int? MaxTenants,decimal MonthlyPrice);
-    private Plan[] plans=[];private Customer? editing;private string plan="",status="";
-    private string[] statuses=["trialing","active","past_due","unpaid","canceled"];private DateTime? end;
-    private Customer[] customers=[];private string? error;private int offset;private bool busy;
-    protected override async Task OnInitializedAsync()=>await Load();
-    private async Task Load(){error=null;try{customers=await Session.GetAsync<Customer[]>($"api/platform/customers?offset={offset}");plans=await Session.GetAsync<Plan[]>("api/platform/plans");}catch{customers=[];error="Panel reservado a operadores de plataforma autorizados.";} }
-    private void Choose(Customer c){editing=c;plan=c.PlanId??"";status=c.StatusId??"";end=null;}
-    private async Task SaveSubscription(){if(editing is null)return;busy=true;try{DateTimeOffset? endDate=end.HasValue?new DateTimeOffset(end.Value.Date.AddDays(1).ToUniversalTime()):null;using var r=await Session.SendAsync(HttpMethod.Put,$"api/platform/customers/{editing.Id}/subscription",new {PlanId=plan,StatusId=status,EndDate=endDate});r.EnsureSuccessStatusCode();editing=null;await Load();}catch{error="No se pudo guardar la suscripción.";}finally{busy=false;}}
-    private async Task Previous(){offset=Math.Max(0,offset-100);await Load();}
-    private async Task Next(){offset+=100;await Load();}
-    private async Task Toggle(Customer c){busy=true;try{using var response=await Session.SendAsync(HttpMethod.Put,$"api/platform/customers/{c.Id}/status",new {IsActive=!c.IsActive});response.EnsureSuccessStatusCode();await Load();}catch{error="No se pudo cambiar el estado del cliente.";}finally{busy=false;}}
+    @if (notice is not null)
+    {
+        <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert>
+    }
+    @if (loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" />
+    }
+    @if (!loaded && !loading)
+    {
+        <section class="cg-team-panel cg-platform-first-panel">
+            <div class="cg-team-empty">
+                <MudIcon Icon="@(denied ? Icons.Material.Filled.Lock : Icons.Material.Filled.Refresh)" Size="Size.Large" />
+                <h3>@(denied ? "Acceso restringido" : "No se pudo cargar el panel")</h3>
+                <p>@(denied ? "Este panel está reservado a operadores autorizados de la plataforma, no a los propietarios de cada empresa." : "Comprueba la conexión e inténtalo de nuevo.")</p>
+                <MudButton Href="/main" Variant="Variant.Outlined" Color="Color.Primary">Volver a inicio</MudButton>
+                @if (!denied)
+                {
+                    <MudButton Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@busy" OnClick="Refresh">Reintentar</MudButton>
+                }
+            </div>
+        </section>
+    }
+    @if (loaded)
+    {
+        <section class="cg-platform-overview" aria-label="Resumen de clientes de la página">
+            <div class="cg-platform-stat">
+                <span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" /></span>
+                <div><span>Clientes en esta página</span><strong>@customers.Length</strong></div>
+            </div>
+            <div class="cg-platform-stat cg-platform-stat-good">
+                <span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Large" /></span>
+                <div><span>Acceso activo</span><strong>@customers.Count(c => c.IsActive)</strong></div>
+            </div>
+            <div class="cg-platform-stat cg-platform-stat-ended">
+                <span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.Block" Size="Size.Large" /></span>
+                <div><span>Acceso suspendido</span><strong>@customers.Count(c => !c.IsActive)</strong></div>
+            </div>
+            <div class="cg-platform-stat cg-platform-stat-pending">
+                <span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Large" /></span>
+                <div><span>En período de prueba</span><strong>@customers.Count(c => c.StatusId == "trialing")</strong></div>
+            </div>
+        </section>
+
+        <section class="cg-team-panel cg-platform-list" aria-labelledby="platform-customers">
+            <div class="cg-team-panel-head">
+                <div><h2 id="platform-customers">Clientes y suscripciones</h2><p>Consulta y administra las empresas de la plataforma.</p></div>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy || loading)" OnClick="Refresh">Actualizar</MudButton>
+            </div>
+            <div class="cg-platform-toolbar">
+                <label class="cg-team-search">
+                    <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
+                    <input type="search" aria-label="Buscar clientes en la página" placeholder="Buscar por nombre o correo" @bind="search" @bind:event="oninput" />
+                </label>
+                <label class="cg-platform-filter"><span>Acceso</span>
+                    <select @bind="accessFilter" aria-label="Filtrar por acceso">
+                        <option value="all">Todos</option><option value="active">Activo</option><option value="suspended">Suspendido</option>
+                    </select>
+                </label>
+                <label class="cg-platform-filter"><span>Suscripción</span>
+                    <select @bind="statusFilter" aria-label="Filtrar por suscripción">
+                        <option value="all">Todos los estados</option>
+                        @foreach (var value in Statuses)
+                        {
+                            <option value="@value">@StatusLabel(value)</option>
+                        }
+                    </select>
+                </label>
+            </div>
+            <p class="cg-platform-page-note">@FilteredCustomers.Length de @customers.Length clientes mostrados en esta página.</p>
+
+            @if (editing is not null)
+            {
+                <section class="cg-platform-editor" aria-labelledby="platform-edit-title">
+                    <div class="cg-team-panel-head">
+                        <div><h2 id="platform-edit-title">Editar suscripción</h2><p>@editing.FullName</p></div>
+                        <span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Edit" Size="Size.Large" /></span>
+                    </div>
+                    <div class="cg-platform-current">
+                        <div><span>Plan actual</span><strong>@PlanLabel(editing.PlanId)</strong></div>
+                        <div><span>Estado actual</span><strong>@StatusLabel(editing.StatusId)</strong></div>
+                        <div><span>Vencimiento actual (UTC)</span><strong>@ExpiryLabel(CurrentExpiry(editing))</strong></div>
+                    </div>
+                    <div class="cg-platform-edit-grid">
+                        <MudSelect T="string" @bind-Value="plan" Label="Plan" Variant="Variant.Outlined" Disabled="@(busy || loading || stale)">
+                            @foreach (var p in plans)
+                            {
+                                <MudSelectItem T="string" Value="@p.Id">@p.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudSelect T="string" @bind-Value="status" Label="Estado de suscripción" Variant="Variant.Outlined" Disabled="@(busy || loading || stale)">
+                            @foreach (var value in Statuses)
+                            {
+                                <MudSelectItem T="string" Value="@value">@StatusLabel(value)</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudDatePicker @bind-Date="end" Label="Último día de vigencia (UTC)" DateFormat="dd/MM/yyyy" Clearable="true" Variant="Variant.Outlined" Disabled="@(busy || loading || stale)" />
+                    </div>
+                    <p class="cg-team-muted">La fecha es obligatoria durante el período de prueba. En otros estados, dejarla vacía elimina el vencimiento. Si no modificas la fecha, se conserva el instante actual.</p>
+                    <div class="cg-team-actions">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Class="cg-team-primary" Disabled="@(busy || loading || stale || !ValidSubscription)" OnClick="SaveSubscription">Guardar suscripción</MudButton>
+                        <MudButton Disabled="@(busy || loading)" OnClick="CloseEditor">Cancelar</MudButton>
+                    </div>
+                </section>
+            }
+            @if (confirming is not null)
+            {
+                <div class="cg-team-confirm" role="group" aria-label="Confirmar cambio de acceso">
+                    <div>
+                        <h3>@(confirming.IsActive ? "¿Suspender el acceso?" : "¿Reactivar el acceso?")</h3>
+                        <p>@confirming.FullName — @(confirming.IsActive ? "Se bloqueará el acceso de la empresa. Su plan no se modifica." : "Se habilitará el acceso de la empresa, sujeto al estado de su suscripción.")</p>
+                    </div>
+                    <div class="cg-team-actions">
+                        <MudButton Variant="Variant.Filled" Color="@(confirming.IsActive ? Color.Error : Color.Primary)" Disabled="@(busy || loading || stale)" OnClick="Toggle">@(confirming.IsActive ? "Confirmar suspensión" : "Confirmar activación")</MudButton>
+                        <MudButton Disabled="@(busy || loading)" OnClick="CloseEditor">Cancelar</MudButton>
+                    </div>
+                </div>
+            }
+
+            @if (FilteredCustomers.Length == 0)
+            {
+                <div class="cg-team-empty">
+                    <MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" />
+                    <h3>@(customers.Length == 0 ? "No hay clientes en esta página" : "No se encontraron clientes")</h3>
+                    <p>@(customers.Length == 0 ? "Los clientes registrados aparecerán aquí." : "Prueba con otros filtros o cambia el término de búsqueda.")</p>
+                    @if (customers.Length > 0) { <MudButton Color="Color.Primary" OnClick="ClearFilters">Limpiar filtros</MudButton> }
+                </div>
+            }
+            else
+            {
+                <div class="cg-team-table-wrap">
+                    <table class="cg-team-table cg-platform-table" role="table">
+                        <thead><tr><th scope="col">Cliente SaaS</th><th scope="col">Plan</th><th scope="col">Suscripción</th><th scope="col">Acceso</th><th scope="col">Acciones</th></tr></thead>
+                        <tbody>
+                            @foreach (var customer in FilteredCustomers)
+                            {
+                                <tr @key="customer.Id">
+                                    <td data-label="Cliente">
+                                        <div class="cg-team-person cg-platform-person"><span class="cg-team-avatar" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Small" /></span>
+                                            <div><strong>@customer.FullName</strong><span>@customer.ContactEmail</span></div>
+                                        </div>
+                                    </td>
+                                    <td data-label="Plan"><span class="cg-team-pill cg-team-pill-owner">@PlanLabel(customer.PlanId)</span></td>
+                                    <td data-label="Suscripción"><div class="cg-platform-subscription-state"><span class="cg-team-pill @StatusClass(customer.StatusId)">@StatusLabel(customer.StatusId)</span><span class="cg-team-muted">@ExpiryLabel(CurrentExpiry(customer))</span></div></td>
+                                    <td data-label="Acceso"><span class="cg-team-pill @(customer.IsActive ? "cg-team-pill-good" : "cg-team-pill-ended")">@(customer.IsActive ? "Activo" : "Suspendido")</span></td>
+                                    <td data-label="Acciones"><div class="cg-team-row-actions">
+                                        <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Edit" Disabled="@(busy || loading || stale)" OnClick="@(() => Choose(customer))">Suscripción</MudButton>
+                                        <MudButton Size="Size.Small" Color="@(customer.IsActive ? Color.Error : Color.Primary)" Variant="Variant.Text" StartIcon="@(customer.IsActive ? Icons.Material.Filled.Block : Icons.Material.Filled.CheckCircle)" Disabled="@(busy || loading || stale)" OnClick="@(() => ConfirmToggle(customer))">@(customer.IsActive ? "Suspender" : "Activar")</MudButton>
+                                    </div></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <footer class="cg-platform-pagination">
+                <span>Página @(offset / PageSize + 1) · hasta @PageSize clientes</span>
+                <div class="cg-team-actions">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ArrowBack" Disabled="@(offset == 0 || busy || loading)" OnClick="Previous">Anterior</MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward" Disabled="@(customers.Length < PageSize || busy || loading || stale)" OnClick="Next">Siguiente</MudButton>
+                </div>
+            </footer>
+        </section>
+    }
+</main>
+
+@code {
+    private sealed record Customer(Guid Id, string FullName, string ContactEmail, string? PlanId, string? StatusId, bool IsActive,
+        DateTimeOffset? SubscriptionEndDate, DateTimeOffset? TrialEndDate);
+    private sealed record Plan(string Id, string Name, int? MaxUsers, int? MaxTenants, decimal MonthlyPrice);
+    private static readonly string[] Statuses = ["trialing", "active", "past_due", "unpaid", "canceled"];
+    private const int PageSize = 100;
+    private Plan[] plans = [];
+    private Customer[] customers = [];
+    private Customer? editing, confirming;
+    private string plan = "", status = "", search = "", accessFilter = "all", statusFilter = "all";
+    private DateTime? end, originalPickerDate;
+    private DateTimeOffset? originalExpiry;
+    private string? error, notice;
+    private int offset;
+    private bool busy, loading, loaded, denied, stale;
+
+    private bool ValidSubscription => editing is not null && plans.Any(p => p.Id == plan) && Statuses.Contains(status)
+        && (status != "trialing" || end.HasValue);
+
+    private Customer[] FilteredCustomers => customers.Where(c =>
+        (string.IsNullOrWhiteSpace(search) || (c.FullName ?? "").Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || (c.ContactEmail ?? "").Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+        (accessFilter == "all" || (accessFilter == "active" ? c.IsActive : !c.IsActive)) &&
+        (statusFilter == "all" || c.StatusId == statusFilter)).ToArray();
+
+    protected override async Task OnInitializedAsync() => await Load(0);
+
+    private string PlanLabel(string? value) => plans.FirstOrDefault(p => p.Id == value)?.Name ?? (string.IsNullOrWhiteSpace(value) ? "Sin plan" : value);
+    private static string StatusLabel(string? value) => value switch
+    {
+        "trialing" => "En prueba", "active" => "Activa", "past_due" => "Pago vencido", "unpaid" => "Impagada", "canceled" => "Cancelada",
+        _ => string.IsNullOrWhiteSpace(value) ? "Sin estado" : value
+    };
+    private static string StatusClass(string? value) => value switch
+    {
+        "active" => "cg-team-pill-good", "trialing" => "cg-team-pill-owner", "past_due" => "cg-team-pill-pending",
+        "unpaid" or "canceled" => "cg-team-pill-ended", _ => ""
+    };
+    private static DateTimeOffset? CurrentExpiry(Customer c) => c.StatusId == "trialing" ? c.TrialEndDate : c.SubscriptionEndDate;
+    private static string ExpiryLabel(DateTimeOffset? value) => value is { } date ? date.UtcDateTime.ToString("dd/MM/yyyy HH:mm") + " UTC" : "Sin fecha";
+    private void ClearFilters() { search = ""; accessFilter = statusFilter = "all"; }
+
+    private async Task Load(int requestedOffset)
+    {
+        loading = true;
+        denied = false;
+        error = null;
+        try
+        {
+            var nextCustomers = await Session.GetAsync<Customer[]>($"api/platform/customers?offset={requestedOffset}");
+            var nextPlans = await Session.GetAsync<Plan[]>("api/platform/plans");
+            customers = nextCustomers;
+            plans = nextPlans;
+            offset = requestedOffset;
+            loaded = true;
+            stale = false;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized)
+        {
+            customers = [];
+            plans = [];
+            loaded = false;
+            denied = true;
+            stale = true;
+            notice = null;
+            CloseEditor();
+        }
+        catch
+        {
+            stale = true;
+            error = loaded ? "No se pudo actualizar el panel. Actualiza la información antes de modificar clientes." : "No se pudo consultar la plataforma. Comprueba tu conexión.";
+        }
+        finally { loading = false; }
+    }
+
+    private async Task Refresh()
+    {
+        if (busy || loading) return;
+        notice = null;
+        CloseEditor();
+        await Load(offset);
+    }
+    private async Task Previous()
+    {
+        if (busy || loading || offset == 0) return;
+        notice = null;
+        CloseEditor();
+        await Load(Math.Max(0, offset - PageSize));
+    }
+    private async Task Next()
+    {
+        if (busy || loading || stale || customers.Length < PageSize) return;
+        notice = null;
+        CloseEditor();
+        await Load(offset + PageSize);
+    }
+    private void CloseEditor()
+    {
+        editing = confirming = null;
+        end = originalPickerDate = null;
+        originalExpiry = null;
+    }
+    private void Choose(Customer c)
+    {
+        if (busy || loading || stale) return;
+        CloseEditor();
+        notice = null;
+        editing = c;
+        plan = c.PlanId ?? "";
+        status = c.StatusId ?? "";
+        originalExpiry = CurrentExpiry(c);
+        if (originalExpiry is { } expiry)
+        {
+            var utc = expiry.UtcDateTime;
+            originalPickerDate = utc.TimeOfDay == TimeSpan.Zero && utc.Date > DateTime.MinValue.Date ? utc.Date.AddDays(-1) : utc.Date;
+        }
+        end = originalPickerDate;
+    }
+    private void ConfirmToggle(Customer c)
+    {
+        if (busy || loading || stale) return;
+        CloseEditor();
+        notice = null;
+        confirming = c;
+    }
+    private async Task SaveSubscription()
+    {
+        if (busy || loading || stale || !ValidSubscription || editing is null) return;
+        busy = true;
+        error = notice = null;
+        try
+        {
+            DateTimeOffset? endDate = end == originalPickerDate ? originalExpiry :
+                end.HasValue ? new DateTimeOffset(DateTime.SpecifyKind(end.Value.Date.AddDays(1), DateTimeKind.Utc)) : null;
+            using var response = await Session.SendAsync(HttpMethod.Put, $"api/platform/customers/{editing.Id}/subscription",
+                new { PlanId = plan, StatusId = status, EndDate = endDate });
+            response.EnsureSuccessStatusCode();
+            CloseEditor();
+            notice = "Suscripción actualizada correctamente.";
+            await Load(offset);
+        }
+        catch
+        {
+            stale = true;
+            error = "No se pudo confirmar la actualización de la suscripción. Actualiza la información antes de volver a intentarlo.";
+        }
+        finally { busy = false; }
+    }
+    private async Task Toggle()
+    {
+        if (busy || loading || stale || confirming is null) return;
+        busy = true;
+        error = notice = null;
+        try
+        {
+            var activate = !confirming.IsActive;
+            using var response = await Session.SendAsync(HttpMethod.Put, $"api/platform/customers/{confirming.Id}/status", new { IsActive = activate });
+            response.EnsureSuccessStatusCode();
+            CloseEditor();
+            notice = activate ? "Acceso activado." : "Acceso suspendido.";
+            await Load(offset);
+        }
+        catch
+        {
+            stale = true;
+            error = "No se pudo confirmar el cambio de acceso. Actualiza la información antes de volver a intentarlo.";
+        }
+        finally { busy = false; }
+    }
 }
