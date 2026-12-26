@@ -15,13 +15,26 @@
         <p class="cg-subtitle">Si la dirección puede registrarse, recibirás un código. Si ya tienes una cuenta, recibirás instrucciones para acceder. Comprueba también el correo no deseado.</p>
     }
     <MudForm @ref="form">
-        <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" Variant="Variant.Outlined" Required="true" Disabled="@busy" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Email" />
-        <MudTextField T="string" @bind-Value="password" Label="Contraseña" InputType="@(showPassword ? InputType.Text : InputType.Password)" Variant="Variant.Outlined" Required="true" Disabled="@busy" Class="mt-3" Adornment="Adornment.End" AdornmentIcon="@(showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)" OnAdornmentClick="@(() => showPassword = !showPassword)" AdornmentAriaLabel="@(showPassword ? "Ocultar contraseña" : "Mostrar contraseña")" HelperText="Mínimo 8 caracteres" />
-        @if (verify)
+        <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" Variant="Variant.Outlined" Required="true" RequiredError="Introduce tu correo electrónico." Disabled="@busy" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Email" />
+        <MudTextField T="string" @bind-Value="password" Label="Contraseña" InputType="@(showPassword ? InputType.Text : InputType.Password)" Variant="Variant.Outlined" Required="true" RequiredError="Introduce tu contraseña." Immediate="true" Disabled="@busy" Class="mt-3" Adornment="Adornment.End" AdornmentIcon="@(showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)" OnAdornmentClick="@(() => showPassword = !showPassword)" AdornmentAriaLabel="@(showPassword ? "Ocultar contraseña" : "Mostrar contraseña")" HelperText="Mínimo 8 caracteres" />
+        @if (!verify)
         {
-            <MudTextField T="string" @bind-Value="token" Label="Código recibido por correo" Variant="Variant.Outlined" Required="true" Disabled="@busy" Class="mt-3" />
+            <MudTextField T="string" @bind-Value="confirmation" Label="Confirmar contraseña"
+                          InputType="@(showConfirmation ? InputType.Text : InputType.Password)"
+                          Variant="Variant.Outlined" Required="true" RequiredError="Confirma tu contraseña."
+                          Immediate="true" Disabled="@busy" Class="mt-3"
+                          Error="@(!string.IsNullOrEmpty(confirmation) && !PasswordsMatch)"
+                          ErrorText="Las contraseñas no coinciden."
+                          Adornment="Adornment.End"
+                          AdornmentIcon="@(showConfirmation ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                          OnAdornmentClick="@(() => showConfirmation = !showConfirmation)"
+                          AdornmentAriaLabel="@(showConfirmation ? "Ocultar confirmación de contraseña" : "Mostrar confirmación de contraseña")" />
         }
-        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-primary mt-5" Disabled="@busy" OnClick="Submit">@(busy ? "Procesando…" : verify ? "Verificar y continuar" : "Crear cuenta")</MudButton>
+        else
+        {
+            <MudTextField T="string" @bind-Value="token" Label="Código recibido por correo" Variant="Variant.Outlined" Required="true" RequiredError="Introduce el código recibido." Disabled="@busy" Class="mt-3" />
+        }
+        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-primary mt-5" Disabled="@(busy || (!verify && !PasswordsMatch))" OnClick="Submit">@(busy ? "Procesando…" : verify ? "Verificar y continuar" : "Crear cuenta")</MudButton>
     </MudForm>
     @if (error is not null) { <MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert> }
     <div class="cg-register">
@@ -33,23 +46,26 @@
 
 @code {
     private MudForm? form;
-    private string email="",password="",token="";
-    private bool verify,busy,showPassword;
+    private string email="",password="",confirmation="",token="";
+    private bool verify,busy,showPassword,showConfirmation;
+    private bool PasswordsMatch=>!string.IsNullOrEmpty(password) && string.Equals(password,confirmation,StringComparison.Ordinal);
     private string? error;
-    private void HaveCode(){verify=true;error=null;}
-    private void Back(){verify=false;token="";error=null;}
+    private void HaveCode(){verify=true;confirmation="";showConfirmation=false;error=null;}
+    private void Back(){verify=false;token=confirmation="";showConfirmation=false;error=null;}
     private async Task Submit()
     {
         if(form is null||busy)return;
         await form.ValidateAsync();if(!form.IsValid)return;
+        // Confirmation is only required to create a new account request, never sent to the API.
+        if(!verify && !PasswordsMatch){error="Las contraseñas no coinciden.";return;}
         if(password.Length<8||System.Text.Encoding.UTF8.GetByteCount(password)>72){error="Usa una contraseña de al menos 8 caracteres (máximo 72 bytes).";return;}
         busy=true;error=null;
         try
         {
-            if(!verify){await Session.StartRegistrationAsync(email,password);verify=true;showPassword=false;return;}
+            if(!verify){await Session.StartRegistrationAsync(email,password);verify=true;confirmation="";showPassword=showConfirmation=false;return;}
             await Session.VerifyRegistrationAsync(email,password,token.Trim());
             var reply=await Session.LoginAsync(email,password,null);
-            password=token="";
+            password=confirmation=token="";
             Nav.NavigateTo(reply.RequiresOnboarding?"/onboarding":"/login");
         }
         catch(HttpRequestException ex)
