@@ -30,7 +30,9 @@ public static class MauiProgram
         var apiBaseUrl = ResolveApiBaseUrl(builder.Configuration);
 
         builder.Services.AddHttpClient<CustomerApiClient>(client => client.BaseAddress = new Uri(apiBaseUrl));
-        builder.Services.AddAuthorizationCore();
+        builder.Services.AddAuthorizationCore(options => options.AddPolicy(PlatformAccessRequirement.PolicyName, policy =>
+            policy.RequireAuthenticatedUser().AddRequirements(new PlatformAccessRequirement())));
+        builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, PlatformAccessHandler>();
         builder.Services.AddCascadingAuthenticationState();
         builder.Services.AddScoped<ISessionStore, App.Mobile.MauiSessionStore>();
         builder.Services.AddHttpClient("ClickGest", client => client.BaseAddress = new Uri(apiBaseUrl));

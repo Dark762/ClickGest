@@ -66,6 +66,12 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
 [Route("api/platform")]
 public sealed class PlatformAdministrationController(ITenantContext tenant, IAdministrationStore store) : ControllerBase
 {
+    // The UI can discover its own access without fetching any customer data.
+    // The controller's platform.admin policy is evaluated on every request.
+    [HttpGet("access")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult Access() => NoContent();
+
     [HttpGet("customers")]
     public async Task<IActionResult> Customers([FromQuery] int offset = 0) => Ok(await store.GetCustomersAsync(tenant.UserId, offset));
     [HttpGet("plans")]

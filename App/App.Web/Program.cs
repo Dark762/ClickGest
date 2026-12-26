@@ -16,7 +16,9 @@ builder.Services.AddMudServices();
 builder.Services.AddSingleton(new AppearancePlatform("web"));
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options => { options.LoginPath = "/login"; options.Cookie.HttpOnly = true; options.Cookie.SecurePolicy = CookieSecurePolicy.Always; });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options => options.AddPolicy(PlatformAccessRequirement.PolicyName, policy =>
+    policy.RequireAuthenticatedUser().AddRequirements(new PlatformAccessRequirement())));
+builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, PlatformAccessHandler>();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<ISessionStore, VolatileSessionStore>();
 builder.Services.AddHttpClient("ClickGest", c => c.BaseAddress = new Uri(builder.Configuration["ApiBaseUrl"] ?? "http://api"));

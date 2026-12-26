@@ -101,6 +101,42 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.Unauthorized, (await clientB.GetAsync("/api/tenant/roles")).StatusCode);
     }
     [Fact]
+    public async Task PlatformAccessIsIndependentOfTenantOwnerAndCheckedOnEveryRequest()
+    {
+        await using var factory = Factory();
+        using var anonymous = factory.CreateClient();
+        const string endpoint = "/api/platform/access";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(endpoint)).StatusCode);
+
+        var email = "platform-access@example.com"; var credential = TestCredential();
+        await Register(anonymous, "PLATFORM-ACCESS", email, credential);
+        using var owner = factory.CreateClient();
+        Authenticate(owner, await Login(anonymous, email, credential));
+
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/api/tenant/admin/members")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(endpoint)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/platform/customers")).StatusCode);
+        using (var attempt = await owner.PostAsJsonAsync("/api/tenant/admin/roles", new { Name = "Escalation", Permissions = new[] { "platform.admin" } }))
+            Assert.Equal(HttpStatusCode.BadRequest, attempt.StatusCode);
+
+        await using var c = new NpgsqlConnection(db.ConnectionString);
+        Assert.False(await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.platform_admins a JOIN Security.users u ON u.id=a.user_id WHERE u.email=@email)", new { email }));
+        await c.ExecuteAsync("INSERT INTO Security.platform_admins(user_id) SELECT id FROM Security.users WHERE email=@email", new { email });
+        using (var access = await owner.GetAsync(endpoint))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, access.StatusCode);
+            Assert.True(access.Headers.CacheControl?.NoStore == true);
+        }
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/api/platform/customers")).StatusCode);
+
+        // A live session does not retain platform access after operator revocation.
+        await c.ExecuteAsync("DELETE FROM Security.platform_admins WHERE user_id=(SELECT id FROM Security.users WHERE email=@email)", new { email });
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(endpoint)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/platform/customers")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/api/tenant/admin/members")).StatusCode);
+    }
+
+    [Fact]
     public async Task ProgressiveRegistrationRejectsUnverifiedAndSeparatesLimitedSession()
     {
         await using var factory = Factory(); using var client = factory.CreateClient();
