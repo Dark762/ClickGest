@@ -205,7 +205,7 @@ ON CONFLICT DO NOTHING;
 ```
 Verifique la identidad antes de conceder acceso; no otorgue este rol durante el registro público.
 Mantenga una suscripción de administración operativa independiente para evitar bloquear al operador
-al suspender una empresa. El portal de administración no es accesible a un Owner por defecto.
+al suspender una empresa. El portal de administración no es accesible a un Owner por defecto. La tarjeta del panel y la ruta de Web/MAUI se autorizan mediante `GET /api/platform/access` (204 para operador; 403 para un usuario autenticado sin acceso), usando la misma política `platform.admin` que protege los endpoints SaaS. Sin confirmación del servidor, el módulo queda oculto; los permisos de empresa son independientes y no conceden acceso de plataforma.
 
 La recuperación de contraseña envía un enlace de un solo uso que abre `/account/reset` en la web. Configura `Mail:PublicWebUrl` (o `Mail__PublicWebUrl`) con la URL HTTPS pública de la aplicación web, no la URL de la API. En Development se configura `https://localhost:7226` para Mailpit. En dispositivos físicos, la URL debe ser accesible desde el navegador del dispositivo. El enlace caduca en 30 minutos y no se debe compartir. La solicitud y confirmación requieren conexión con el servidor.
 

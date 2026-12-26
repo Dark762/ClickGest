@@ -114,6 +114,23 @@ public sealed class AuthSession(HttpClient http, ISessionStore store) : Authenti
         }
         finally { gate.Release(); }
     }
+    // A tenant role (including Owner) never implies platform access.
+    // Do not persist or infer this capability from tenant permissions.
+    public async Task<bool> CheckPlatformAccessAsync(Guid userId, Guid tenantId)
+    {
+        if (User?.Id != userId || Tenant?.Id != tenantId) return false;
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Get, "api/platform/access",
+                expectedUserId: userId, expectedTenantId: tenantId);
+            return response.StatusCode == HttpStatusCode.NoContent
+                && User?.Id == userId && Tenant?.Id == tenantId;
+        }
+        catch (HttpRequestException) { return false; }
+        catch (OperationCanceledException) { return false; }
+        catch (InvalidOperationException) { return false; }
+    }
+
     public async Task<T> GetAsync<T>(string path)
     {
         using var response = await SendAsync(HttpMethod.Get, path);

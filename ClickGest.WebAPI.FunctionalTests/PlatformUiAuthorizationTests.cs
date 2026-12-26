@@ -1,0 +1,76 @@
+using App.Shared.Services;
+using Microsoft.AspNetCore.Authorization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using Xunit;
+
+namespace ClickGest.WebAPI.FunctionalTests;
+
+public sealed class PlatformUiAuthorizationTests
+{
+    private sealed class ApiStub(AuthReply reply) : HttpMessageHandler
+    {
+        public HttpStatusCode AccessStatus { get; set; } = HttpStatusCode.Forbidden;
+        public bool Offline { get; set; }
+        public int AccessRequests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            switch (request.RequestUri!.AbsolutePath)
+            {
+                case "/api/auth/login":
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(reply) });
+                case "/api/platform/access":
+                    AccessRequests++;
+                    Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+                    Assert.Equal(reply.AccessToken, request.Headers.Authorization?.Parameter);
+                    if (Offline) throw new HttpRequestException("Offline");
+                    return Task.FromResult(new HttpResponseMessage(AccessStatus));
+                case "/api/auth/logout":
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+                default:
+                    throw new InvalidOperationException("Unexpected API request");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task SharedUiPolicyDoesNotTrustOwnerAndFailsClosedWithoutServerApproval()
+    {
+        var user = new AuthUser(Guid.NewGuid(), "owner@example.com", "Company Owner");
+        var tenant = new AuthTenant(Guid.NewGuid(), "Company", Guid.NewGuid(), "Owner",
+            ["users.read", "roles.manage", "tenant.manage"]);
+        var reply = new AuthReply(false, "test-access-token", DateTimeOffset.UtcNow.AddMinutes(10),
+            "test-refresh-token", DateTimeOffset.UtcNow.AddDays(1), user, tenant, []);
+        using var api = new ApiStub(reply);
+        using var http = new HttpClient(api) { BaseAddress = new Uri("https://clickgest.test/") };
+        var session = new AuthSession(http, new VolatileSessionStore());
+        await session.LoginAsync(user.Email, "fixture-only", null);
+        var principal = (await session.GetAuthenticationStateAsync()).User;
+        var handler = new PlatformAccessHandler(session);
+
+        async Task<bool> Allowed(ClaimsPrincipal subject)
+        {
+            var requirement = new PlatformAccessRequirement();
+            var context = new AuthorizationHandlerContext([requirement], subject, null);
+            await handler.HandleAsync(context);
+            return context.HasSucceeded;
+        }
+
+        Assert.False(await Allowed(principal));
+        Assert.True(session.Has("users.read"));
+        api.AccessStatus = HttpStatusCode.NoContent;
+        Assert.True(await Allowed(principal));
+        api.AccessStatus = HttpStatusCode.Forbidden;
+        Assert.False(await Allowed(principal));
+        api.AccessStatus = HttpStatusCode.NoContent;
+        api.Offline = true;
+        Assert.False(await Allowed(principal));
+        api.Offline = false;
+        int previous = api.AccessRequests;
+        await session.LogoutAsync();
+        Assert.False(await Allowed(principal));
+        Assert.Equal(previous, api.AccessRequests);
+    }
+}

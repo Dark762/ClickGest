@@ -72,23 +72,36 @@
                     </div>
                 </a>
             }
-            <a class="cg-dashboard-module cg-dashboard-platform" href="/admin/platform">
-                <div class="cg-dashboard-module-top">
-                    <span class="cg-dashboard-module-icon" aria-hidden="true">
-                        <MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" />
-                    </span>
-                    <span class="cg-dashboard-restricted">
-                        <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" />
-                        Solo operadores
-                    </span>
-                </div>
-                <h3>Administración de plataforma</h3>
-                <p>Gestiona los clientes y las suscripciones de la plataforma SaaS.</p>
-                <div class="cg-dashboard-module-action">
-                    <span>Abrir panel</span>
-                    <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" />
-                </div>
-            </a>
+            <AuthorizeView Policy="@PlatformAccessRequirement.PolicyName">
+                <Authorized>
+                    <a class="cg-dashboard-module cg-dashboard-platform" href="/admin/platform">
+                        <div class="cg-dashboard-module-top">
+                            <span class="cg-dashboard-module-icon" aria-hidden="true">
+                                <MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" />
+                            </span>
+                            <span class="cg-dashboard-restricted">
+                                <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" />
+                                Solo operadores
+                            </span>
+                        </div>
+                        <h3>Administración de plataforma</h3>
+                        <p>Gestiona los clientes y las suscripciones de la plataforma SaaS.</p>
+                        <div class="cg-dashboard-module-action">
+                            <span>Abrir panel</span>
+                            <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" />
+                        </div>
+                    </a>
+                </Authorized>
+                <NotAuthorized>
+                    @if (!Session.Has("users.read"))
+                    {
+                        <div class="cg-dashboard-module">
+                            <h3>No hay módulos disponibles</h3>
+                            <p>Comprueba tu conexión o consulta con el administrador de tu empresa.</p>
+                        </div>
+                    }
+                </NotAuthorized>
+            </AuthorizeView>
         </div>
     </section>
 </main>

@@ -2,10 +2,18 @@
     <Router AppAssembly="typeof(Layout.MainLayout).Assembly" NotFoundPage="typeof(Pages.NotFound)">
         <Found Context="routeData">
             <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
-                <NotAuthorized>
+                <NotAuthorized Context="authState">
                     <MudContainer MaxWidth="MaxWidth.Small" Class="mt-8">
-                        <MudAlert Severity="Severity.Warning">Inicia sesión con una cuenta autorizada.</MudAlert>
-                        <MudButton Href="/login" Variant="Variant.Filled" Color="Color.Primary" Class="mt-4">Iniciar sesión</MudButton>
+                        @if (authState.User.Identity?.IsAuthenticated == true)
+                        {
+                            <MudAlert Severity="Severity.Warning">No tienes autorización para acceder a esta sección.</MudAlert>
+                            <MudButton Href="/main" Variant="Variant.Filled" Color="Color.Primary" Class="mt-4">Volver a inicio</MudButton>
+                        }
+                        else
+                        {
+                            <MudAlert Severity="Severity.Warning">Inicia sesión con una cuenta autorizada.</MudAlert>
+                            <MudButton Href="/login" Variant="Variant.Filled" Color="Color.Primary" Class="mt-4">Iniciar sesión</MudButton>
+                        }
                     </MudContainer>
                 </NotAuthorized>
                 <Authorizing><MudProgressLinear Indeterminate="true" /></Authorizing>
