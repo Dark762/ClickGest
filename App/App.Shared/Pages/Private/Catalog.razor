@@ -1,4 +1,5 @@
 @page "/catalog"
+@layout WorkspaceLayout
 @attribute [Authorize]
 @implements IDisposable
 @inject AuthSession Session
@@ -155,6 +156,14 @@
     private Guid userId,tenantId;
     private CatalogPage? data;
     private string? error,notice;
+    [SupplyParameterFromQuery(Name = "tab")] public string? RequestedTab { get; set; }
+    private string? lastRequestedTab;
+    protected override void OnParametersSet()
+    {
+        if (lastRequestedTab == RequestedTab) return;
+        lastRequestedTab = RequestedTab;
+        ChangeTab(RequestedTab == "categories" ? "categories" : "products");
+    }
     private string tab="products",search="",state="all",name="",sku="",category="",unit="",categoryName="";
     private string appliedSearch="",appliedState="all";
     private decimal price;

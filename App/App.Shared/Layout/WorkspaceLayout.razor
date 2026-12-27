@@ -1,0 +1,161 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthSession Session
+@inject NavigationManager Nav
+
+<MudThemeProvider Theme="@theme" IsDarkMode="@dark" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout Class="cg-layout">
+    <AuthorizeView>
+        <Authorized Context="workspaceUser">
+            <div class="cg-workspace @(collapsed ? "cg-workspace-collapsed" : "") @(drawerOpen ? "cg-workspace-open" : "")" @onkeydown="HandleKey">
+                <aside class="cg-workspace-sidebar" aria-label="Menú principal">
+                    <div class="cg-workspace-brand">
+                        <a href="/main" class="cg-workspace-logo" aria-label="ClickGest, inicio"><span>CG</span><strong>ClickGest</strong></a>
+                        <button class="cg-workspace-icon cg-workspace-collapse" title="Contraer o ampliar menú" aria-label="Contraer o ampliar menú" aria-expanded="@(!collapsed)" @onclick="() => collapsed = !collapsed"><MudIcon Icon="@Icons.Material.Filled.Menu" /></button>
+                        <button class="cg-workspace-icon cg-workspace-mobile-close" aria-label="Cerrar menú" @onclick="CloseMenus"><MudIcon Icon="@Icons.Material.Filled.Close" /></button>
+                    </div>
+                    <nav class="cg-workspace-nav">
+                        @MenuLink("/main", "Inicio", Icons.Material.Filled.Dashboard)
+                        @if (WorkspaceNavigation.ShowCatalog(Session))
+                        {
+                            <div class="cg-workspace-label">Operaciones</div>
+                            @MenuLink("/catalog", "Catálogo", Icons.Material.Filled.Inventory2)
+                        }
+                        @if (!Session.IsPlatformSession && (WorkspaceNavigation.ShowPersonal(Session) || WorkspaceNavigation.ShowTeam(Session) || WorkspaceNavigation.ShowSubscription(Session)))
+                        {
+                            <button class="cg-workspace-group" title="Configuración" aria-expanded="@(settingsOpen || collapsed)" @onclick="() => settingsOpen = !settingsOpen"><MudIcon Icon="@Icons.Material.Filled.Settings" Size="Size.Small" /><span>Configuración</span><MudIcon Icon="@(settingsOpen ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" /></button>
+                            @if (settingsOpen || collapsed)
+                            {
+                                @if (WorkspaceNavigation.ShowPersonal(Session)) { @MenuLink("/settings/companies", "Mis empresas", Icons.Material.Filled.Business) }
+                                @if (WorkspaceNavigation.ShowTeam(Session)) { @MenuLink("/admin/team", "Usuarios y roles", Icons.Material.Filled.People) }
+                                @if (WorkspaceNavigation.ShowSubscription(Session)) { @MenuLink("/settings/subscription", "Mi suscripción", Icons.Material.Filled.CreditCard) }
+                            }
+                        }
+                        @if (Session.IsPlatformSession)
+                        {
+                            <AuthorizeView Policy="@PlatformAccessRequirement.PolicyName" Context="platformUser">
+                                <Authorized>
+                                    <div class="cg-workspace-label">Plataforma SaaS</div>
+                                    @MenuLink("/admin/platform", "Administración SaaS", Icons.Material.Filled.AdminPanelSettings)
+                                </Authorized>
+                            </AuthorizeView>
+                        }
+                    </nav>
+                    <div class="cg-workspace-sidebar-footer">ClickGest ERP</div>
+                </aside>
+                @if (drawerOpen) { <button class="cg-workspace-scrim" aria-label="Cerrar menú" @onclick="CloseMenus"></button> }
+                <div class="cg-workspace-main">
+                    <header class="cg-workspace-top">
+                        <div class="cg-workspace-top-left">
+                            <button class="cg-workspace-icon cg-workspace-mobile-toggle" aria-label="Abrir menú" aria-expanded="@drawerOpen" @onclick="() => drawerOpen = !drawerOpen"><MudIcon Icon="@Icons.Material.Filled.Menu" /></button>
+                            @if (Session.Tenant is { } tenant && !Session.IsBillingOnly)
+                            {
+                                <a class="cg-workspace-company" href="/settings/companies" title="Cambiar empresa"><MudIcon Icon="@Icons.Material.Filled.Business" /><span><small>Empresa actual</small><strong>@tenant.CommercialName</strong></span><MudIcon Icon="@Icons.Material.Filled.ExpandMore" Size="Size.Small" /></a>
+                            }
+                            else { <strong>@(Session.IsPlatformSession ? "Plataforma SaaS" : Session.Tenant?.CommercialName ?? "ClickGest")</strong> }
+                        </div>
+                        <div class="cg-workspace-top-right">
+                            <AppearanceSelector DarkChanged="SetDark" />
+                            <div class="cg-workspace-profile">
+                                <button class="cg-workspace-profile-trigger" title="Mi cuenta" aria-label="Menú de cuenta" aria-expanded="@profileOpen" @onclick="() => profileOpen = !profileOpen"><span class="cg-workspace-avatar">@Initials</span><span class="cg-workspace-profile-name"><strong>@Session.User?.FullName</strong><small>@(Session.IsPlatformSession ? "Administrador SaaS" : RoleDisplay.Label(Session.Tenant?.RoleName))</small></span><MudIcon Icon="@Icons.Material.Filled.ExpandMore" Size="Size.Small" /></button>
+                                @if (profileOpen)
+                                {
+                                    <div class="cg-workspace-profile-menu">
+                                        @if (WorkspaceNavigation.ShowPersonal(Session)) { @MenuLink("/settings/account", "Mi cuenta", Icons.Material.Filled.Person) }
+                                        @if (WorkspaceNavigation.ShowPersonal(Session)) { @MenuLink("/settings/companies", "Mis empresas", Icons.Material.Filled.Business) }
+                                        <button class="cg-workspace-link" @onclick="RefreshManually" disabled="@refreshing"><MudIcon Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" /><span>Actualizar acceso</span></button>
+                                        <button class="cg-workspace-link" @onclick="Logout" disabled="@loggingOut"><MudIcon Icon="@Icons.Material.Filled.Logout" Size="Size.Small" /><span>Cerrar sesión</span></button>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </header>
+                    <div class="cg-offline-notice" role="status">Sin conexión. Las operaciones que requieren el servidor no están disponibles.</div>
+                    @if (accessNotice is not null) { <div class="cg-workspace-notice" role="status">@accessNotice <button @onclick="() => accessNotice = null" aria-label="Cerrar aviso">×</button></div> }
+                    <div class="cg-workspace-content">@Body</div>
+                </div>
+                <nav class="cg-workspace-bottom" aria-label="Navegación móvil">
+                    @MenuLink("/main", "Inicio", Icons.Material.Filled.Dashboard)
+                    @if (WorkspaceNavigation.ShowCatalog(Session)) { @MenuLink("/catalog", "Catálogo", Icons.Material.Filled.Inventory2) }
+                    <button class="cg-workspace-link" @onclick="() => drawerOpen = !drawerOpen"><MudIcon Icon="@Icons.Material.Filled.Menu" /><span>Más</span></button>
+                </nav>
+            </div>
+        </Authorized>
+        <NotAuthorized>@Body</NotAuthorized>
+    </AuthorizeView>
+</MudLayout>
+
+@code {
+    private bool dark, collapsed, drawerOpen, profileOpen, refreshing, loggingOut;
+    private bool settingsOpen = true;
+    private string? accessNotice;
+    private DateTimeOffset nextRefresh;
+    private bool disposed;
+    private void SetDark(bool value) => dark = value;
+    private string Initials => string.Concat((Session.User?.FullName ?? "CG").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => System.Globalization.StringInfo.GetNextTextElement(x))).ToUpperInvariant();
+    private RenderFragment MenuLink(string path, string label, string icon) => @<NavLink href="@path" Match="NavLinkMatch.All" class="cg-workspace-link" title="@label" @onclick="CloseMenus"><MudIcon Icon="@icon" Size="Size.Small" /><span>@label</span></NavLink>;
+    protected override void OnInitialized()
+    {
+        Session.AuthenticationStateChanged += SessionChanged;
+        Nav.LocationChanged += LocationChanged;
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await RefreshAccess();
+    }
+    private void CloseMenus() { drawerOpen = false; profileOpen = false; }
+    private void HandleKey(KeyboardEventArgs args) { if (args.Key == "Escape") CloseMenus(); }
+    private void SessionChanged(Task<AuthenticationState> stateChange) { if (!disposed) _ = InvokeAsync(StateHasChanged); }
+    private void LocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        if (!disposed) _ = InvokeAsync(async () => { CloseMenus(); StateHasChanged(); await RefreshAccess(); });
+    }
+    private async Task RefreshManually() { CloseMenus(); await RefreshAccess(true); }
+    private async Task RefreshAccess(bool manual = false)
+    {
+        if (refreshing || disposed || (!manual && DateTimeOffset.UtcNow < nextRefresh)) return;
+        refreshing = true;
+        nextRefresh = DateTimeOffset.UtcNow.AddSeconds(20);
+        try
+        {
+            var ok = await Session.RefreshAccessAsync();
+            if (manual) accessNotice = ok ? "Acceso actualizado." : "No se pudo actualizar el acceso. Comprueba tu conexión e inténtalo de nuevo.";
+        }
+        finally { refreshing = false; if (!disposed) StateHasChanged(); }
+    }
+    private async Task Logout()
+    {
+        if (loggingOut) return;
+        loggingOut = true;
+        try { await Session.LogoutAsync(); }
+        catch { /* AuthSession clears the local session even when remote revocation fails. */ }
+        finally { Nav.NavigateTo("/login"); loggingOut = false; }
+    }
+    public void Dispose()
+    {
+        disposed = true;
+        Session.AuthenticationStateChanged -= SessionChanged;
+        Nav.LocationChanged -= LocationChanged;
+    }
+    private readonly MudTheme theme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#4338ca", Background = "#f8fafc", Surface = "#ffffff",
+            TextPrimary = "#17153d", TextSecondary = "#526079",
+            AppbarBackground = "#ffffff", AppbarText = "#17153d",
+            DrawerBackground = "#ffffff", DrawerText = "#17153d"
+        },
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#6357e9", Background = "#101322", Surface = "#1b2032",
+            TextPrimary = "#f1f3fc", TextSecondary = "#a9b5ca",
+            AppbarBackground = "#1b2032", AppbarText = "#f1f3fc",
+            DrawerBackground = "#1b2032", DrawerText = "#f1f3fc"
+        }
+    };
+}

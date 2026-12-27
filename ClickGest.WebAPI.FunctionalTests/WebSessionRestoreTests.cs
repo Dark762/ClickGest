@@ -30,6 +30,9 @@ public sealed class WebSessionRestoreTests
         public int Refreshes { get; private set; }
         public int Restores { get; private set; }
         public bool Revoked { get; set; }
+        public string[]? Permissions { get; set; }
+        public bool Offline { get; set; }
+        public bool BillingOnly { get; set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             switch (request.RequestUri!.AbsolutePath)
@@ -38,10 +41,11 @@ public sealed class WebSessionRestoreTests
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(reply) });
                 case "/api/auth/me":
                     Restores++;
+                    if (Offline) throw new HttpRequestException("Offline");
                     return Task.FromResult(new HttpResponseMessage(Revoked ? HttpStatusCode.Unauthorized : HttpStatusCode.OK) {
                         Content=JsonContent.Create(new { UserId=reply.User.Id,reply.User.Email,reply.User.FullName,
                             TenantId=reply.Tenant?.Id,TenantName=reply.Tenant?.CommercialName,RoleId=reply.Tenant?.RoleId,
-                            RoleName=reply.Tenant?.RoleName,Permissions=reply.Tenant?.Permissions??[],reply.IsPlatformSession,reply.CanManageSubscription,reply.IsBillingOnly })
+                            RoleName=reply.Tenant?.RoleName,Permissions=Permissions??reply.Tenant?.Permissions??[],reply.IsPlatformSession,reply.CanManageSubscription,IsBillingOnly=BillingOnly||reply.IsBillingOnly })
                     });
                 case "/api/auth/refresh":
                     Refreshes++;
@@ -151,5 +155,34 @@ public sealed class WebSessionRestoreTests
         Assert.False((await Circuit(http, binding).GetAuthenticationStateAsync()).User.Identity!.IsAuthenticated);
         Assert.Equal(0, api.Refreshes);
         Assert.Equal(0, api.Restores);
+    }
+
+    [Fact]
+    public async Task MenuFollowsCurrentServerPermissionsAndRevocation()
+    {
+        var reply = Reply();
+        var binding = new Binding();
+        using var api = new Api(reply);
+        using var http = new HttpClient(api) { BaseAddress = new Uri("https://clickgest.test/") };
+        var session = Circuit(http, binding);
+        await session.LoginAsync(reply.User.Email, "fixture-only", null);
+        Assert.False(WorkspaceNavigation.ShowCatalog(session));
+        Assert.True(WorkspaceNavigation.ShowTeam(session));
+        api.Permissions = ["catalog.read"];
+        Assert.True(await session.RefreshAccessAsync());
+        Assert.True(WorkspaceNavigation.ShowCatalog(session));
+        Assert.False(WorkspaceNavigation.ShowTeam(session));
+        api.Offline = true;
+        Assert.False(await session.RefreshAccessAsync());
+        Assert.True(WorkspaceNavigation.ShowCatalog(session));
+        api.Offline = false;
+        api.BillingOnly = true;
+        Assert.True(await session.RefreshAccessAsync());
+        Assert.False(WorkspaceNavigation.ShowCatalog(session));
+        Assert.False(WorkspaceNavigation.ShowPersonal(session));
+        api.Revoked = true;
+        Assert.False(await session.RefreshAccessAsync());
+        Assert.Null(binding.Snapshot);
+        Assert.False((await session.GetAuthenticationStateAsync()).User.Identity!.IsAuthenticated);
     }
 }
