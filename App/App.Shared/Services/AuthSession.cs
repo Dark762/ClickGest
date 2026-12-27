@@ -6,6 +6,7 @@ using System.Security.Claims;
 
 namespace App.Shared.Services;
 
+public sealed record InvitationPreview(string Email, string CompanyName, string RoleName, bool RequiresNewAccount, bool RequiresName);
 public sealed record AuthUser(Guid Id, string Email, string FullName);
 public sealed record AuthTenant(Guid Id, string CommercialName, Guid RoleId, string RoleName, string[] Permissions);
 public sealed record AuthTenantOption(Guid Id, string CommercialName, Guid RoleId, string RoleName);
@@ -232,6 +233,19 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
         using var response = await SendAsync(HttpMethod.Get, path);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<T>() ?? throw new InvalidOperationException("Respuesta vacía.");
+    }
+    public async Task<InvitationPreview?> PreviewInvitationAsync(string token)
+    {
+        using var response = await http.PostAsJsonAsync("api/tenant/admin/invitations/preview", new { Token = token });
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<InvitationPreview>() ?? throw new InvalidOperationException("Respuesta vacía.");
+    }
+    public async Task AcceptInvitationWithSessionAsync(string token, string? fullName, Guid expectedUserId)
+    {
+        using var response = await SendAsync(HttpMethod.Post, "api/tenant/admin/invitations/accept-session",
+            new { Token = token, FullName = fullName }, expectedUserId: expectedUserId);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException("Invitación o sesión no válida.");
     }
     public async Task AcceptInvitationAsync(string token, string password, string? fullName)
     {
