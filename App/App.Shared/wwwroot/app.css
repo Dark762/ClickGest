@@ -1057,3 +1057,22 @@ html, body { margin:0; background:var(--cg-bg); color:var(--cg-text); font-famil
 }
 @media(max-width:480px) { .cg-companies-fields>div { grid-template-columns:1fr; gap:4px; } .cg-companies-tabs .cg-team-tab { flex:1; padding-inline:6px; } }
 @media(prefers-reduced-motion:reduce) { .cg-companies-card { transition:none; } }
+
+/* Phase 1 role catalog: real access and usage separated from planned operational profiles. */
+.cg-team-role-stats { display:grid; gap:7px; padding:9px 0; }
+.cg-team-role-stats > span { display:flex; align-items:center; gap:6px; }
+.cg-team-role-stats .mud-icon-root { color:var(--cg-team-violet); }
+.cg-team-effective-permissions { gap:8px; }
+.cg-team-effective-permissions > .cg-team-effective-row { display:flex; flex-direction:column; align-items:flex-start; gap:3px; border-bottom:1px solid var(--cg-team-line); padding-bottom:7px; }
+.cg-team-effective-row > span:last-child { display:flex; align-items:center; gap:5px; font-size:12px; }
+.cg-team-effective-allowed > span:last-child { color:var(--cg-team-good); }
+.cg-team-effective-denied > span:last-child,.cg-team-effective-denied .mud-icon-root { color:var(--cg-muted); }
+.cg-team-effective-note { font-size:12px; }
+.cg-team-protected-permissions { border:1px solid var(--cg-team-line); border-radius:11px; background:var(--cg-surface); padding:12px; }
+.cg-team-protected-permissions summary { cursor:pointer; font-weight:650; color:var(--cg-muted); }
+.cg-team-protected-permissions summary .mud-icon-root { vertical-align:middle; margin-right:4px; }
+.cg-team-protected-list { display:grid; gap:10px; padding:12px 0 0; }
+.cg-team-protected-list > div { border-top:1px solid var(--cg-team-line); padding-top:10px; }
+.cg-team-protected-list p { font-size:12px; color:var(--cg-muted); margin:4px 0 0; }
+.cg-team-future-section { border-top:1px solid var(--cg-team-line); margin-top:28px; }
+.cg-team-future-section .cg-team-muted { margin-bottom:12px; }

@@ -457,7 +457,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     private sealed record Appearance(string? Mode);
 
     private sealed record InvitationSent(Guid Id, DateTimeOffset ExpiresAt);
-    private sealed record CatalogRole(Guid Id, string Name, string? TemplateCode, string[] Permissions);
+    private sealed record CatalogRole(Guid Id, string Name, string? TemplateCode, string[] Permissions, int? MemberCount);
     private sealed record RoleCatalog(CatalogRole[] Roles);
     private sealed record ListedInvitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
     private sealed record InvitationPreview(string Email, string CompanyName, string RoleName, bool RequiresNewAccount, bool RequiresName);
@@ -552,6 +552,9 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var employee = Assert.Single(catalog.Roles, r => r.TemplateCode == "employee");
         Assert.Empty(employee.Permissions);
         Assert.Contains("users.manage", admin.Permissions);
+        Assert.Equal(1, ownerRole.MemberCount);
+        Assert.Equal(0, admin.MemberCount);
+        Assert.Equal(0, Assert.Single(catalog.Roles,r=>r.Id==roleId).MemberCount);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/tenant/admin/roles/{ownerRole.Id}", new { Name = "Changed", Permissions = Array.Empty<string>() })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/tenant/admin/roles/{admin.Id}", new { Name = "Changed", Permissions = Array.Empty<string>() })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/tenant/admin/roles", new { Name = "Escalation", Permissions = new[] { "users.manage" } })).StatusCode);
@@ -577,6 +580,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Contains("invitation_already_pending", await duplicate.Content.ReadAsStringAsync());
         Assert.Equal(code.Code, mail.Messages["viewer@example.com"].Code);
         Assert.Equal("PENDING", item.Status);
+        Assert.Equal(0, Assert.Single((await client.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog"))!.Roles,r=>r.Id==roleId).MemberCount);
         Assert.Equal(TimeSpan.Zero, item.ExpiresAt.Offset);
         Assert.True(item.ExpiresAt > DateTimeOffset.UtcNow);
         var preview = await Preview(anon, code.Code);
@@ -600,6 +604,8 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(roleId, viewer.Tenant!.RoleId);
         Assert.Single((await client.GetFromJsonAsync<ListedInvitation[]>("/api/tenant/admin/invitations"))!, i => i.Email == "viewer@example.com");
         using var limited = factory.CreateClient(); Authenticate(limited, viewer);
+        var counted=await limited.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
+        Assert.Equal(1, Assert.Single(counted!.Roles,r=>r.Id==roleId).MemberCount);
         Assert.Equal(HttpStatusCode.OK, (await limited.GetAsync("/api/tenant/roles")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await limited.PostAsJsonAsync("/api/tenant/admin/roles", new { Name = "Escalate", Permissions = new[] { "roles.manage" } })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await limited.GetAsync("/api/platform/customers")).StatusCode);
@@ -607,7 +613,8 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.Unauthorized, (await limited.GetAsync("/api/auth/me")).StatusCode);
         var renewedViewer = await Login(anon, "viewer@example.com", newCredential);
         Authenticate(limited, renewedViewer);
-        Assert.Equal(HttpStatusCode.OK, (await limited.GetAsync("/api/tenant/admin/role-catalog")).StatusCode);
+        var readOnlyCatalog=await limited.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
+        Assert.All(readOnlyCatalog!.Roles, r=>Assert.Null(r.MemberCount));
         Assert.Equal(HttpStatusCode.Forbidden, (await limited.GetAsync("/api/tenant/admin/members")).StatusCode);
         // An existing authenticated account can join via a standard role without creating a custom role.
         var existingCredential = TestCredential();
@@ -661,6 +668,9 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         await c.ExecuteAsync("UPDATE Management.customers SET plan_id='premium' WHERE contact_email='inv-session-b@example.com'");
         var otherCatalog = await recipient.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
         var otherEmployee = Assert.Single(otherCatalog!.Roles, r => r.TemplateCode == "employee");
+        Assert.Equal(0, otherEmployee.MemberCount);
+        var updatedCatalog=await owner.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
+        Assert.Equal(1, Assert.Single(updatedCatalog!.Roles,r=>r.Id==employee.Id).MemberCount);
         const string sharedEmail = "inv-shared@example.com";
         Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = sharedEmail, RoleId = employee.Id })).StatusCode);
         var firstLink = mail.Messages[sharedEmail].Code;

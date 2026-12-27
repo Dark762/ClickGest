@@ -267,11 +267,11 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
     }
     // Materialize scalar columns with Dapper; PostgreSQL arrays can be exposed
     // with provider-specific CLR types and fail positional record construction.
-    private sealed record RoleDetailRow(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string PermissionsJson);
+    private sealed record RoleDetailRow(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string PermissionsJson, int? MemberCount);
     private static RoleDetailDto ToRoleDetail(RoleDetailRow row) => new(row.Id, row.Name, row.Description,
-        row.IsActive, row.TemplateCode, JsonSerializer.Deserialize<string[]>(row.PermissionsJson) ?? []);
+        row.IsActive, row.TemplateCode, JsonSerializer.Deserialize<string[]>(row.PermissionsJson) ?? [], row.MemberCount);
 
-    public async Task<RoleCatalogDto> GetRoleCatalogAsync(Guid tenantId)
+    public async Task<RoleCatalogDto> GetRoleCatalogAsync(Guid tenantId, bool includeMemberCounts = false)
     {
         using var c = await factory.CreateConnectionAsync();
         var roles = (await c.QueryAsync<RoleDetailRow>("""
@@ -279,10 +279,11 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
                    CASE WHEN r.name='Owner' THEN 'owner' ELSE r.template_code END AS TemplateCode,
                    array_to_json(ARRAY(SELECT p.code::text FROM Security.role_permissions rp
                          JOIN Security.permissions p ON p.id=rp.permission_id
-                         WHERE rp.role_id=r.id AND p.is_active ORDER BY p.code))::text AS PermissionsJson
+                         WHERE rp.role_id=r.id AND p.is_active ORDER BY p.code))::text AS PermissionsJson,
+                   CASE WHEN @IncludeMemberCounts THEN (SELECT count(*)::int FROM Security.tenant_users m WHERE m.tenant_id=r.tenant_id AND m.role_id=r.id) ELSE NULL END AS MemberCount
             FROM Security.roles r WHERE r.tenant_id=@TenantId
             ORDER BY CASE WHEN r.name='Owner' THEN 0 WHEN r.template_code IS NOT NULL THEN 1 ELSE 2 END, r.name
-            """, new { TenantId = tenantId })).Select(ToRoleDetail).ToList();
+            """, new { TenantId = tenantId, IncludeMemberCounts = includeMemberCounts })).Select(ToRoleDetail).ToList();
         var activeCodes = (await c.QueryAsync<string>("SELECT code FROM Security.permissions WHERE is_active")).ToHashSet(StringComparer.Ordinal);
         return new(roles, RoleCatalog.Permissions.Where(p => activeCodes.Contains(p.Code)).ToList(), RoleCatalog.FutureRoles);
     }
@@ -333,7 +334,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         if (!await ValidateRoleWrite(c, tx, tenantId, actor, request, roleId)) return false;
         var originalRow = await c.QuerySingleOrDefaultAsync<RoleDetailRow>("""
             SELECT r.id AS Id, r.name AS Name, r.description AS Description, r.is_active AS IsActive, r.template_code AS TemplateCode,
-                   array_to_json(ARRAY(SELECT p.code::text FROM Security.role_permissions rp JOIN Security.permissions p ON p.id=rp.permission_id WHERE rp.role_id=r.id ORDER BY p.code))::text AS PermissionsJson
+                   array_to_json(ARRAY(SELECT p.code::text FROM Security.role_permissions rp JOIN Security.permissions p ON p.id=rp.permission_id WHERE rp.role_id=r.id ORDER BY p.code))::text AS PermissionsJson, NULL::int AS MemberCount
             FROM Security.roles r WHERE r.id=@Id AND r.tenant_id=@TenantId AND r.template_code IS NULL AND r.name<>'Owner' AND r.is_active FOR UPDATE
             """, new { Id = roleId, TenantId = tenantId }, tx);
         if (originalRow is null) return false;
