@@ -50,14 +50,12 @@ servicio PostgreSQL del sistema:
 .\scripts\postgres-local.ps1 init    # crea el clúster y aplica DB.SQL + migraciones
 .\scripts\postgres-local.ps1 start
 .\scripts\postgres-local.ps1 status
-.\scripts\postgres-local.ps1 settings # actualiza appsettings.json de AppHost y API
+.\scripts\postgres-local.ps1 settings # configura User Secrets de AppHost y API
 .\scripts\postgres-local.ps1 stop
 ```
 
 La contraseña generada se guarda en `.local/postgres/password.txt` (no versionada).
-`settings` (alias `secrets`) escribe `ConnectionStrings:clickgest` en los
-`appsettings.json` homologados de `ClickGest.Shared/Configuration/{AppHost,API}` y una
-clave JWT aleatoria de 48 bytes en el de API si la actual no es válida.
+`settings` (alias `secrets`) configura la conexión y una clave JWT en User Secrets de los proyectos servidor, sin modificar JSON versionados.
 `init` solo actúa sobre ese clúster aislado; `reset` lo recrea desde cero.
 
 ## Configuración centralizada por servicio y entorno
@@ -71,17 +69,14 @@ Usa `appsettings.Development.json`, `appsettings.Staging.json` y
 `appsettings.Production.json` para los valores de cada entorno.
 No se usan plantillas ni archivos `appsettings.Private.json`.
 
-La conexión de PostgreSQL y la clave JWT se leen directamente de los `appsettings.json`
-homologados de `AppHost` y `API` (política de secretos, opción 1). Para desarrollo local,
-`scripts/postgres-local.ps1 settings` actualiza ambos valores sin imprimirlos; reinicia
-el AppHost y la API tras ejecutarlo o editar los JSON. La clave JWT debe ser aleatoria
-de al menos 32 bytes. Para SMTP, edita `Configuration/API/appsettings.json` o su override
-de entorno: `Mail:Host`, `Mail:Port`, `Mail:From`, `Mail:Username` y `Mail:Password`
-(también puede configurarse con `Mail__Password` o User Secrets de la API).
-
-`scripts/check-secrets.ps1` excluye del escaneo los `appsettings` homologados de `API` y
-`AppHost` y revisa el resto del repositorio. Los User Secrets, variables de entorno y CLI
-conservan su prioridad si están presentes.
+La conexión de PostgreSQL, clave JWT y credenciales SMTP se proporcionan mediante
+User Secrets en Development o variables de entorno protegidas en despliegue. Los JSON
+homologados mantienen su esquema y valores no sensibles. `scripts/postgres-local.ps1 settings`
+configura el clúster aislado sin imprimir secretos. Para una BD propia configura
+`ConnectionStrings:clickgest` en los proyectos API y AppHost, y
+`Authentication:Jwt:SigningKey` solo en API. Mailpit puede usar localhost:1025 sin TLS
+en Development; nunca configures una contraseña SMTP real en Git.
+El escaneo incluye los archivos homologados.
 Consulta [configuración centralizada](docs/03-configuracion-centralizada.md).
 
 > **Credenciales expuestas históricamente:** si alguna contraseña real estuvo en archivos
@@ -95,14 +90,16 @@ bases desechables: contiene `DROP TABLE`/`DROP TYPE`. No lo ejecutes contra dato
 existentes. El comando `init` de `scripts/postgres-local.ps1` lo aplica únicamente sobre el
 clúster aislado y después ejecuta las migraciones incrementales en orden.
 
-Las migraciones incrementales e idempotentes están en
-`ClickGest.Infrastructure/Scripts/Postgres/Migrations/`. Para aplicarlas manualmente:
+El ejecutor explícito incorpora journal, checksum, bloqueo y transacción por migración.
+Con la conexión configurada y una copia de seguridad probada:
 
 ```powershell
-& 'C:\Program Files\PostgreSQL\17\bin\psql.exe' `
-    -h localhost -p 55432 -U clickgest -d clickgest `
-    -f ClickGest.Infrastructure/Scripts/Postgres/Migrations/0001_roles_tenant_name_unique.sql
+dotnet run --project ClickGest.API -- --cg-migrate
 ```
+
+Solo para una base nueva y vacía, `--cg-init-db` inicializa y migra. Nunca ejecutes
+DB.SQL ni reset para actualizar datos existentes. Consulta
+[validación operativa](docs/06-cierre-fase-01-operativo.md) para backup/restore.
 
 Detalle y rollback: [`Migrations/README.md`](ClickGest.Infrastructure/Scripts/Postgres/Migrations/README.md).
 
@@ -116,9 +113,7 @@ dotnet test ClickGest.Application.UnitTests/ClickGest.Application.UnitTests.cspr
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-secrets.ps1
 ```
 
-El CI de GitHub Actions ejecuta build del backend, tests unitarios y el escaneo de
-secretos. Los tests de integración y funcionales todavía no tienen infraestructura de
-PostgreSQL y no se ejecutan.
+CI compila API, Web, AppHost y Watchdog, publica, ejecuta unitarias, integración PostgreSQL, funcionales HTTP y escaneo de secretos. La compilación de imágenes API/Web se comprueba por separado; MAUI requiere su host y workloads.
 
 ## Ejecución
 
@@ -185,7 +180,7 @@ Ver [`docs/00-diagnostico.md`](docs/00-diagnostico.md) y
 
 La fase 1 incluye login, selección de empresa, renovación y cierre de sesión; control de acceso por
 permisos y ámbito tenant; alta/revocación de miembros, roles e invitaciones; panel de operador SaaS
-separado; verificación de correo y recuperación mediante código de uso único; migraciones 0005/0006.
+separado; verificación de correo y recuperación mediante enlace de un solo uso; migraciones 0005/0006.
 La interfaz web usa Blazor Interactive Server y un registro de sesiones en memoria del servidor. Una cookie
 HttpOnly/Secure de sesión identifica el registro; nunca contiene JWT ni refresh tokens. La sesión se restaura
 al recargar la página, comparte la rotación de tokens entre pestañas y caduca como máximo al vencimiento
@@ -194,9 +189,8 @@ registro compartido con coordinación de la rotación. MAUI conserva el refresh 
 Validar el uso real por plataforma antes de publicar.
 
 Configure una clave JWT aleatoria de 32 bytes o más (no reutilizar los placeholders):
-`Authentication:Jwt:SigningKey` en `Configuration/API/appsettings.json` (generada por
-`scripts/postgres-local.ps1 settings`), o mediante entorno / User Secrets de ClickGest.API.
-Aplique a una base **existente** las migraciones SQL 0001 a 0006 en orden; nunca DB.SQL contra datos reales.
+`Authentication:Jwt:SigningKey` mediante entorno o User Secrets del proyecto ClickGest.API (por ejemplo, con `scripts/postgres-local.ps1 settings`).
+Aplica `--cg-migrate` a una copia representativa de una base existente y verifica antes de hacerlo sobre datos reales.
 Si hay emails históricos que colisionan por mayúsculas/espacios, resolverlos antes de 0005; la migración
 fallará sin borrar información.
 

@@ -17,6 +17,7 @@
         @if (Session.IsBillingOnly) { <MudAlert Severity="Severity.Warning" Class="mt-4">Tu acceso comercial está restringido. Solicita una renovación para recuperar el acceso a tu empresa.</MudAlert> }
         <section class="cg-team-panel mt-4">
             <h2>Plan actual</h2>
+            @if(d.EndDate is { } end && end>DateTime.UtcNow && end<=DateTime.UtcNow.AddDays(7)){<MudAlert Severity="Severity.Warning" Class="mt-3">Tu suscripción vence próximamente (@end.ToString("dd/MM/yyyy")). Puedes solicitar la renovación antes del vencimiento.</MudAlert>}
             <div class="cg-platform-overview mt-3">
                 <div class="cg-platform-stat"><div><span>Plan</span><strong>@(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.Name ?? d.PlanId ?? "Sin plan")</strong></div></div>
                 <div class="cg-platform-stat"><div><span>Estado</span><strong>@Status(d.Status,d.EndDate)</strong></div></div>
@@ -60,6 +61,14 @@
                 <MudButton OnClick="@(()=>selected=null)" Disabled="@busy">Cancelar</MudButton>
             }
         </section>
+        <section class="cg-team-panel mt-4">
+            <h2>Historial de suscripción</h2>
+            <p class="cg-team-muted">Cambios confirmados de plan, estado y vencimiento; no representa un recibo de pago.</p>
+            @foreach(var entry in d.Events??[])
+            {
+                <div class="d-flex flex-wrap justify-space-between gap-3 pa-3"><span>@entry.RecordedAt.ToString("dd/MM/yyyy HH:mm") UTC</span><strong>@(d.Plans.FirstOrDefault(p=>p.Id==entry.PlanId)?.Name??entry.PlanId)</strong><span>@(entry.IsActive?Status(entry.StatusId, null):"Suspendida")</span><span>Vence: @(entry.EndDate?.ToString("dd/MM/yyyy")??"Sin fecha")</span><span>@(entry.EventKind=="baseline"?"Estado inicial registrado":entry.EventKind=="created"?"Alta":"Cambio confirmado")</span></div><MudDivider />
+            }
+        </section>
         <section class="cg-team-panel mt-4"><h2>Historial de solicitudes</h2>
             @if(d.History.Length==0){<p class="cg-team-muted">Aún no has solicitado cambios.</p>}
             @foreach(var q in d.History)
@@ -77,7 +86,8 @@
     private sealed record Plan(string Id,string Name,int? MaxUsers,int? MaxTenants,int? MaxProducts,decimal MonthlyPrice);
     private sealed record Usage(string CompanyName,int Users,int PendingInvitations,int Products);
     private sealed record Change(Guid Id,string TargetPlanId,string Status,decimal MonthlyPrice,DateTime CreatedAt,DateTime? ResolvedAt);
-    private sealed record Overview(string? PlanId,string? Status,DateTime? EndDate,Plan[] Plans,Usage[] Usage,Change[] History);
+    private sealed record SubscriptionEvent(string? PlanId,string? StatusId,DateTime? EndDate,bool IsActive,DateTime RecordedAt,string EventKind);
+    private sealed record Overview(string? PlanId,string? Status,DateTime? EndDate,Plan[] Plans,Usage[] Usage,Change[] History,SubscriptionEvent[]? Events);
     private Overview? data; private Plan? selected;
     private string? error,notice; private bool loading,busy,stale;
     protected override Task OnInitializedAsync()=>Load();

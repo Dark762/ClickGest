@@ -11,6 +11,7 @@
         <option value="dark">Oscuro</option>
     </select>
     <span id="cg-appearance-status" class="cg-sync" role="status">@status</span>
+    @if (serverReachable == false) { <span class="cg-sync" role="status">Servidor no accesible</span> }
 </div>
 
 @code {
@@ -23,6 +24,8 @@
     private string? scope;
     private bool loaded;
     private string status = "";
+    private bool? serverReachable;
+    private DateTimeOffset nextProbe;
 
     protected override Task OnAfterRenderAsync(bool firstRender)
     {
@@ -70,6 +73,12 @@
         {
             previousDark = local.Dark;
             await DarkChanged.InvokeAsync(local.Dark);
+        }
+        if (DateTimeOffset.UtcNow >= nextProbe)
+        {
+            nextProbe=DateTimeOffset.UtcNow.AddSeconds(20);
+            var reachable=await Session.IsServerReachableAsync(stop.Token);
+            if(serverReachable!=reachable){serverReachable=reachable;StateHasChanged();}
         }
         if (!user.HasValue || (!tenant.HasValue && !platformSession)) return;
         if (loaded && !local.Pending) return;

@@ -145,13 +145,12 @@ function Invoke-Init {
             throw "No se pudo crear la base '$database'."
         }
 
-        Invoke-PsqlFile $bootstrapSql
-
-        if (Test-Path $migrationsDir) {
-            Get-ChildItem $migrationsDir -Filter '*.sql' |
-                Sort-Object Name |
-                ForEach-Object { Invoke-PsqlFile $_.FullName }
-        }
+        $previousConnection = $env:ConnectionStrings__clickgest
+        try {
+            $env:ConnectionStrings__clickgest = "Host=localhost;Port=$Port;Database=$database;Username=$dbUser;Password=${dbPassword}"
+            & dotnet run --project (Join-Path $repoRoot 'ClickGest.API\ClickGest.API.csproj') -- --cg-init-db
+            if ($LASTEXITCODE -ne 0) { throw 'No se pudo inicializar la base. No se repite el bootstrap de forma automática.' }
+        } finally { $env:ConnectionStrings__clickgest = $previousConnection }
     }
     finally {
         $env:PGPASSWORD = $previousPassword

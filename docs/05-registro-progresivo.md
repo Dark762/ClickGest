@@ -16,3 +16,6 @@
 - Rate-limit por IP existente, límite por email de tres solicitudes en 15 minutos. La contraseña y los códigos solo se envían al servidor por conexión segura; no se encolan offline. Ante desconexión se muestra error, se reintenta explícitamente; ninguna operación se simula confirmada.
 - La cuenta existente y el perfil no requieren nuevos datos personales para hacer login. El flujo de invitación preexistente conserva sus reglas; al usarlo desde una cuenta verificada se cancela la sesión de incorporación.
 - Pruebas HTTP con SMTP simulado: no se puede iniciar sesión antes de verificar; código incorrecto/reutilizado, cuenta existente, sesión limitada sin tenant, perfil, alta y revocación, TIE, carrera de alta y auditoría. Verificar además entrega SMTP y experiencia real en web y MAUI, desconexión/reconexión. Aún no se ha ejecutado la migración en el entorno del propietario.
+
+## Cuenta y empresas después del onboarding
+En el menú Mi cuenta se puede actualizar el nombre y gestionar sesiones. Mis empresas permite a titulares autorizados crear otra empresa dentro de los límites del plan y acceder mediante reautenticación. Las invitaciones solo se aceptan desde el enlace del correo, no se pide código de invitación en onboarding.

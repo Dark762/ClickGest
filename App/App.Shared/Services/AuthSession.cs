@@ -267,6 +267,18 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
     }
 
     // Anonymous read: never sends an access token or depends on a tenant session.
+    public async Task<bool> IsServerReachableAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(4));
+            using var response = await http.GetAsync("api/public/connectivity", timeout.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException) { return false; }
+        catch (OperationCanceledException) { return false; }
+    }
     public async Task<PublicSubscriptionPlan[]> GetPublicPlansAsync(CancellationToken cancellationToken = default)
     {
         return await http.GetFromJsonAsync<PublicSubscriptionPlan[]>("api/public/plans", cancellationToken)

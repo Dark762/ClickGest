@@ -23,3 +23,6 @@ El requisito se adelanta como restricción de arquitectura para los módulos que
 - Probar API con autenticación, aislamiento por usuario/tenant, valores inválidos y plataformas diferenciadas.
 - Probar login, cambio de plataforma, refresco, modo sistema, desconexión/reconexión, persistencia IndexedDB y cierre de sesión.
 - CI compila backend y web; ejecutar smoke tests MAUI por dispositivo y verificar visualmente componentes MudBlazor, contraste y persistencia de WebView. No considerar finalizado el requisito offline hasta pasar pruebas por módulo.
+
+## Corte de consolidación Fase 01
+El selector compartido consulta periódicamente un endpoint público no cacheable de conectividad de la API, mostrando «Servidor no accesible» incluso cuando hay Internet pero falla el servicio. No guarda datos comerciales. En web la pantalla fallback sigue siendo pública; MAUI utiliza el host y los estilos empaquetados. La persistencia transaccional de operaciones comerciales se implementa en vertical slices de Fase 2.

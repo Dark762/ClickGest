@@ -85,6 +85,9 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         using var owner=factory.CreateClient(); using var other=factory.CreateClient();
         Authenticate(owner,await Login(anon,"multi-primary@example.com",credential));
         Authenticate(other,await Login(anon,"multi-other@example.com",credential));
+        using var ping=await anon.GetAsync("/api/public/connectivity");
+        Assert.Equal(HttpStatusCode.NoContent,ping.StatusCode);
+        Assert.True(ping.Headers.CacheControl?.NoStore == true);
         var request=new Business("Segunda empresa","NIF","MULTI-SECOND");
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync("/api/me/companies",request)).StatusCode);
         await using(var c=new NpgsqlConnection(db.ConnectionString))
@@ -96,6 +99,10 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync("/api/me/companies",request)).StatusCode);
         var companies=await owner.GetFromJsonAsync<MyCompany[]>("/api/me/companies");
         Assert.Equal(2,companies!.Length);
+        using var billing=await owner.GetAsync("/api/tenant/subscription");
+        Assert.Equal(HttpStatusCode.OK,billing.StatusCode);
+        using var billingJson=System.Text.Json.JsonDocument.Parse(await billing.Content.ReadAsStringAsync());
+        Assert.Contains(billingJson.RootElement.GetProperty("events").EnumerateArray(),x=>x.GetProperty("planId").GetString()=="premium");
         Assert.Contains(companies,x=>x.Id==result.Id&&x.Available);
         var otherCompanies=await other.GetFromJsonAsync<MyCompany[]>("/api/me/companies");
         Assert.Single(otherCompanies!); Assert.DoesNotContain(otherCompanies!,x=>x.Id==result.Id);

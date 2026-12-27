@@ -74,3 +74,13 @@ jobs:
       - name: Scan tracked files for secrets
         shell: pwsh
         run: ./scripts/check-secrets.ps1
+  containers:
+    name: Build API and Web containers
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API container
+        run: docker build -f ClickGest.API/Dockerfile -t clickgest-api:ci .
+      - name: Build Web container
+        run: docker build -f App/App.Web/Dockerfile -t clickgest-web:ci .

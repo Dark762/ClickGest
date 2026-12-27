@@ -28,10 +28,13 @@ public sealed record SetSubscriptionRequest(string PlanId, string StatusId, Date
 public sealed record BillingPlan(string Id, string Name, int? MaxUsers, int? MaxTenants, int? MaxProducts, decimal MonthlyPrice);
 public sealed record BillingUsage(string CompanyName, int Users, int PendingInvitations, int Products);
 public sealed record BillingRequest(Guid Id, string TargetPlanId, string Status, decimal MonthlyPrice, DateTime CreatedAt, DateTime? ResolvedAt, Guid CustomerId, string CustomerName, string? FromPlanId);
-public sealed record BillingOverview(string? PlanId, string? Status, DateTime? EndDate, IReadOnlyList<BillingPlan> Plans, IReadOnlyList<BillingUsage> Usage, IReadOnlyList<BillingRequest> History);
+public sealed record SubscriptionEvent(string? PlanId,string? StatusId,DateTime? EndDate,bool IsActive,DateTime RecordedAt,string EventKind);
+public sealed record BillingOverview(string? PlanId, string? Status, DateTime? EndDate, IReadOnlyList<BillingPlan> Plans, IReadOnlyList<BillingUsage> Usage, IReadOnlyList<BillingRequest> History, IReadOnlyList<SubscriptionEvent>? Events = null);
 public sealed record RequestPlanChange(string PlanId);
 public sealed record ResolvePlanChange(bool Approve, DateTimeOffset? EndDate);
 public sealed record BillingResolution(string Email, string PlanName);
+
+public sealed record PlatformMetrics(int Customers,int EnabledCustomers,int SuspendedCustomers,int TrialCustomers,int Companies,int Users,int ActiveSubscriptions,int PendingRequests,decimal EstimatedMonthly);
 
 public interface IAdministrationStore
 {
@@ -40,6 +43,7 @@ public interface IAdministrationStore
     Task<bool> RequestPlanAsync(Guid tenantId, Guid actor, string planId);
     Task<IReadOnlyList<BillingRequest>> GetPlanRequestsAsync(Guid actor);
     Task<BillingResolution?> ResolvePlanAsync(Guid actor, Guid id, ResolvePlanChange request);
+    Task<PlatformMetrics?> GetPlatformMetricsAsync(Guid actor);
     Task<bool> IsPlatformAdminAsync(Guid userId);
     Task<IReadOnlyList<CustomerAdminDto>> GetCustomersAsync(Guid actor, int offset);
     Task<IReadOnlyList<PlanDto>> GetPlansAsync(Guid actor);

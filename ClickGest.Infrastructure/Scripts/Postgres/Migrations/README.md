@@ -71,3 +71,7 @@ Aplicar después de 0010 antes de desplegar la API. Permite sesiones sin tenant 
 ### 0012 — Gestión de suscripciones
 
 Aplicar después de 0011. Vincula cada cliente SaaS a su titular contractual por ID de usuario; para clientes anteriores solo se enlaza automáticamente si el correo de contacto coincide con un propietario real de una empresa del cliente. Revisar titulares no vinculados antes de habilitar el acceso. Las solicitudes conservan el plan de origen, precio solicitado, fecha, resolución y operador. No efectúa pagos, no borra datos ni concede permisos SaaS a clientes. La aprobación comprueba precio, plan y capacidad (empresas, usuarios e invitaciones pendientes y productos por empresa). Las cuentas vencidas no suspendidas solo pueden acceder al área de suscripción, apariencia y sesión.
+
+## Ejecución formal desde el corte de consolidación
+
+`dotnet run --project ClickGest.API -- --cg-migrate` registra cada archivo y su checksum bajo bloqueo; reejecución segura. `--cg-init-db` solo para una base vacía. Probar primero sobre copia con backup. 0013 añade historial de suscripciones con baseline explícito, altas y cambios reales; no representa cobros.
