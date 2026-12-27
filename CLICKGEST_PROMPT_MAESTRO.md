@@ -542,11 +542,6 @@ Usa documentación viva y ligera. Actualiza el README con instalación, configur
 La referencia de éxito no es construir muchas pantallas: es convertir ClickGest, sin cambiar su stack, en una plataforma B2B comercializable que permita a una distribuidora gestionar de forma segura y trazable sus pedidos, existencias, almacén, entregas y cobros.
 
 
-### Espacios de trabajo multiempresa (Fase 1)
-- Mis empresas distingue membresías de empresas vinculadas a una suscripción de la que el usuario es titular contractual de otras membresías (incluidos propietarios no titulares). Solo el titular recibe nombre y capacidad de sus propios planes; el número utilizado cuenta tenants asociados a cada Customer, no el total de membresías de un usuario.
-- La selección visual no cambia el contexto de seguridad ni consulta datos administrativos de otro tenant. Para acceder a datos fiscales o gestionar propiedad de otra empresa se requiere el cambio autenticado de empresa existente. Los formularios de alta/edición se abren bajo demanda y la creación se realiza desde una empresa de la suscripción propia activa, con límites verificados en servidor. La vista móvil abre el detalle sin comprimir el listado.
-- El asistente de transferencia conserva la confirmación bilateral, autorización, correo y auditoría existentes; todas las operaciones sensibles son online y requieren una consulta válida de la empresa.
-
 ### Propiedad y administración de empresa (Fase 1)
 - Un único propietario operativo por empresa. Transferencia independiente del plan: el propietario confirma contraseña, selecciona un miembro activo con correo verificado y envía un código de un solo uso (hash persistido, 24 horas). El destinatario inicia sesión en la misma empresa, confirma código y contraseña; el cambio de ambos roles, auditoría y revocación de sesiones se realiza en una transacción. Cancelación por cualquiera de las partes. No se asigna Owner desde roles o invitaciones.
 - Administrador estándar: gestión de roles personalizados, equipo y configuración; no puede crear otros administradores, modificar su acceso ni transferir propiedad. Los roles personalizados solo conceden permisos explícitamente delegables de módulos ya implementados. Los perfiles estándar son protegidos.
@@ -576,3 +571,6 @@ La referencia de éxito no es construir muchas pantallas: es convertir ClickGest
 - La página pública presenta ClickGest como ERP B2B para distribución mayorista, con registro e inicio de sesión, módulos disponibles frente a planificados, sectores, arquitectura multiplataforma, catálogo de planes y preguntas frecuentes.
 - Vista comercial conceptual: no se anuncian funcionalidades futuras como implementadas ni se inventan métricas, clientes, testimonios o certificaciones. La facturación fiscal y la operación comercial offline conservan su alcance y fase.
 - El endpoint anónimo de solo lectura `GET /api/public/plans` muestra únicamente planes activos, precio mensual y límites comerciales. No devuelve datos de clientes/tenants, condiciones privadas ni accesos de plataforma. Sin conexión no muestra precios no verificados ni almacena respuestas API en la caché offline. La contratación sigue el flujo de registro y solicitud de cambio existente.
+
+### Mi cuenta: perfil, seguridad, sesiones y preferencias (Fase 1)
+- Migración 0015: familia lógica de sesión y metadatos declarativos mínimos (canal, SO y navegador), persistentes al renovar el token. No se infieren dispositivos históricos. La revocación de otras sesiones se limita al usuario autenticado y preserva su familia actual; la reutilización de un token rotado sigue siendo señal de seguridad. Las preferencias reutilizan la sincronización de apariencia existente por plataforma; no se almacenan credenciales adicionales.

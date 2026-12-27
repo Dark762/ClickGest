@@ -28,7 +28,7 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                     revoked_at,
                     replaced_by_session_id,
                     ip_address,
-                    user_agent
+                    user_agent, session_family_id, session_started_at, client_platform, client_os, client_browser, closed_by_user
                 ) VALUES (
                     @Id,
                     @UserId,
@@ -39,7 +39,7 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                     @RevokedAt,
                     @ReplacedBySessionId,
                     @IpAddress,
-                    @UserAgent
+                    @UserAgent, @SessionFamilyId, @SessionStartedAt, @ClientPlatform, @ClientOs, @ClientBrowser, @ClosedByUser
                 );";
 
             var connection = transaction?.Connection ?? await _connectionFactory.CreateConnectionAsync();
@@ -85,7 +85,9 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                     revoked_at AS RevokedAt,
                     replaced_by_session_id AS ReplacedBySessionId,
                     ip_address AS IpAddress,
-                    user_agent AS UserAgent
+                    user_agent AS UserAgent, session_family_id AS SessionFamilyId,
+                    session_started_at AS SessionStartedAt, client_platform AS ClientPlatform,
+                    client_os AS ClientOs, client_browser AS ClientBrowser, closed_by_user AS ClosedByUser
                 FROM Security.user_sessions
                 WHERE refresh_token_hash = @RefreshTokenHash
                 LIMIT 1;";
@@ -110,7 +112,9 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
                     revoked_at AS RevokedAt,
                     replaced_by_session_id AS ReplacedBySessionId,
                     ip_address AS IpAddress,
-                    user_agent AS UserAgent
+                    user_agent AS UserAgent, session_family_id AS SessionFamilyId,
+                    session_started_at AS SessionStartedAt, client_platform AS ClientPlatform,
+                    client_os AS ClientOs, client_browser AS ClientBrowser, closed_by_user AS ClosedByUser
                 FROM Security.user_sessions
                 WHERE id = @SessionId
                   AND user_id = @UserId
@@ -143,6 +147,8 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
 
             try
             {
+                if (transaction is not null && replacedBySessionId.HasValue)
+                    await connection.ExecuteAsync("SELECT pg_advisory_xact_lock(hashtextextended(CAST(@UserId AS text), 1415))", new { UserId = userId }, transaction);
                 int rows = await connection.ExecuteAsync(
                     sql,
                     new { SessionId = sessionId, UserId = userId, RevokedAt = revokedAt, ReplacedBySessionId = replacedBySessionId },

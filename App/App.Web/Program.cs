@@ -46,7 +46,7 @@ builder.Services.AddScoped<ISessionStore, VolatileSessionStore>();
 builder.Services.AddSingleton<WebSessionRegistry>();
 builder.Services.AddScoped<IWebSessionBinding, WebSessionBinding>();
 builder.Services.AddHttpClient("ClickGest", c => c.BaseAddress = new Uri(builder.Configuration["ApiBaseUrl"] ?? "http://api"));
-builder.Services.AddScoped(sp => new AuthSession(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ClickGest"), sp.GetRequiredService<ISessionStore>(), sp.GetRequiredService<IWebSessionBinding>()));
+builder.Services.AddScoped(sp => new AuthSession(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ClickGest"), sp.GetRequiredService<ISessionStore>(), sp.GetRequiredService<IWebSessionBinding>(), sp.GetRequiredService<AppearancePlatform>(), sp.GetRequiredService<Microsoft.JSInterop.IJSRuntime>()));
 builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<AuthSession>());
 builder.Services.AddHttpClient<App.Shared.Services.CustomerApiClient>(client =>
     client.BaseAddress = new Uri("http://api"));

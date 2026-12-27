@@ -61,7 +61,7 @@ namespace ClickGest.Application.Features.Auth.Refresh
             // active session for the user so a stolen token family cannot continue.
             if (existing.RevokedAt is not null)
             {
-                await _uow.UserSessions.RevokeAllActiveForUserAsync(existing.UserId, now);
+                if (!existing.ClosedByUser) await _uow.UserSessions.RevokeAllActiveForUserAsync(existing.UserId, now);
                 return Result<LoginResponse>.Failure(AuthErrors.InvalidRefreshToken);
             }
 
@@ -129,7 +129,9 @@ namespace ClickGest.Application.Features.Auth.Refresh
                 RefreshTokenExpiresAt = refresh.ExpiresAt,
                 CreatedAt = now,
                 IpAddress = existing.IpAddress,
-                UserAgent = existing.UserAgent
+                UserAgent = existing.UserAgent,
+                SessionFamilyId = existing.SessionFamilyId ?? existing.Id, SessionStartedAt = existing.SessionStartedAt,
+                ClientPlatform = existing.ClientPlatform, ClientOs = existing.ClientOs, ClientBrowser = existing.ClientBrowser
             };
 
             await _uow.BeginTransactionAsync();
@@ -145,7 +147,8 @@ namespace ClickGest.Application.Features.Auth.Refresh
                 if (!revoked)
                 {
                     await _uow.RollbackAsync();
-                    await _uow.UserSessions.RevokeAllActiveForUserAsync(existing.UserId, now);
+                    if ((await _uow.UserSessions.GetByRefreshTokenHashAsync(existing.RefreshTokenHash))?.ClosedByUser != true)
+                        await _uow.UserSessions.RevokeAllActiveForUserAsync(existing.UserId, now);
                     return Result<LoginResponse>.Failure(AuthErrors.InvalidRefreshToken);
                 }
 
@@ -206,14 +209,17 @@ namespace ClickGest.Application.Features.Auth.Refresh
                 if (!await _uow.UserSessions.TryRevokeAsync(existing.Id, user.Id, now, id, _uow.Transaction))
                 {
                     await _uow.RollbackAsync();
-                    await _uow.UserSessions.RevokeAllActiveForUserAsync(user.Id, now);
+                    if ((await _uow.UserSessions.GetByRefreshTokenHashAsync(existing.RefreshTokenHash))?.ClosedByUser != true)
+                        await _uow.UserSessions.RevokeAllActiveForUserAsync(user.Id, now);
                     return Result<LoginResponse>.Failure(AuthErrors.InvalidRefreshToken);
                 }
                 await _uow.UserSessions.AddAsync(new UserSession
                 {
                     Id = id, UserId = user.Id, TenantId = null, RefreshTokenHash = refresh.Hash,
                     RefreshTokenExpiresAt = refresh.ExpiresAt, CreatedAt = now,
-                    IpAddress = existing.IpAddress, UserAgent = existing.UserAgent
+                    IpAddress = existing.IpAddress, UserAgent = existing.UserAgent,
+                SessionFamilyId = existing.SessionFamilyId ?? existing.Id, SessionStartedAt = existing.SessionStartedAt,
+                ClientPlatform = existing.ClientPlatform, ClientOs = existing.ClientOs, ClientBrowser = existing.ClientBrowser
                 }, _uow.Transaction);
                 await _uow.UserSessions.AuditPlatformSessionAsync(user.Id, id, "session-refresh", _uow.Transaction);
                 await _uow.CommitAsync();

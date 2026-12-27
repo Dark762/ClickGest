@@ -17,5 +17,11 @@ namespace ClickGest.Domain.Entities
         public Guid? ReplacedBySessionId { get; set; }
         public string? IpAddress { get; set; }
         public string? UserAgent { get; set; }
+        public Guid? SessionFamilyId { get; set; }
+        public DateTimeOffset? SessionStartedAt { get; set; }
+        public string? ClientPlatform { get; set; }
+        public string? ClientOs { get; set; }
+        public string? ClientBrowser { get; set; }
+        public bool ClosedByUser { get; set; }
     }
 }

@@ -25,6 +25,8 @@ public sealed class MyAccountController(ITenantContext context, IMyAccountStore 
     }
     [HttpGet("sessions")]
     public async Task<IActionResult> Sessions() => Ok(await store.GetSessionsAsync(context.UserId, context.SessionId));
+    [HttpDelete("sessions/others")]
+    public async Task<IActionResult> RevokeOthers() => Ok(new { count = await store.RevokeOtherSessionsAsync(context.UserId,context.SessionId) });
     [HttpDelete("sessions/{id:guid}")]
     public async Task<IActionResult> Revoke(Guid id) =>
         await store.RevokeSessionAsync(context.UserId,id) ? NoContent() : NotFound();

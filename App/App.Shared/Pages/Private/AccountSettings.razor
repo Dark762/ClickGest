@@ -2,12 +2,13 @@
 @attribute [Authorize]
 @inject AuthSession Session
 @inject NavigationManager Nav
+@inject AppearancePlatform Platform
 <PageTitle>Mi cuenta | ClickGest</PageTitle>
-<main class="cg-team">
+<main class="cg-team cg-account">
     <nav class="cg-team-breadcrumb"><a href="/main"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Inicio</a><span>/</span><span>Mi cuenta</span></nav>
     <header class="cg-team-hero">
         <div class="cg-team-hero-icon"><MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Large" /></div>
-        <div class="cg-team-hero-copy"><h1>Mi cuenta</h1><p>Gestiona tu identidad y la seguridad de tu acceso.</p></div>
+        <div class="cg-team-hero-copy"><h1>Mi cuenta</h1><p>Gestiona tu perfil, seguridad y preferencias.</p></div>
     </header>
     @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert> }
     @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
@@ -15,73 +16,179 @@
     { <MudAlert Severity="Severity.Info" Class="mt-4">Renueva la suscripción para recuperar el acceso.</MudAlert><MudButton Href="/settings/subscription">Mi suscripción</MudButton> }
     else
     {
-        <MudGrid Class="mt-3">
-            <MudItem xs="12" md="6">
-                <section class="cg-team-panel">
-                    <h2>Datos personales</h2>
-                    <MudTextField T="string" Value="@(Session.User?.Email ?? "")" ReadOnly="true" Label="Correo electrónico" Variant="Variant.Outlined" Class="mt-4" />
-                    <MudTextField T="string" @bind-Value="name" Label="Nombre completo" MaxLength="100" Variant="Variant.Outlined" Class="mt-3" />
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" Disabled="@(busy || string.IsNullOrWhiteSpace(name))" OnClick="SaveName">Guardar cambios</MudButton>
-                </section>
-                <section class="cg-team-panel mt-4">
-                    <h2>Acceso y preferencias</h2>
-                    <MudButton Href="/settings/companies" StartIcon="@Icons.Material.Filled.Business">Mis empresas</MudButton>
-                    @if (Session.CanManageSubscription) { <MudButton Href="/settings/subscription" StartIcon="@Icons.Material.Filled.CreditCard">Mi suscripción</MudButton> }
-                    <p class="cg-team-muted">Cambia la apariencia desde el selector superior. Se guarda por plataforma.</p>
-                </section>
-            </MudItem>
-            <MudItem xs="12" md="6">
-                <section class="cg-team-panel">
-                    <h2>Cambiar contraseña</h2>
-                    <p class="cg-team-muted">Se cerrarán todas tus sesiones al cambiarla.</p>
-                    <MudTextField T="string" @bind-Value="oldPassword" Label="Contraseña actual" InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-3" />
-                    <MudTextField T="string" @bind-Value="newPassword" Label="Nueva contraseña" InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-3" Immediate="true" />
-                    <MudTextField T="string" @bind-Value="confirmation" Label="Confirmar nueva contraseña" InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-3" Immediate="true" Error="@(!string.IsNullOrEmpty(confirmation)&&confirmation!=newPassword)" ErrorText="Las contraseñas no coinciden" />
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" Disabled="@(busy || string.IsNullOrWhiteSpace(oldPassword) || newPassword.Length<8 || newPassword!=confirmation)" OnClick="ChangePassword">Cambiar contraseña</MudButton>
-                </section>
-            </MudItem>
-        </MudGrid>
-        <section class="cg-team-panel mt-4">
-            <h2>Sesiones activas</h2>
-            <p class="cg-team-muted">Revoca cualquier sesión que ya no utilices.</p>
-            @if (loading) { <MudProgressLinear Indeterminate="true" /> }
-            else if (sessions.Length==0) { <p>No hay sesiones para mostrar.</p> }
-            @foreach(var item in sessions)
+        <nav class="cg-team-tabs cg-account-tabs" aria-label="Configuración de cuenta">
+            @foreach (var tab in Tabs)
             {
-                <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-3">
-                    <div><strong>@(item.Current ? "Sesión actual" : "Otra sesión")</strong><p class="cg-team-muted">Inicio (UTC): @item.CreatedAt.ToString("dd/MM/yyyy HH:mm") · Vence: @item.ExpiresAt.ToString("dd/MM/yyyy HH:mm")</p></div>
-                    <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@busy" OnClick="@(() => Revoke(item))">Cerrar sesión</MudButton>
-                </div>
-                <MudDivider />
+                <button type="button" class="cg-team-tab @(activeTab == tab.Id ? "cg-team-tab-active" : "")" aria-pressed="@(activeTab == tab.Id ? "true" : "false")" disabled="@busy" @onclick="() => SelectTab(tab.Id)">
+                    <MudIcon Icon="@tab.Icon" Size="Size.Small" /> <span>@tab.Label</span>
+                </button>
             }
-            <MudButton OnClick="Load" Disabled="@(loading||busy)" StartIcon="@Icons.Material.Filled.Refresh">Actualizar</MudButton>
-        </section>
+        </nav>
+        @if (activeTab == "profile")
+        {
+            <section class="cg-team-panel">
+                <div class="cg-team-panel-head"><div><h2>Datos personales</h2><p class="cg-team-muted">Tu identidad en las empresas a las que perteneces.</p></div><div class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Person" /></div></div>
+                <div class="cg-account-profile">
+                    <div class="cg-account-avatar">@Initials(Session.User?.FullName)</div>
+                    <div class="cg-account-wrap"><h3>@(Session.User?.FullName ?? "")</h3><p class="cg-team-muted">@Session.User?.Email</p></div>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" OnClick="OpenProfile">Editar perfil</MudButton>
+                </div>
+                <div class="cg-account-details">
+                    <div><span class="cg-team-muted">Nombre completo</span><strong>@Session.User?.FullName</strong></div>
+                    <div><span class="cg-team-muted">Correo de acceso</span><strong>@Session.User?.Email</strong></div>
+                </div>
+            </section>
+            <section class="cg-team-panel mt-4">
+                <div class="cg-team-panel-head"><div><h2>Accesos rápidos</h2><p class="cg-team-muted">Gestiona las empresas y servicios asociados a tu cuenta.</p></div></div>
+                <div class="cg-account-links">
+                    <a class="cg-account-link" href="/settings/companies"><div class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Business" /></div><div><strong>Mis empresas</strong><p class="cg-team-muted">Consulta y accede a tus empresas.</p></div><MudIcon Icon="@Icons.Material.Filled.ChevronRight" /></a>
+                    @if (Session.CanManageSubscription)
+                    {
+                        <a class="cg-account-link" href="/settings/subscription"><div class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.CreditCard" /></div><div><strong>Mi suscripción</strong><p class="cg-team-muted">Consulta tu plan y su capacidad.</p></div><MudIcon Icon="@Icons.Material.Filled.ChevronRight" /></a>
+                    }
+                </div>
+            </section>
+        }
+        else if (activeTab == "security")
+        {
+            <section class="cg-team-panel">
+                <div class="cg-team-panel-head"><div><h2>Contraseña y seguridad</h2><p class="cg-team-muted">Protege el acceso a tu cuenta.</p></div><div class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Security" /></div></div>
+                <div class="cg-account-link"><div class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Lock" /></div><div><strong>Contraseña</strong><p class="cg-team-muted">Al cambiarla se cierran todas tus sesiones.</p></div><MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="OpenPassword">Cambiar contraseña</MudButton></div>
+                <div class="cg-account-link mt-3"><div class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Devices" /></div><div><strong>Dispositivos conectados</strong><p class="cg-team-muted">Revisa y cierra sesiones que no reconozcas.</p></div><MudButton Color="Color.Primary" OnClick="@(() => SelectTab("sessions"))">Ver sesiones</MudButton></div>
+            </section>
+        }
+        else if (activeTab == "sessions")
+        {
+            <section class="cg-team-panel">
+                <div class="cg-team-panel-head"><div><h2>Dispositivos y sesiones</h2><p class="cg-team-muted">Consulta dónde has iniciado sesión y cierra los accesos que no utilices.</p></div><MudButton StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(loading || busy)" OnClick="Load">Actualizar</MudButton></div>
+                @if (loading) { <MudProgressLinear Indeterminate="true" /> }
+                else if (!sessionsLoaded) { <MudAlert Severity="Severity.Info">No se dispone de un listado actualizado. Vuelve a cargarlo cuando tengas conexión.</MudAlert> }
+                else
+                {
+                    <div class="cg-account-summary">
+                        <div><span class="cg-team-muted">Sesiones activas</span><strong>@sessions.Length</strong></div>
+                        <div><span class="cg-team-muted">Otras sesiones</span><strong>@sessions.Count(x => !x.Current)</strong></div>
+                    </div>
+                    @if (sessions.FirstOrDefault(x => x.Current) is { } currentRow)
+                    {
+                        <h3 class="cg-account-subheading">Este dispositivo</h3>
+                        @SessionCard(currentRow)
+                    }
+                    <div class="cg-account-section-head"><h3 class="cg-account-subheading">Otros dispositivos o accesos</h3>
+                        @if (sessions.Any(x => !x.Current))
+                        {
+                            <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@busy" OnClick="ConfirmOthers">Cerrar las demás sesiones</MudButton>
+                        }
+                    </div>
+                    @if (!sessions.Any(x => !x.Current))
+                    {
+                        <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" /><strong>No hay otras sesiones activas</strong></div>
+                    }
+                    @foreach (var item in sessions.Where(x => !x.Current)) { @SessionCard(item) }
+                    <p class="cg-team-muted mt-4">Una misma máquina puede tener varias sesiones. Los accesos anteriores sin información de dispositivo se muestran sin identificar. Horas en UTC.</p>
+                }
+            </section>
+        }
+        else
+        {
+            <section class="cg-team-panel">
+                <div class="cg-team-panel-head"><div><h2>Apariencia</h2><p class="cg-team-muted">Personaliza cómo ves ClickGest en esta plataforma.</p></div><div class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Palette" /></div></div>
+                <div class="cg-account-appearance">
+                    <button type="button" class="cg-account-theme-preview cg-account-light" data-cg-theme-option="light" aria-pressed="false"><span class="cg-account-theme-sample"></span><span>Claro</span></button>
+                    <button type="button" class="cg-account-theme-preview cg-account-dark" data-cg-theme-option="dark" aria-pressed="false"><span class="cg-account-theme-sample"></span><span>Oscuro</span></button>
+                    <button type="button" class="cg-account-theme-preview cg-account-system" data-cg-theme-option="system" aria-pressed="false"><span class="cg-account-theme-sample"></span><span>Sistema</span></button>
+                </div>
+                <p class="cg-account-label">Preferencia de @(Platform.Name == "desktop" ? "escritorio" : Platform.Name == "mobile" ? "móvil" : "web")</p>
+                <p class="cg-team-muted mt-3">Web, móvil y escritorio conservan sus preferencias independientes. Los cambios se guardan y sincronizan al recuperar la conexión.</p>
+            </section>
+        }
     }
 </main>
+<MudDialog @bind-Visible="profileDialog" Options="@ModalOptions">
+    <TitleContent>Editar perfil</TitleContent>
+    <DialogContent>
+        <MudTextField T="string" Value="@(Session.User?.Email ?? "")" ReadOnly="true" Label="Correo electrónico" Variant="Variant.Outlined" />
+        <MudTextField T="string" @bind-Value="name" Label="Nombre completo" MaxLength="100" Variant="Variant.Outlined" Class="mt-3" Immediate="true" />
+        @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-3">@error</MudAlert> }
+    </DialogContent>
+    <DialogActions><MudButton Disabled="@busy" OnClick="@(() => profileDialog=false)">Cancelar</MudButton><MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy || string.IsNullOrWhiteSpace(name))" OnClick="SaveName">Guardar cambios</MudButton></DialogActions>
+</MudDialog>
+<MudDialog @bind-Visible="passwordDialog" Options="@ModalOptions">
+    <TitleContent>Cambiar contraseña</TitleContent>
+    <DialogContent>
+        <MudAlert Severity="Severity.Info">Se cerrarán todas tus sesiones, incluida la actual.</MudAlert>
+        <MudTextField T="string" @bind-Value="oldPassword" Label="Contraseña actual" InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-3" />
+        <MudTextField T="string" @bind-Value="newPassword" Label="Nueva contraseña" InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-3" Immediate="true" />
+        <MudTextField T="string" @bind-Value="confirmation" Label="Confirmar nueva contraseña" InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-3" Immediate="true" Error="@(!string.IsNullOrEmpty(confirmation)&&confirmation!=newPassword)" ErrorText="Las contraseñas no coinciden" />
+        <p class="cg-team-muted mt-2">Mínimo 8 caracteres.</p>
+        @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-3">@error</MudAlert> }
+    </DialogContent>
+    <DialogActions><MudButton Disabled="@busy" OnClick="ClosePassword">Cancelar</MudButton><MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy || string.IsNullOrWhiteSpace(oldPassword) || newPassword.Length<8 || newPassword!=confirmation)" OnClick="ChangePassword">Cambiar contraseña</MudButton></DialogActions>
+</MudDialog>
+<MudDialog @bind-Visible="revokeDialog" Options="@ModalOptions">
+    <TitleContent>@(revokeOthers ? "Cerrar las demás sesiones" : "Cerrar sesión")</TitleContent>
+    <DialogContent>
+        <p>@(revokeOthers ? "Se cerrarán todos tus otros accesos a ClickGest. Tu sesión actual seguirá abierta." : selected?.Current == true ? "Se cerrará tu sesión actual y volverás al inicio de sesión." : "Se cerrará el acceso seleccionado. No se cerrará tu sesión actual.")</p>
+        @if (!revokeOthers && selected is not null) { <p class="cg-team-muted mt-2">@DeviceTitle(selected)</p> }
+        @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-3">@error</MudAlert> }
+    </DialogContent>
+    <DialogActions><MudButton Disabled="@busy" OnClick="@(() => revokeDialog=false)">Cancelar</MudButton><MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="@busy" OnClick="Revoke">Confirmar cierre</MudButton></DialogActions>
+</MudDialog>
 @code {
-    private sealed record SessionRow(Guid Id, DateTime CreatedAt, DateTime ExpiresAt, bool Current);
+    private sealed record SessionRow(Guid Id, DateTime CreatedAt, DateTime ExpiresAt, bool Current, string? ClientPlatform, string? ClientOs, string? ClientBrowser, DateTime? StartedAt);
+    private sealed record Tab(string Id, string Label, string Icon);
+    private static readonly Tab[] Tabs = [new("profile","Perfil",Icons.Material.Filled.Person),new("security","Seguridad",Icons.Material.Filled.Lock),new("sessions","Sesiones",Icons.Material.Filled.Devices),new("preferences","Preferencias",Icons.Material.Filled.Settings)];
+    private static readonly DialogOptions ModalOptions = new() { MaxWidth=MaxWidth.Small,FullWidth=true,BackdropClick=false,CloseOnEscapeKey=false };
     private SessionRow[] sessions=[];
-    private string name="",oldPassword="",newPassword="",confirmation="";
+    private string activeTab="profile",name="",oldPassword="",newPassword="",confirmation="";
     private string? error,notice;
-    private bool busy, loading;
+    private bool busy, loading, sessionsLoaded,profileDialog,passwordDialog,revokeDialog,revokeOthers;
+    private SessionRow? selected;
     private Guid userId;
     protected override async Task OnInitializedAsync()
     {
         await Session.GetAuthenticationStateAsync();
         userId=Session.User?.Id??Guid.Empty; name=Session.User?.FullName??"";
-        if (!Session.IsBillingOnly) await Load();
     }
+    private async Task SelectTab(string id)
+    {
+        activeTab=id;error=notice=null;
+        if(id=="sessions") await Load();
+    }
+    private static string Initials(string? value) => string.Concat((value??"").Split(' ',StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x=>x[0])).ToUpperInvariant() is { Length: >0 } initials ? initials : "CG";
+    private static string DeviceTitle(SessionRow row) => row.ClientPlatform switch
+    {
+        "web" => row.ClientBrowser is { } browser ? $"{browser} · Web" : "Navegador web",
+        "mobile" => "Aplicación móvil",
+        "desktop" => "Aplicación de escritorio",
+        _ => "Dispositivo no identificado"
+    };
+    private static string DeviceIcon(SessionRow row) => row.ClientPlatform switch { "web" => Icons.Material.Filled.Language, "mobile" => Icons.Material.Filled.Smartphone, "desktop" => Icons.Material.Filled.Computer, _ => Icons.Material.Filled.Devices };
+    private static string DateLabel(DateTime date) => date.ToString("dd/MM/yyyy · HH:mm");
+    private RenderFragment SessionCard(SessionRow row) => @<div class="cg-account-session @(row.Current ? "cg-account-current" : "")">
+        <div class="cg-account-device"><div class="cg-team-section-icon"><MudIcon Icon="@DeviceIcon(row)" /></div>
+            <div class="cg-account-wrap"><strong>@DeviceTitle(row)</strong>
+                <p class="cg-team-muted">@(row.ClientOs ?? "Sistema no identificado")</p>
+                @if (row.Current) { <span class="cg-account-active">Sesión actual</span> }
+            </div>
+        </div>
+        <div class="cg-account-dates"><div><span class="cg-team-muted">@(row.StartedAt.HasValue ? "Inicio de sesión" : "Registro de sesión")</span><strong>@DateLabel(row.StartedAt ?? row.CreatedAt)</strong></div><div><span class="cg-team-muted">Vencimiento</span><strong>@DateLabel(row.ExpiresAt)</strong></div></div>
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@busy" OnClick="@(() => Confirm(row))">@(row.Current ? "Cerrar mi sesión" : "Cerrar sesión")</MudButton>
+    </div>;
     private async Task Load()
     {
-        loading=true;
-        try { using var r=await Session.SendAsync(HttpMethod.Get,"api/me/sessions",expectedUserId:userId); r.EnsureSuccessStatusCode(); sessions=await r.Content.ReadFromJsonAsync<SessionRow[]>()??[]; }
+        loading=true; sessionsLoaded=false; error=null;
+        try { using var r=await Session.SendAsync(HttpMethod.Get,"api/me/sessions",expectedUserId:userId); r.EnsureSuccessStatusCode(); sessions=await r.Content.ReadFromJsonAsync<SessionRow[]>()??[]; sessionsLoaded=true; }
         catch { error="No se pudieron cargar las sesiones. Comprueba tu conexión."; }
         finally { loading=false; }
     }
+    private void OpenProfile(){error=notice=null;name=Session.User?.FullName??"";profileDialog=true;}
+    private void OpenPassword(){error=notice=null;oldPassword=newPassword=confirmation="";passwordDialog=true;}
+    private void ClosePassword(){oldPassword=newPassword=confirmation="";passwordDialog=false;error=null;}
     private async Task SaveName()
     {
         busy=true; error=null; notice=null;
-        try { await Session.UpdateDisplayNameAsync(name.Trim(),userId); notice="Datos guardados."; }
+        try { await Session.UpdateDisplayNameAsync(name.Trim(),userId); profileDialog=false; notice="Datos guardados."; }
         catch { error="No se pudieron guardar los cambios."; }
         finally { busy=false; }
     }
@@ -98,16 +205,20 @@
         catch { error="No se pudo confirmar el cambio. Si se realizó, inicia sesión con la nueva contraseña."; }
         finally { oldPassword=newPassword=confirmation=""; busy=false; }
     }
-    private async Task Revoke(SessionRow row)
+    private void Confirm(SessionRow row){selected=row;revokeOthers=false;error=notice=null;revokeDialog=true;}
+    private void ConfirmOthers(){selected=null;revokeOthers=true;error=notice=null;revokeDialog=true;}
+    private async Task Revoke()
     {
-        busy=true; error=null;
+        if (!revokeOthers && selected is null) return;
+        busy=true; error=notice=null;
         try
         {
-            using var r=await Session.SendAsync(HttpMethod.Delete,$"api/me/sessions/{row.Id}",expectedUserId:userId); r.EnsureSuccessStatusCode();
-            if (row.Current) { await Session.ForgetRevokedSessionAsync(); Nav.NavigateTo("/login"); }
-            else await Load();
+            using var r=await Session.SendAsync(HttpMethod.Delete,revokeOthers?"api/me/sessions/others":$"api/me/sessions/{selected!.Id}",expectedUserId:userId); r.EnsureSuccessStatusCode();
+            revokeDialog=false;
+            if (selected?.Current==true) { await Session.ForgetRevokedSessionAsync(); Nav.NavigateTo("/login"); }
+            else { await Load(); notice="Sesiones cerradas correctamente."; }
         }
-        catch { error="No se pudo confirmar el cierre de sesión."; }
+        catch { error="No se pudo confirmar el cierre de sesión. Comprueba tu conexión y actualiza el listado."; }
         finally { busy=false; }
     }
 }

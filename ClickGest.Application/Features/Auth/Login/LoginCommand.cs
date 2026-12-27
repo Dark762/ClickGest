@@ -19,7 +19,7 @@ namespace ClickGest.Application.Features.Auth.Login
         Guid? TenantId = null,
         string? IpAddress = null,
         string? UserAgent = null,
-        bool CompanyAccess = false) : IRequest<Result<LoginResponse>>;
+        bool CompanyAccess = false, string? ClientPlatform = null, string? ClientOs = null, string? ClientBrowser = null) : IRequest<Result<LoginResponse>>;
 
     public sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
     {
@@ -159,7 +159,11 @@ namespace ClickGest.Application.Features.Auth.Login
                 RefreshTokenExpiresAt = refresh.ExpiresAt,
                 CreatedAt = now,
                 IpAddress = Truncate(request.IpAddress, 64),
-                UserAgent = Truncate(request.UserAgent, 512)
+                UserAgent = Truncate(request.UserAgent, 512),
+                SessionFamilyId = sessionId, SessionStartedAt = now,
+                ClientPlatform = Allowed(request.ClientPlatform, "web", "mobile", "desktop"),
+                ClientOs = Allowed(request.ClientOs, "Windows", "macOS", "Linux", "Android", "iOS"),
+                ClientBrowser = Allowed(request.ClientBrowser, "Chrome", "Edge", "Firefox", "Safari", "Opera")
             };
 
             await _uow.BeginTransactionAsync();
@@ -216,7 +220,11 @@ namespace ClickGest.Application.Features.Auth.Login
                 {
                     Id = id, UserId = user.Id, TenantId = null, RefreshTokenHash = refresh.Hash,
                     RefreshTokenExpiresAt = refresh.ExpiresAt, CreatedAt = now,
-                    IpAddress = Truncate(request.IpAddress, 64), UserAgent = Truncate(request.UserAgent, 512)
+                    IpAddress = Truncate(request.IpAddress, 64), UserAgent = Truncate(request.UserAgent, 512),
+                SessionFamilyId = id, SessionStartedAt = now,
+                ClientPlatform = Allowed(request.ClientPlatform, "web", "mobile", "desktop"),
+                ClientOs = Allowed(request.ClientOs, "Windows", "macOS", "Linux", "Android", "iOS"),
+                ClientBrowser = Allowed(request.ClientBrowser, "Chrome", "Edge", "Firefox", "Safari", "Opera")
                 }, _uow.Transaction);
                 await _uow.UserSessions.AuditPlatformSessionAsync(user.Id, id, "session-login", _uow.Transaction);
                 await _uow.CommitAsync();
@@ -226,6 +234,8 @@ namespace ClickGest.Application.Features.Auth.Login
                 refresh.Value, refresh.ExpiresAt, new(user.Id, user.Email, user.FullName), null,
                 Array.Empty<TenantOption>(), IsPlatformSession: true));
         }
+
+        private static string? Allowed(string? value, params string[] choices) => choices.Contains(value, StringComparer.Ordinal) ? value : null;
 
         private static string? Truncate(string? value, int maxLength) =>
             value is null ? null : value.Length <= maxLength ? value : value[..maxLength];
