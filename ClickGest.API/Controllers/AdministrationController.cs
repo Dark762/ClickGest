@@ -45,7 +45,7 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
         if (string.IsNullOrWhiteSpace(request.Email) || request.Email.Length > 150 || !new EmailAddressAttribute().IsValid(request.Email.Trim())) return BadRequest();
         if (!delivery.IsConfigured) return StatusCode(503, new ProblemDetails { Title = "El correo no está configurado." });
         var attempt = await store.InviteAsync(tenant.TenantId, tenant.UserId, request);
-        if (attempt.Issue is InvitationIssue.CapacityReached or InvitationIssue.SubscriptionUnavailable)
+        if (attempt.Issue is InvitationIssue.CapacityReached or InvitationIssue.SubscriptionUnavailable or InvitationIssue.AlreadyMember or InvitationIssue.AlreadyPending)
             return InvitationConflict(attempt.Issue);
         if (attempt.Invitation is not { } result) return NotFound();
         try
@@ -82,13 +82,15 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     }
     private IActionResult InvitationConflict(InvitationIssue issue)
     {
-        var capacity = issue == InvitationIssue.CapacityReached;
-        var problem = new ProblemDetails
+        var (code, title) = issue switch
         {
-            Status = StatusCodes.Status409Conflict,
-            Title = capacity ? "La empresa no dispone de plazas de usuario." : "La suscripción de la empresa no está activa."
+            InvitationIssue.CapacityReached => ("invitation_capacity_reached", "La empresa no dispone de plazas de usuario."),
+            InvitationIssue.AlreadyMember => ("invitation_already_member", "Este usuario ya pertenece a tu empresa. Puedes cambiar su rol desde la pestaña Usuarios."),
+            InvitationIssue.AlreadyPending => ("invitation_already_pending", "Este correo ya tiene una invitación pendiente en tu empresa. Espera a que la acepte o cancela la invitación anterior para enviar una nueva."),
+            _ => ("invitation_subscription_unavailable", "La suscripción de la empresa no está activa.")
         };
-        problem.Extensions["code"] = capacity ? "invitation_capacity_reached" : "invitation_subscription_unavailable";
+        var problem = new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = title };
+        problem.Extensions["code"] = code;
         return Conflict(problem);
     }
 

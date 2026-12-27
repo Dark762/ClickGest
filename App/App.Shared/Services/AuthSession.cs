@@ -16,6 +16,8 @@ public sealed record InvitationProblem(string? Code)
     };
     public string SenderMessage => Code switch
     {
+        "invitation_already_member" => "Este usuario ya pertenece a tu empresa. Puedes cambiar su rol desde la pestaña Usuarios.",
+        "invitation_already_pending" => "Este correo ya tiene una invitación pendiente en tu empresa. Espera a que la acepte o cancela la invitación anterior para enviar una nueva.",
         "invitation_capacity_reached" => "No hay plazas disponibles en tu plan. Las personas del equipo y las invitaciones pendientes ocupan plazas. Cancela una invitación pendiente, libera una plaza o solicita un cambio de plan.",
         "invitation_subscription_unavailable" => "No se puede enviar la invitación porque la suscripción no está activa. Contacta con el administrador de la plataforma.",
         _ => "No se puede enviar la invitación en este momento."

@@ -354,7 +354,10 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var item = Assert.Single(invitations, x => x.Email == "viewer@example.com");
         Assert.Equal(roleId, item.RoleId);
         Assert.Equal(sent.Id, item.Id);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = "viewer@example.com", RoleId = roleId })).StatusCode);
+        using var duplicate = await client.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = " VIEWER@example.com ", RoleId = employee.Id });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Contains("invitation_already_pending", await duplicate.Content.ReadAsStringAsync());
+        Assert.Equal(code.Code, mail.Messages["viewer@example.com"].Code);
         Assert.Equal("PENDING", item.Status);
         Assert.Equal(TimeSpan.Zero, item.ExpiresAt.Offset);
         Assert.True(item.ExpiresAt > DateTimeOffset.UtcNow);
@@ -372,6 +375,12 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept", acceptance)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/preview", new { Token = code.Code })).StatusCode);
         var viewer = await Login(anon, "viewer@example.com", newCredential);
+        using var existingMember = await client.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = " VIEWER@example.com ", RoleId = employee.Id });
+        Assert.Equal(HttpStatusCode.Conflict, existingMember.StatusCode);
+        Assert.Contains("invitation_already_member", await existingMember.Content.ReadAsStringAsync());
+        Assert.Equal(code.Code, mail.Messages["viewer@example.com"].Code);
+        Assert.Equal(roleId, viewer.Tenant!.RoleId);
+        Assert.Single((await client.GetFromJsonAsync<ListedInvitation[]>("/api/tenant/admin/invitations"))!, i => i.Email == "viewer@example.com");
         using var limited = factory.CreateClient(); Authenticate(limited, viewer);
         Assert.Equal(HttpStatusCode.OK, (await limited.GetAsync("/api/tenant/roles")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await limited.PostAsJsonAsync("/api/tenant/admin/roles", new { Name = "Escalate", Permissions = new[] { "roles.manage" } })).StatusCode);
@@ -430,6 +439,20 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(2, await c.ExecuteScalarAsync<int>("""
             SELECT count(*)::int FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id WHERE u.email='inv-session-b@example.com'
             """));
+        // The same recipient can have a live invitation from each unrelated tenant.
+        await c.ExecuteAsync("UPDATE Management.customers SET plan_id='premium' WHERE contact_email='inv-session-b@example.com'");
+        var otherCatalog = await recipient.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
+        var otherEmployee = Assert.Single(otherCatalog!.Roles, r => r.TemplateCode == "employee");
+        const string sharedEmail = "inv-shared@example.com";
+        Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = sharedEmail, RoleId = employee.Id })).StatusCode);
+        var firstLink = mail.Messages[sharedEmail].Code;
+        Assert.Equal(HttpStatusCode.Created, (await recipient.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = sharedEmail, RoleId = otherEmployee.Id })).StatusCode);
+        var secondLink = mail.Messages[sharedEmail].Code;
+        Assert.NotEqual(firstLink, secondLink);
+        Assert.Equal("INV-SESSION-A", (await Preview(anon, firstLink)).CompanyName);
+        Assert.Equal("INV-SESSION-B", (await Preview(anon, secondLink)).CompanyName);
+        Assert.Equal(2, await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.user_invitations WHERE email=@email AND status_id='PENDING'", new { email = sharedEmail }));
+
         // Expired, canceled and legacy shared codes cannot reveal account metadata.
         foreach (var state in new[] { "expired", "canceled", "legacy" })
         {
@@ -438,7 +461,13 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
             if (state == "expired") await c.ExecuteAsync("UPDATE Security.user_invitations SET created_at=now()-interval '2 days',expires_at=now()-interval '1 minute' WHERE email=@email", new { email });
             if (state == "canceled") await c.ExecuteAsync("UPDATE Security.user_invitations SET status_id='CANCELED' WHERE email=@email", new { email });
             if (state == "legacy") await c.ExecuteAsync("UPDATE Security.user_invitations SET delivered_by_email=false WHERE email=@email", new { email });
-            Assert.Equal(HttpStatusCode.NotFound, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/preview", new { Token = mail.Messages[email].Code })).StatusCode);
+            var oldLink = mail.Messages[email].Code;
+            Assert.Equal(HttpStatusCode.NotFound, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/preview", new { Token = oldLink })).StatusCode);
+            if (state is "expired" or "canceled")
+            {
+                Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = email, RoleId = employee.Id })).StatusCode);
+                Assert.NotEqual(oldLink, mail.Messages[email].Code);
+            }
         }
     }
 

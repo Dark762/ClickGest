@@ -2,7 +2,7 @@ namespace ClickGest.Application.Features.Administration;
 
 public sealed record MemberDto(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName);
 public sealed record InvitationDto(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
-public enum InvitationIssue { None, Invalid, SubscriptionUnavailable, CapacityReached }
+public enum InvitationIssue { None, Invalid, SubscriptionUnavailable, CapacityReached, AlreadyMember, AlreadyPending }
 public sealed record InviteAttempt(InviteResult? Invitation, InvitationIssue Issue);
 public sealed record InvitationPreviewResult(InvitationPreviewDto? Preview, InvitationIssue Issue);
 public sealed record InviteResult(Guid Id, string Token, DateTimeOffset ExpiresAt);

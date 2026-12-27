@@ -329,12 +329,16 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         var max = await LockInvitationPlanAsync(c, tx, tenantId);
         if (max is null) return new(null, InvitationIssue.SubscriptionUnavailable);
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        // Membership takes precedence over a historical or still-pending invitation.
+        // Both checks are scoped to this tenant, under the customer lock.
         if (await c.ExecuteScalarAsync<bool>("""
             SELECT EXISTS(SELECT 1 FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id
                  WHERE tu.tenant_id=@TenantId AND lower(btrim(u.email))=@Email)
-                OR EXISTS(SELECT 1 FROM Security.user_invitations i WHERE i.tenant_id=@TenantId
+            """, new { TenantId = tenantId, Email = normalizedEmail }, tx)) return new(null, InvitationIssue.AlreadyMember);
+        if (await c.ExecuteScalarAsync<bool>("""
+            SELECT EXISTS(SELECT 1 FROM Security.user_invitations i WHERE i.tenant_id=@TenantId
                  AND lower(btrim(i.email))=@Email AND i.status_id='PENDING' AND i.expires_at>now())
-            """, new { TenantId = tenantId, Email = normalizedEmail }, tx)) return new(null, InvitationIssue.Invalid);
+            """, new { TenantId = tenantId, Email = normalizedEmail }, tx)) return new(null, InvitationIssue.AlreadyPending);
         var roleValid = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.roles WHERE id=@RoleId AND tenant_id=@TenantId AND is_active AND name<>'Owner')", new { request.RoleId, TenantId = tenantId }, tx);
         if (!roleValid) return new(null, InvitationIssue.Invalid);
         // A pending, unexpired invitation reserves a seat until acceptance, cancellation or expiry.

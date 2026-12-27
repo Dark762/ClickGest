@@ -348,7 +348,11 @@
                                 <MudAlert Severity="Severity.Info">No hay perfiles activos disponibles para invitar. Actualiza el catálogo o contacta con el propietario.</MudAlert>
 
                             }
-                            <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" Variant="Variant.Outlined" Immediate="true" MaxLength="150" Disabled="@(busy || loading)" />
+                            <MudTextField T="string" Value="@email" ValueChanged="ChangeInvitationEmail" Label="Correo electrónico" InputType="InputType.Email" Variant="Variant.Outlined" Immediate="true" MaxLength="150" Disabled="@(busy || loading)" />
+                            @if (invitationWarning is not null)
+                            {
+                                <MudAlert Severity="Severity.Info" role="status">@invitationWarning</MudAlert>
+                            }
                             <MudSelect T="Guid?" @bind-Value="inviteRoleId" Label="Rol" Variant="Variant.Outlined" Disabled="@(busy || loading || !AssignableRoles.Any())">
                                 @foreach (var role in AssignableRoles)
                                 {
@@ -394,7 +398,13 @@
     private Guid? inviteRoleId, assignmentRoleId, editingRoleId, viewRoleId;
     private Member? editingMember, removingMember;
     private Invitation? cancellingInvitation;
-    private string? error, notice;
+    private string? error, notice, invitationWarning;
+
+    private void ChangeInvitationEmail(string value)
+    {
+        email = value;
+        invitationWarning = null;
+    }
     private bool busy, loading, loaded, roleEditor, fresh;
 
     private bool IsOwner => Session.Tenant?.RoleName == "Owner";
@@ -502,7 +512,7 @@
         if (!CanRead) return;
         loading = true;
         fresh = false;
-        error = null;
+        error = invitationWarning = null;
         try
         {
             var nextMembers = CanReadUsers ? await Session.GetAsync<Member[]>("api/tenant/admin/members") : Array.Empty<Member>();
@@ -559,14 +569,19 @@
     {
         if (busy || loading || !fresh || !CanManageUsers || !ValidInvitation) return;
         busy = true;
-        error = notice = null;
+        error = notice = invitationWarning = null;
         try
         {
             using var response = await Session.SendAsync(HttpMethod.Post, "api/tenant/admin/invitations", new { Email = email.Trim(), RoleId = inviteRoleId!.Value });
             if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
             {
                 var problem = await response.Content.ReadFromJsonAsync<InvitationProblem>();
-                error = (problem ?? new InvitationProblem(null)).SenderMessage;
+                var message = (problem ?? new InvitationProblem(null)).SenderMessage;
+                if (problem?.Code is "invitation_already_member" or "invitation_already_pending")
+                    invitationWarning = message;
+                else
+                    error = message;
+                // Expected conflicts do not invalidate the current list or require a reload.
                 return;
             }
             if (response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable)
