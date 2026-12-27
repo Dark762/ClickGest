@@ -458,6 +458,15 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(path,new { UserId=recipientId,Password=TestCredential() })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,(await owner.PutAsJsonAsync($"/api/tenant/admin/members/{recipientId}/role",new { RoleId=ownerRole.Id })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await owner.PostAsJsonAsync(path,new { UserId=recipientId,Password=ownerPassword })).StatusCode);
+        var canceledCode=mail.Messages[recipientEmail].Code;
+        var canceledId=await c.ExecuteScalarAsync<Guid>("SELECT id FROM Security.ownership_transfers WHERE recipient_id=@recipientId AND status='PENDING'",new { recipientId });
+        Assert.Equal(HttpStatusCode.NoContent,(await recipient.DeleteAsync(path+"/"+canceledId)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await recipient.PostAsJsonAsync(path+"/accept",new { Token=canceledCode,Password=recipientPassword })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PostAsJsonAsync(path,new { UserId=recipientId,Password=ownerPassword })).StatusCode);
+        var expiredCode=mail.Messages[recipientEmail].Code;
+        await c.ExecuteAsync("UPDATE Security.ownership_transfers SET expires_at=now()-interval '1 minute' WHERE recipient_id=@recipientId AND status='PENDING'",new { recipientId });
+        Assert.Equal(HttpStatusCode.Conflict,(await recipient.PostAsJsonAsync(path+"/accept",new { Token=expiredCode,Password=recipientPassword })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PostAsJsonAsync(path,new { UserId=recipientId,Password=ownerPassword })).StatusCode);
         var mailItem=mail.Messages[recipientEmail];Assert.Equal("ownership_transfer",mailItem.Purpose);
         var requestId=await c.ExecuteScalarAsync<Guid>("SELECT id FROM Security.ownership_transfers WHERE recipient_id=@recipientId AND status='PENDING'",new { recipientId });
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(path+"/accept",new { Token=mailItem.Code,Password=ownerPassword })).StatusCode);

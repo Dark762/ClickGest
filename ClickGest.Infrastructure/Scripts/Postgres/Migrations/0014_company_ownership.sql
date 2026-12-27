@@ -12,8 +12,8 @@ CREATE TABLE Security.ownership_transfers (
 );
 CREATE UNIQUE INDEX ux_ownership_pending ON Security.ownership_transfers(tenant_id) WHERE status='PENDING';
 -- Preserve existing read-only administrators as a custom role so migration does not silently elevate them.
-INSERT INTO Security.roles(tenant_id,name,description)
-SELECT tenant_id,'CG:LegacyAdministrator','Acceso anterior: consulta de equipo y roles. El propietario puede asignar el nuevo perfil Administrador.'
+INSERT INTO Security.roles(tenant_id,name,description,is_active)
+SELECT tenant_id,'CG:LegacyAdministrator','Acceso anterior: consulta de equipo y roles. El propietario puede asignar el nuevo perfil Administrador.',is_active
 FROM Security.roles r WHERE template_code='administrator' AND (EXISTS(SELECT 1 FROM Security.tenant_users m WHERE m.role_id=r.id AND m.tenant_id=r.tenant_id) OR EXISTS(SELECT 1 FROM Security.user_invitations i WHERE i.role_id=r.id AND i.tenant_id=r.tenant_id AND i.status_id='PENDING'))
 ON CONFLICT (tenant_id,name) DO NOTHING;
 INSERT INTO Security.role_permissions(role_id,permission_id)
