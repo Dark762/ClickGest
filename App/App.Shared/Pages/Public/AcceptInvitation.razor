@@ -106,7 +106,7 @@
                                           ErrorText="@(string.IsNullOrEmpty(confirmation) ? "Confirma tu contraseña." : "Las contraseñas no coinciden.")" />
                             <div class="cg-invite-password-hints">
                                 <span class="@HintClass(ValidPassword)">
-                                    <MudIcon Icon="@(ValidPassword ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.InfoOutlined)" Size="Size.Small" />
+                                    <MudIcon Icon="@(ValidPassword ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Info)" Size="Size.Small" />
                                     Mínimo 8 caracteres
                                 </span>
                                 @if (!string.IsNullOrEmpty(confirmation) && ValidConfirmation)
