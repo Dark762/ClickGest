@@ -56,7 +56,7 @@ public sealed class AuthHandlerTests
         users.Setup(u => u.GetCredentialsByEmailAsync(user.Email)).ReturnsAsync(user);
         hasher.Setup(h => h.Verify(It.IsAny<string>(), It.IsAny<string>())).Returns(true);
         memberships.Setup(m => m.GetMembershipsByUserIdAsync(user.Id)).ReturnsAsync(new[] { new TenantMembership(Guid.NewGuid(), "A", Guid.NewGuid(), "Owner", true, true) });
-        var handler = new LoginCommandHandler(uow.Object, hasher.Object, tokens.Object, TimeProvider.System, NullLogger<LoginCommandHandler>.Instance, config);
+        var handler = new LoginCommandHandler(uow.Object, hasher.Object, tokens.Object, TimeProvider.System, NullLogger<LoginCommandHandler>.Instance, config, administration.Object);
         var result = await handler.Handle(new LoginCommand(user.Email, "fixture", Guid.NewGuid()), CancellationToken.None);
         Assert.Equal(AuthErrors.TenantNotMember.Code, result.Error.Code);
         sessions.Verify(s => s.AddAsync(It.IsAny<UserSession>(), It.IsAny<IDbTransaction?>()), Times.Never);
