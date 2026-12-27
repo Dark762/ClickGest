@@ -43,6 +43,7 @@ public interface IAdministrationStore
     Task<bool> IsPlatformAdminAsync(Guid userId);
     Task<IReadOnlyList<CustomerAdminDto>> GetCustomersAsync(Guid actor, int offset);
     Task<IReadOnlyList<PlanDto>> GetPlansAsync(Guid actor);
+    Task<IReadOnlyList<BillingPlan>> GetPublicPlansAsync();
     Task<bool> SetSubscriptionAsync(Guid actor, Guid customerId, SetSubscriptionRequest request);
     Task<bool> SetCustomerStatusAsync(Guid actor, Guid customerId, bool active);
     Task<IReadOnlyList<MemberDto>> GetMembersAsync(Guid tenantId);
