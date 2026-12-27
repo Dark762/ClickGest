@@ -145,13 +145,12 @@ function Invoke-Init {
             throw "No se pudo crear la base '$database'."
         }
 
-        Invoke-PsqlFile $bootstrapSql
-
-        if (Test-Path $migrationsDir) {
-            Get-ChildItem $migrationsDir -Filter '*.sql' |
-                Sort-Object Name |
-                ForEach-Object { Invoke-PsqlFile $_.FullName }
-        }
+        $previousConnection = $env:ConnectionStrings__clickgest
+        try {
+            $env:ConnectionStrings__clickgest = "Host=localhost;Port=$Port;Database=$database;Username=$dbUser;Password=${dbPassword}"
+            & dotnet run --project (Join-Path $repoRoot 'ClickGest.API\ClickGest.API.csproj') -- --cg-init-db
+            if ($LASTEXITCODE -ne 0) { throw 'No se pudo inicializar la base. No se repite el bootstrap de forma automática.' }
+        } finally { $env:ConnectionStrings__clickgest = $previousConnection }
     }
     finally {
         $env:PGPASSWORD = $previousPassword
@@ -222,25 +221,6 @@ function Invoke-Reset {
     Invoke-Init
 }
 
-function Set-JsonValue([string]$path, [string]$property, [string]$value) {
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-        throw "No existe el archivo de configuracion: $path"
-    }
-
-    $content = [IO.File]::ReadAllText($path)
-    $pattern = '(?m)^(\s*"' + [regex]::Escape($property) + '"\s*:\s*")[^"]*(")'
-    if (-not [regex]::IsMatch($content, $pattern)) {
-        throw "No se encontro '$property' en $path"
-    }
-
-    $evaluator = [System.Text.RegularExpressions.MatchEvaluator] {
-        param($match)
-        return $match.Groups[1].Value + $value + $match.Groups[2].Value
-    }
-    $updated = [regex]::Replace($content, $pattern, $evaluator)
-    [IO.File]::WriteAllText($path, $updated, (New-Object System.Text.UTF8Encoding($false)))
-}
-
 function New-JwtSigningKey {
     $bytes = New-Object byte[] 48
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
@@ -256,30 +236,21 @@ function Invoke-Settings {
     $dbPassword = (Get-Content $passwordFile -Raw).Trim()
     $connectionString = "Host=localhost;Port=$Port;Database=$database;Username=$dbUser;Password=${dbPassword}"
 
-    $apiSettings = Join-Path $repoRoot 'ClickGest.Shared\Configuration\API\appsettings.json'
-    $appHostSettings = Join-Path $repoRoot 'ClickGest.Shared\Configuration\AppHost\appsettings.json'
-
-    $signingKey = $null
-    try {
-        $existing = Get-Content -LiteralPath $apiSettings -Raw | ConvertFrom-Json
-        $candidate = [string]$existing.Authentication.Jwt.SigningKey
-        if ($candidate.Length -ge 32 -and $candidate -notlike 'CHANGE_ME*') {
-            $signingKey = $candidate
-        }
-    }
-    catch {
-        Write-Warning 'No se pudo leer la configuracion de API; se generara una clave JWT nueva.'
-    }
-
-    if (-not $signingKey) {
-        $signingKey = New-JwtSigningKey
-    }
-
-    Set-JsonValue $appHostSettings 'clickgest' $connectionString
-    Set-JsonValue $apiSettings 'clickgest' $connectionString
-    Set-JsonValue $apiSettings 'SigningKey' $signingKey
-
-    Write-Host 'Configuracion actualizada en ClickGest.Shared/Configuration/{AppHost,API}/appsettings.json (valores ocultos). Reinicia AppHost para aplicarla.'
+    $apiProject = Join-Path $repoRoot 'ClickGest.API\ClickGest.API.csproj'
+    $appHostProject = Join-Path $repoRoot 'ClickGest.AppHost\ClickGest.AppHost.csproj'
+    # Capture existing User Secrets without displaying values.
+    $existing = @(& dotnet user-secrets list --project $apiProject)
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar User Secrets de API.' }
+    $entry = $existing | Where-Object { $_ -match '^Authentication:Jwt:SigningKey\s*=' } | Select-Object -First 1
+    $signingKey = if ($entry) { ($entry -split '\s*=\s*', 2)[1] } else { New-JwtSigningKey }
+    if ($signingKey.Length -lt 32 -or $signingKey -like 'CHANGE_ME*') { $signingKey = New-JwtSigningKey }
+    @{ 'ConnectionStrings:clickgest' = $connectionString; 'Authentication:Jwt:SigningKey' = $signingKey } |
+        ConvertTo-Json -Compress | & dotnet user-secrets set --project $apiProject | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo configurar User Secrets de API.' }
+    @{ 'ConnectionStrings:clickgest' = $connectionString } |
+        ConvertTo-Json -Compress | & dotnet user-secrets set --project $appHostProject | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo configurar User Secrets de AppHost.' }
+    Write-Host 'User Secrets configurados (valores ocultos). Reinicia AppHost para aplicarlos.'
 }
 
 function Invoke-Secrets {

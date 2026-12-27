@@ -76,6 +76,92 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     }
     private static void Authenticate(HttpClient c, LoginResponse r) => c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", r.AccessToken);
     [Fact]
+    public async Task AccountCompanyCapacityAndPasswordRevocationAreScoped()
+    {
+        await using var factory=Factory(); using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"MULTI-PRIMARY","multi-primary@example.com",credential);
+        await Register(anon,"MULTI-OTHER","multi-other@example.com",credential);
+        using var owner=factory.CreateClient(); using var other=factory.CreateClient();
+        Authenticate(owner,await Login(anon,"multi-primary@example.com",credential));
+        Authenticate(other,await Login(anon,"multi-other@example.com",credential));
+        using var ping=await anon.GetAsync("/api/public/connectivity");
+        Assert.Equal(HttpStatusCode.NoContent,ping.StatusCode);
+        Assert.True(ping.Headers.CacheControl?.NoStore == true);
+        var request=new Business("Segunda empresa","NIF","MULTI-SECOND");
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync("/api/me/companies",request)).StatusCode);
+        await using(var c=new NpgsqlConnection(db.ConnectionString))
+            await c.ExecuteAsync("UPDATE Management.customers SET plan_id='premium' WHERE contact_email='multi-primary@example.com'");
+        using var created=await owner.PostAsJsonAsync("/api/me/companies",request);
+        Assert.Equal(HttpStatusCode.Created,created.StatusCode);
+        var result=await created.Content.ReadFromJsonAsync<CompanyCreation>();
+        Assert.NotNull(result); Assert.NotNull(result.Id);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync("/api/me/companies",request)).StatusCode);
+        var companies=await owner.GetFromJsonAsync<MyCompany[]>("/api/me/companies");
+        Assert.Equal(2,companies!.Length);
+        using var billing=await owner.GetAsync("/api/tenant/subscription");
+        Assert.Equal(HttpStatusCode.OK,billing.StatusCode);
+        using var billingJson=System.Text.Json.JsonDocument.Parse(await billing.Content.ReadAsStringAsync());
+        Assert.Contains(billingJson.RootElement.GetProperty("events").EnumerateArray(),x=>x.GetProperty("planId").GetString()=="premium");
+        Assert.Contains(companies,x=>x.Id==result.Id&&x.Available);
+        using var renamed=await owner.PutAsJsonAsync("/api/me/companies/current",new CompanyDetailsUpdate("Empresa principal editada","Razón de prueba","Dirección de prueba","28001"));
+        Assert.Equal(HttpStatusCode.NoContent,renamed.StatusCode);
+        var edited=await owner.GetFromJsonAsync<CompanyDetails>("/api/me/companies/current");
+        Assert.Equal("Empresa principal editada",edited!.Name);
+        var otherDetails=await other.GetFromJsonAsync<CompanyDetails>("/api/me/companies/current");
+        Assert.NotEqual(edited.Id,otherDetails!.Id);
+        var otherCompanies=await other.GetFromJsonAsync<MyCompany[]>("/api/me/companies");
+        Assert.Single(otherCompanies!); Assert.DoesNotContain(otherCompanies!,x=>x.Id==result.Id);
+        using var switched=await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("multi-primary@example.com",credential,result.Id,true));
+        Assert.Equal(HttpStatusCode.OK,switched.StatusCode);
+        var reply=await switched.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.Equal(result.Id,reply!.Tenant!.Id);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync("/api/me/profile",new { FullName="Nombre actualizado" })).StatusCode);
+        var sessions=await owner.GetFromJsonAsync<MySession[]>("/api/me/sessions");
+        var otherSessions=await other.GetFromJsonAsync<MySession[]>("/api/me/sessions");
+        Assert.NotNull(sessions); Assert.NotNull(otherSessions);
+        Assert.Equal(HttpStatusCode.NotFound,(await owner.DeleteAsync($"/api/me/sessions/{otherSessions![0].Id}")).StatusCode);
+        var newCredential=TestCredential();
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PostAsJsonAsync("/api/me/password",new ChangeMyPassword(credential,newCredential))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,(await owner.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await other.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,(await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("multi-primary@example.com",credential,result.Id,true))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("multi-primary@example.com",newCredential,result.Id,true))).StatusCode);
+    }
+    [Fact]
+    public async Task OnboardingRollsBackWhenAuditFailsAndCanRetry()
+    {
+        await using var factory=Factory();using var client=factory.CreateClient();
+        var token=await VerifiedAccount(client,"rollback-audit@example.com",TestCredential());
+        Assert.Equal(HttpStatusCode.NoContent,(await Limited(client,token,HttpMethod.Put,"profile",new { FullName="Rollback" })).StatusCode);
+        await using var c=new NpgsqlConnection(db.ConnectionString);
+        await c.ExecuteAsync("""
+            CREATE FUNCTION Security.fail_test_onboarding_audit() RETURNS trigger LANGUAGE plpgsql AS $fixture$
+            BEGIN
+                IF EXISTS(SELECT 1 FROM Management.tenants WHERE id=NEW.tenant_id AND commercial_name='ROLLBACK-FAULT') THEN
+                   RAISE EXCEPTION 'fixture rollback';
+                END IF;
+                RETURN NEW;
+            END $fixture$;
+            CREATE TRIGGER test_fail_onboarding_audit BEFORE INSERT ON Security.audit_logs
+            FOR EACH ROW EXECUTE FUNCTION Security.fail_test_onboarding_audit();
+            """);
+        var data=new Business("ROLLBACK-FAULT","NIF","ROLLBACK-FAULT");
+        try
+        {
+            using var failed=await Limited(client,token,HttpMethod.Post,"business",data);
+            Assert.Equal(HttpStatusCode.InternalServerError,failed.StatusCode);
+            Assert.Equal(0,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.customers WHERE tax_id='ROLLBACK-FAULT'"));
+            Assert.Equal(0,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.tenants WHERE commercial_name='ROLLBACK-FAULT'"));
+            Assert.Equal(0,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.tenant_users m JOIN Security.users u ON u.id=m.user_id WHERE u.email='rollback-audit@example.com'"));
+        }
+        finally
+        {
+            await c.ExecuteAsync("DROP TRIGGER test_fail_onboarding_audit ON Security.audit_logs; DROP FUNCTION Security.fail_test_onboarding_audit()");
+        }
+        Assert.Equal(HttpStatusCode.Created,(await Limited(client,token,HttpMethod.Post,"business",data)).StatusCode);
+    }
+    [Fact]
     public async Task PublicPlanCatalogExposesOnlyActivePlansWithoutTenantOrPlatformAccess()
     {
         await using var factory = Factory();

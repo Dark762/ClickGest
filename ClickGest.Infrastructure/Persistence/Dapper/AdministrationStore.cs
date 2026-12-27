@@ -69,7 +69,11 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
             FROM Management.tenants t WHERE t.customer_id=@Id ORDER BY t.commercial_name
             """,new { Id=id })).ToList();
         var history=(await c.QueryAsync<BillingRequest>(BillingRequests+" WHERE q.customer_id=@Id ORDER BY q.created_at DESC LIMIT 100",new { Id=id })).ToList();
-        return new(current.PlanId,current.Status,current.EndDate,plans,usage,history);
+        var events=(await c.QueryAsync<SubscriptionEvent>("""
+            SELECT plan_id AS PlanId,status_id AS StatusId,end_date AS EndDate,is_active AS IsActive,recorded_at AS RecordedAt,event_kind AS EventKind
+            FROM Management.subscription_history WHERE customer_id=@Id ORDER BY recorded_at DESC,id LIMIT 100
+            """,new { Id=id })).ToList();
+        return new(current.PlanId,current.Status,current.EndDate,plans,usage,history,events);
     }
     public async Task<bool> RequestPlanAsync(Guid tenantId, Guid actor, string planId)
     {
@@ -112,6 +116,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         {
             if(request.EndDate is null || request.EndDate<=DateTimeOffset.UtcNow ||
                !await c.ExecuteScalarAsync<bool>(CapacityCheck,new { CustomerId=customerId, PlanId=q.TargetPlanId },tx))return null;
+            await c.ExecuteAsync("SELECT set_config('clickgest.actor_id',CAST(@Actor AS text),true)",new { Actor=actor },tx);
             var n=await c.ExecuteAsync("""
                 UPDATE Management.customers c SET plan_id=p.id,status_id='active',subscription_end_date=@EndDate,updated_at=now()
                 FROM Management.subscription_plans p WHERE c.id=@CustomerId AND c.is_active AND p.id=@PlanId AND p.is_active
@@ -131,6 +136,24 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         tx.Commit();return result;
     }
 
+    public async Task<PlatformMetrics?> GetPlatformMetricsAsync(Guid actor)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return await c.QuerySingleOrDefaultAsync<PlatformMetrics>("""
+            SELECT
+              (SELECT count(*)::int FROM Management.customers) AS Customers,
+              (SELECT count(*)::int FROM Management.customers WHERE is_active) AS EnabledCustomers,
+              (SELECT count(*)::int FROM Management.customers WHERE NOT is_active) AS SuspendedCustomers,
+              (SELECT count(*)::int FROM Management.customers WHERE is_active AND status_id='trialing' AND trial_end_date>now()) AS TrialCustomers,
+              (SELECT count(*)::int FROM Management.tenants) AS Companies,
+              (SELECT count(*)::int FROM Security.users WHERE is_active) AS Users,
+              (SELECT count(*)::int FROM Management.customers WHERE is_active AND status_id='active' AND (subscription_end_date IS NULL OR subscription_end_date>now())) AS ActiveSubscriptions,
+              (SELECT count(*)::int FROM Management.subscription_change_requests WHERE status='PENDING') AS PendingRequests,
+              (SELECT COALESCE(sum(p.monthly_price),0) FROM Management.customers q JOIN Management.subscription_plans p ON p.id=q.plan_id
+                WHERE q.is_active AND q.status_id='active' AND (q.subscription_end_date IS NULL OR q.subscription_end_date>now())) AS EstimatedMonthly
+            WHERE EXISTS(SELECT 1 FROM Security.platform_admins a JOIN Security.users u ON u.id=a.user_id AND u.is_active WHERE a.user_id=@Actor)
+            """,new { Actor=actor });
+    }
     public async Task<bool> IsPlatformAdminAsync(Guid userId)
     {
         using var c = await factory.CreateConnectionAsync();
@@ -182,6 +205,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
         var locked = await c.ExecuteScalarAsync<Guid?>("SELECT id FROM Management.customers WHERE id=@CustomerId AND EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor) FOR UPDATE", new { Actor=actor, CustomerId=customerId }, tx);
         if (locked is null || !await c.ExecuteScalarAsync<bool>(CapacityCheck, new { CustomerId=customerId, request.PlanId },tx)) return false;
+        await c.ExecuteAsync("SELECT set_config('clickgest.actor_id',CAST(@Actor AS text),true)",new { Actor=actor },tx);
         var n = await c.ExecuteAsync("""
             UPDATE Management.customers SET plan_id=@PlanId,status_id=@StatusId,
               subscription_end_date=@EndDate,
@@ -197,6 +221,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
     public async Task<bool> SetCustomerStatusAsync(Guid actor, Guid customerId, bool active)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
+        await c.ExecuteAsync("SELECT set_config('clickgest.actor_id',CAST(@Actor AS text),true)",new { Actor=actor },tx);
         var n = await c.ExecuteAsync("""
             UPDATE Management.customers SET is_active=@Active, updated_at=now()
             WHERE id=@CustomerId AND EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor)

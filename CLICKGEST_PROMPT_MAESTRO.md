@@ -436,7 +436,7 @@ Prioriza en este orden, adaptando las estimaciones al estado verificado del repo
 
 ### 11.1. Checklist de cierre de fase 1 (estado vivo)
 
-Estado de referencia: `develop` en `a9e21ea04c6547d6461eae4a2f5eb81f4b6b6246`, CI #18 exitosa. Fase 0/1 avanzada; no se considera cerrada por el mero hecho de tener código ni por la CI de un commit anterior. El MVP comercial de fase 2 todavía no está implementado.
+Estado de referencia previo al corte de cierre: `develop` en `c6b4382a3ffa431fc19424bee9be1666763eb00b`, CI #103 exitosa. Consultar [matriz operativa del cierre](docs/06-cierre-fase-01-operativo.md) y la CI del commit que finalmente se integre. Fase 0/1 avanzada; no se considera cerrada por el mero hecho de tener código ni por la CI de un commit anterior. El MVP comercial de fase 2 todavía no está implementado.
 
 #### Bloque 1 — Integridad y seguridad (prioridad P0)
 
@@ -453,18 +453,21 @@ El código de este bloque queda entregado para revisión; la aplicación de migr
 
 #### Bloque 2 — Base de datos y migraciones
 
-- [ ] Adoptar un ejecutor formal (evaluar DbUp) con tabla de versiones y baseline seguro 0001–0007.
-- [ ] Separar bootstrap de migraciones productivas y validar inicialización y actualización sin pérdida.
+- [x] Implementar ejecutor explícito Npgsql con tabla de versiones, checksum y transacción por migración; baseline mediante reejecución idempotente sobre copia de base existente. No añade dependencia obligatoria. Verificar CI de la entrega.
+- [x] Separar bootstrap de migraciones: --cg-init-db solo en base vacía, --cg-migrate para actualización; prueba de reejecución y rechazo de bootstrap sobre base existente.
+- [ ] Probar backup/restore y actualización de copia representativa del entorno del propietario.
 
 #### Bloque 3 — Autenticación y sesiones
 
-- [ ] Persistencia web segura, validación de renovación y revocación, protección por entorno.
+- [x] Persistencia web online al refrescar, registro en memoria del servidor y cookie opaca; revocación en API y gestión de sesiones de cuenta. Reinicio del host requiere reautenticación; no almacenar JWT en navegador.
 - [ ] Validar SMTP real, recuperación completa y verificación obligatoria según entorno.
 
 #### Bloque 4 — Administración SaaS
 
 - [x] Contexto del operador SaaS independiente del tenant comercial: sesión/JWT sin tenant, autorización en vivo mediante `Security.platform_admins`, revocación y auditoría global; entrada ERP explícita sujeta a membresía y suscripción. Pendiente aplicar migración 0011 y smoke en el entorno local.
-- [ ] Validar activación/suspensión, expiración, límites concurrentes, invitaciones y roles.
+- [x] Gestión de suscripción manual, solicitudes y auditoría de estados; control de límites, invitaciones y membresías.
+- [x] Cuenta personal, creación de empresas adicionales bajo suscripción con bloqueo por cliente, selector con reautenticación, historial y métricas globales del administrador.
+- [ ] Smoke de cambios de empresa, downgrade y concurrencia en entorno del propietario.
 
 #### Bloque 5 — Pruebas y calidad
 
@@ -478,7 +481,7 @@ El código de este bloque queda entregado para revisión; la aplicación de migr
 
 #### Bloque 7 — Documentación y cierre
 
-- [ ] Actualizar README y ADR, matriz de requisitos y pruebas.
+- [x] Actualizar README, ADR y matriz de validación operativa sin declarar las pruebas locales realizadas.
 - [ ] Documentar limitaciones, evidencias de CI y cierre definitivo; integrar en develop tras revisión.
 
 No iniciar módulos de fase 2 sobre relaciones comerciales sin integridad tenant ni declarar fase 1 cerrada mientras permanezcan pendientes críticos. No considerar RLS un sustituto de la autorización en aplicación.

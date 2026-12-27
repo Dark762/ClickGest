@@ -267,6 +267,18 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
     }
 
     // Anonymous read: never sends an access token or depends on a tenant session.
+    public async Task<bool> IsServerReachableAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(4));
+            using var response = await http.GetAsync("api/public/connectivity", timeout.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException) { return false; }
+        catch (OperationCanceledException) { return false; }
+    }
     public async Task<PublicSubscriptionPlan[]> GetPublicPlansAsync(CancellationToken cancellationToken = default)
     {
         return await http.GetFromJsonAsync<PublicSubscriptionPlan[]>("api/public/plans", cancellationToken)
@@ -343,6 +355,26 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
             var response = await http.SendAsync(request);
             if (response.StatusCode == HttpStatusCode.Unauthorized) await ClearLocked();
             return response;
+        }
+        finally { gate.Release(); }
+    }
+    public async Task ForgetRevokedSessionAsync()
+    {
+        var gate = await LockSessionAsync();
+        try { await ClearLocked(); } finally { gate.Release(); }
+    }
+    public async Task UpdateDisplayNameAsync(string name, Guid userId)
+    {
+        using var response = await SendAsync(HttpMethod.Put, "api/me/profile", new { FullName=name }, expectedUserId:userId);
+        response.EnsureSuccessStatusCode();
+        var gate = await LockSessionAsync();
+        try
+        {
+            if (current?.User.Id == userId)
+            {
+                current = current with { User=current.User with { FullName=name } };
+                NotifyAuthenticationStateChanged(Task.FromResult(State()));
+            }
         }
         finally { gate.Release(); }
     }

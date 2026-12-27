@@ -20,6 +20,7 @@
         <div class="cg-team-organization"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /><span>Solo operadores</span></div>
     </header>
     <div class="d-flex flex-wrap gap-2 mt-3 justify-end">
+        <MudButton Href="/settings/account" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Person">Mi cuenta</MudButton>
         <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Business" Disabled="@switching" OnClick="EnterCompany">Acceder a una empresa</MudButton>
         <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Logout" Disabled="@switching" OnClick="ExitPlatform">Cerrar sesión</MudButton>
     </div>
@@ -76,22 +77,35 @@
         <section class="cg-platform-overview" aria-label="Resumen de clientes de la página">
             <div class="cg-platform-stat">
                 <span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" /></span>
-                <div><span>Clientes en esta página</span><strong>@customers.Length</strong></div>
+                <div><span>Clientes registrados</span><strong>@(metrics?.Customers ?? 0)</strong></div>
             </div>
             <div class="cg-platform-stat cg-platform-stat-good">
                 <span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Large" /></span>
-                <div><span>Acceso activo</span><strong>@customers.Count(c => c.IsActive)</strong></div>
+                <div><span>Acceso activo</span><strong>@(metrics?.EnabledCustomers ?? 0)</strong></div>
             </div>
             <div class="cg-platform-stat cg-platform-stat-ended">
                 <span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.Block" Size="Size.Large" /></span>
-                <div><span>Acceso suspendido</span><strong>@customers.Count(c => !c.IsActive)</strong></div>
+                <div><span>Acceso suspendido</span><strong>@(metrics?.SuspendedCustomers ?? 0)</strong></div>
             </div>
             <div class="cg-platform-stat cg-platform-stat-pending">
                 <span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Large" /></span>
-                <div><span>En período de prueba</span><strong>@customers.Count(c => c.StatusId == "trialing")</strong></div>
+                <div><span>En período de prueba</span><strong>@(metrics?.TrialCustomers ?? 0)</strong></div>
             </div>
         </section>
 
+        @if(metrics is not null)
+        {
+            <section class="cg-team-panel mt-4">
+                <h2>Indicadores globales</h2>
+                <div class="d-flex flex-wrap gap-4 justify-space-between mt-3">
+                    <div><p class="cg-team-muted">Empresas</p><strong>@metrics.Companies</strong></div>
+                    <div><p class="cg-team-muted">Usuarios habilitados</p><strong>@metrics.Users</strong></div>
+                    <div><p class="cg-team-muted">Suscripciones activas</p><strong>@metrics.ActiveSubscriptions</strong></div>
+                    <div><p class="cg-team-muted">Solicitudes pendientes</p><strong>@metrics.PendingRequests</strong></div>
+                    <div><p class="cg-team-muted">Ingreso mensual teórico (no cobrado)</p><strong>@metrics.EstimatedMonthly.ToString("0.00") €</strong></div>
+                </div>
+            </section>
+        }
         <section class="cg-team-panel cg-platform-list" aria-labelledby="platform-customers">
             <div class="cg-team-panel-head">
                 <div><h2 id="platform-customers">Clientes y suscripciones</h2><p>Consulta y administra las empresas de la plataforma.</p></div>
@@ -227,6 +241,8 @@
         finally { Nav.NavigateTo(destination); }
     }
 
+    private sealed record Metrics(int Customers,int EnabledCustomers,int SuspendedCustomers,int TrialCustomers,int Companies,int Users,int ActiveSubscriptions,int PendingRequests,decimal EstimatedMonthly);
+    private Metrics? metrics;
     private sealed record Customer(Guid Id, string FullName, string ContactEmail, string? PlanId, string? StatusId, bool IsActive,
         DateTimeOffset? SubscriptionEndDate, DateTimeOffset? TrialEndDate);
     private sealed record Plan(string Id, string Name, int? MaxUsers, int? MaxTenants, decimal MonthlyPrice);
@@ -299,6 +315,7 @@
             var nextCustomers = await Session.GetAsync<Customer[]>($"api/platform/customers?offset={requestedOffset}");
             var nextPlans = await Session.GetAsync<Plan[]>("api/platform/plans");
             requests = await Session.GetAsync<PlanRequest[]>("api/platform/subscription-requests");
+            metrics=await Session.GetAsync<Metrics>("api/platform/metrics");
             customers = nextCustomers;
             plans = nextPlans;
             offset = requestedOffset;
@@ -307,7 +324,7 @@
         }
         catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized)
         {
-            customers = [];
+            customers = []; metrics=null;
             requests=[];
             resolving=null;
             plans = [];

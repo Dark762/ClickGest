@@ -26,12 +26,7 @@ public sealed class IsolatedPostgres : IAsyncLifetime
         cs.Database = name; ConnectionString = cs.ConnectionString;
         try
         {
-            await using var conn = new NpgsqlConnection(ConnectionString); await conn.OpenAsync();
-            var root = Path.Combine(AppContext.BaseDirectory, "Sql");
-            foreach (var file in new[] { Path.Combine(root, "DB.SQL") }.Concat(Directory.GetFiles(Path.Combine(root, "Migrations"), "*.sql").OrderBy(x => x)))
-            {
-                await using var cmd = new NpgsqlCommand(await File.ReadAllTextAsync(file), conn); await cmd.ExecuteNonQueryAsync();
-            }
+            await ClickGest.Infrastructure.Persistence.PostgresMigrator.RunAsync(ConnectionString, initializeEmpty: true);
         }
         catch { await DisposeAsync(); throw; }
     }

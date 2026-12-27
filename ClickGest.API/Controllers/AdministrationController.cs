@@ -170,6 +170,13 @@ public sealed class PlatformAdministrationController(ITenantContext tenant, IAdm
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult Access() => NoContent();
 
+    [HttpGet("metrics"), ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> Metrics()
+    {
+        var metrics=await store.GetPlatformMetricsAsync(tenant.UserId);
+        return metrics is null?Forbid():Ok(metrics);
+    }
+
     [HttpGet("subscription-requests")]
     public async Task<IActionResult> SubscriptionRequests() => Ok(await store.GetPlanRequestsAsync(tenant.UserId));
     [HttpPut("subscription-requests/{id:guid}")]

@@ -29,4 +29,8 @@
     <ProjectReference Include="..\ClickGest.Application\ClickGest.Application.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Scripts/Postgres/DB.SQL" LogicalName="ClickGest.Sql.DB.SQL" />
+    <EmbeddedResource Include="Scripts/Postgres/Migrations/*.sql" LogicalName="ClickGest.Sql.Migrations.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

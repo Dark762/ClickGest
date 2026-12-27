@@ -1,0 +1,157 @@
+@page "/settings/companies"
+@attribute [Authorize]
+@inject AuthSession Session
+@inject NavigationManager Nav
+<PageTitle>Mis empresas | ClickGest</PageTitle>
+<main class="cg-team">
+    <nav class="cg-team-breadcrumb"><a href="/main"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Inicio</a><span>/</span><span>Mis empresas</span></nav>
+    <header class="cg-team-hero">
+        <div class="cg-team-hero-icon"><MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" /></div>
+        <div class="cg-team-hero-copy"><h1>Mis empresas</h1><p>Accede a las empresas de las que eres miembro.</p></div>
+    </header>
+    @if(error is not null){<MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert>}
+    @if(notice is not null){<MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert>}
+    @if(Session.IsBillingOnly){<MudButton Href="/settings/subscription" Color="Color.Primary">Renovar suscripción</MudButton>}
+    else
+    {
+        <MudGrid Class="mt-3">
+            <MudItem xs="12" md="7">
+                <section class="cg-team-panel">
+                    <h2>Empresas disponibles</h2>
+                    @if(loading){<MudProgressLinear Indeterminate="true" />}
+                    @foreach(var company in companies)
+                    {
+                        <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-3">
+                            <div><strong>@company.Name</strong><p class="cg-team-muted">@RoleDisplay.Label(company.Role)</p></div>
+                            @if(company.Id==Session.Tenant?.Id){<MudChip T="string" Color="Color.Success">Empresa actual</MudChip>}
+                            else {<MudButton Color="Color.Primary" Disabled="@(!company.Available||busy)" OnClick="@(() => Choose(company))">@(company.Available?"Acceder":"No disponible")</MudButton>}
+                        </div><MudDivider />
+                    }
+                    <MudButton OnClick="Load" Disabled="@(busy||loading)" StartIcon="@Icons.Material.Filled.Refresh">Actualizar</MudButton>
+                    @if(selected is not null)
+                    {
+                        <MudAlert Severity="Severity.Info" Class="mt-3">Confirma tu contraseña para acceder a @selected.Name.</MudAlert>
+                        <MudTextField T="string" @bind-Value="password" Label="Contraseña" InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||string.IsNullOrWhiteSpace(password))" OnClick="Switch">Cambiar empresa</MudButton>
+                        <MudButton OnClick="Cancel">Cancelar</MudButton>
+                    }
+                </section>
+                @if(details is not null)
+                {
+                    <section class="cg-team-panel mt-4">
+                        <h2>Datos de la empresa actual</h2>
+                        <MudTextField T="string" @bind-Value="editName" Label="Nombre comercial" MaxLength="150" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudTextField T="string" @bind-Value="editLegalName" Label="Razón social" MaxLength="150" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudTextField T="string" Value="@details.DocumentNumber" ReadOnly="true" Label="Identificación fiscal" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudTextField T="string" @bind-Value="editAddress" Label="Dirección" MaxLength="255" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudTextField T="string" @bind-Value="editPostalCode" Label="Código postal" MaxLength="10" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudButton Color="Color.Primary" Variant="Variant.Filled" Class="mt-4" Disabled="@(busy||string.IsNullOrWhiteSpace(editName))" OnClick="SaveCompany">Guardar empresa</MudButton>
+                    </section>
+                }
+            </MudItem>
+            @if(Session.CanManageSubscription&&!Session.IsPlatformSession)
+            {
+                <MudItem xs="12" md="5">
+                    <section class="cg-team-panel">
+                        <h2>Nueva empresa</h2>
+                        <p class="cg-team-muted">Se añadirá a tu suscripción actual. Los datos y usuarios serán independientes.</p>
+                        <MudTextField T="string" @bind-Value="companyName" Label="Nombre comercial" MaxLength="150" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudSelect T="string" Value="@country" ValueChanged="ChangeCountry" Label="País" Variant="Variant.Outlined" Class="mt-3">
+                            @foreach(var item in countries){<MudSelectItem T="string" Value="@item.Id">@item.Name</MudSelectItem>}
+                        </MudSelect>
+                        <MudSelect T="string" @bind-Value="documentType" Label="Tipo de documento" Variant="Variant.Outlined" Class="mt-3">
+                            @foreach(var item in documents.Where(x=>x.CountryId is null||x.CountryId==country)){<MudSelectItem T="string" Value="@item.Id">@item.Description</MudSelectItem>}
+                        </MudSelect>
+                        <MudTextField T="string" @bind-Value="documentNumber" Label="Identificación fiscal" MaxLength="20" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudTextField T="string" @bind-Value="legalName" Label="Razón social (opcional)" MaxLength="150" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudButton Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Class="mt-4" Disabled="@(busy||string.IsNullOrWhiteSpace(companyName)||string.IsNullOrWhiteSpace(documentNumber)||string.IsNullOrWhiteSpace(documentType)||string.IsNullOrWhiteSpace(country))" OnClick="Create">Crear empresa</MudButton>
+                        <MudButton Href="/settings/subscription" FullWidth="true" Class="mt-2">Consultar límites del plan</MudButton>
+                    </section>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+</main>
+@code {
+    private sealed record Company(Guid Id,string Name,string Role,bool Available);
+    private sealed record Country(string Id,string Name);
+    private sealed record Document(string Id,string? CountryId,string Description);
+    private sealed record Catalog(Country[] Countries,Document[] Documents);
+    private sealed record Creation(Guid? Id,string Code);
+    private sealed record Details(Guid Id,string Name,string? LegalName,string? Address,string? PostalCode,string? DocumentNumber,string? CountryId);
+    private Details? details;
+    private string editName="",editLegalName="",editAddress="",editPostalCode="";
+    private Company[] companies=[]; private Country[] countries=[]; private Document[] documents=[];
+    private Company? selected;
+    private string companyName="",country="ES",documentType="",documentNumber="",legalName="",password="";
+    private string? error,notice; private bool busy,loading;
+    private Guid userId; private Guid? originalTenant;
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.GetAuthenticationStateAsync(); userId=Session.User?.Id??Guid.Empty; originalTenant=Session.Tenant?.Id;
+        if(!Session.IsBillingOnly) await Load();
+    }
+    private async Task Load()
+    {
+        loading=true; error=null;
+        try
+        {
+            using var r=await Session.SendAsync(HttpMethod.Get,"api/me/companies",expectedUserId:userId); r.EnsureSuccessStatusCode();
+            companies=await r.Content.ReadFromJsonAsync<Company[]>()??[];
+            if(Session.Has("tenant.manage") && Session.Tenant?.RoleName=="Owner")
+            {
+                using var dr=await Session.SendAsync(HttpMethod.Get,"api/me/companies/current",expectedUserId:userId,expectedTenantId:originalTenant);
+                dr.EnsureSuccessStatusCode(); details=await dr.Content.ReadFromJsonAsync<Details>();
+                if(details is not null){editName=details.Name;editLegalName=details.LegalName??"";editAddress=details.Address??"";editPostalCode=details.PostalCode??"";}
+            }
+            if(Session.CanManageSubscription)
+            {
+                using var cr=await Session.SendAsync(HttpMethod.Get,"api/me/companies/catalog",expectedUserId:userId); cr.EnsureSuccessStatusCode();
+                var catalog=await cr.Content.ReadFromJsonAsync<Catalog>();
+                countries=catalog?.Countries??[]; documents=catalog?.Documents??[];
+            }
+        }
+        catch{error="No se pudieron cargar las empresas. Comprueba la conexión.";}
+        finally{loading=false;}
+    }
+    private void Choose(Company company){selected=company;password="";error=null;}
+    private void Cancel(){selected=null;password="";}
+    private void ChangeCountry(string value){country=value;documentType="";}
+    private async Task Switch()
+    {
+        if(selected is null||Session.User?.Id!=userId)return;
+        busy=true;error=null;
+        try
+        {
+            var reply=await Session.LoginAsync(Session.User.Email,password,selected.Id,companyAccess:true);
+            if(reply.Tenant?.Id!=selected.Id||reply.IsPlatformSession)throw new InvalidOperationException();
+            Nav.NavigateTo(reply.IsBillingOnly?"/settings/subscription":"/main");
+        }
+        catch{error="No se pudo acceder. Comprueba la contraseña y el acceso a la empresa.";}
+        finally{password="";busy=false;}
+    }
+    private async Task SaveCompany()
+    {
+        busy=true;error=null;notice=null;
+        try
+        {
+            using var r=await Session.SendAsync(HttpMethod.Put,"api/me/companies/current",new { Name=editName,LegalName=editLegalName,Address=editAddress,PostalCode=editPostalCode },expectedUserId:userId,expectedTenantId:originalTenant);
+            r.EnsureSuccessStatusCode();notice="Datos de la empresa guardados.";await Load();
+        }
+        catch{error="No se pudo confirmar la actualización.";}
+        finally{busy=false;}
+    }
+    private async Task Create()
+    {
+        busy=true;error=null;notice=null;
+        try
+        {
+            using var r=await Session.SendAsync(HttpMethod.Post,"api/me/companies",new { Name=companyName,CountryId=country,DocumentTypeId=documentType,DocumentNumber=documentNumber,LegalName=legalName },expectedUserId:userId,expectedTenantId:originalTenant,expectedPlatformSession:false);
+            var result=await r.Content.ReadFromJsonAsync<Creation>();
+            if(!r.IsSuccessStatusCode){error=result?.Code switch{"tenant_capacity_reached"=>"Has alcanzado el límite de empresas de tu plan.","company_already_exists"=>"Ya tienes una empresa con esa identificación fiscal.",_=>"No se pudo crear la empresa. Revisa el plan y los datos."};return;}
+            notice="Empresa creada. Puedes acceder desde la lista.";companyName=documentNumber=legalName="";await Load();
+        }
+        catch{error="No se pudo confirmar la creación. Actualiza el listado antes de volver a intentarlo.";}
+        finally{busy=false;}
+    }
+}

@@ -6,13 +6,13 @@ var builder = DistributedApplication.CreateBuilder(args);
 builder.Configuration.AddSharedSettings(builder.Environment, "AppHost");
 
 // PostgreSQL is external (local service or managed server). The connection string is
-// read from ConnectionStrings:clickgest in the homologated AppHost settings.
+// read from ConnectionStrings:clickgest via User Secrets or environment variables.
 // See ClickGest.Shared/Configuration/AppHost and README.md for the expected format.
 if (string.IsNullOrWhiteSpace(builder.Configuration["ConnectionStrings:clickgest"]))
 {
     throw new InvalidOperationException(
         "ConnectionStrings:clickgest no esta configurado para AppHost. " +
-        "Define la cadena en ClickGest.Shared/Configuration/AppHost/appsettings.json, " +
+        "Configura User Secrets de AppHost, " +
         "ejecuta scripts/postgres-local.ps1 settings o usa la variable de entorno " +
         "ConnectionStrings__clickgest.");
 }
