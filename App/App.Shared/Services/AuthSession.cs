@@ -6,6 +6,22 @@ using System.Security.Claims;
 
 namespace App.Shared.Services;
 
+public sealed record InvitationProblem(string? Code)
+{
+    public string RecipientMessage => Code switch
+    {
+        "invitation_capacity_reached" => "La invitación está vigente, pero la empresa ha alcanzado su límite de usuarios. Contacta con el administrador de tu empresa; podrás volver a intentarlo con este enlace mientras siga vigente.",
+        "invitation_subscription_unavailable" => "La invitación está vigente, pero la suscripción de la empresa no permite incorporaciones. Contacta con su administrador y vuelve a intentarlo.",
+        _ => "La empresa no puede aceptar nuevas incorporaciones en este momento. Contacta con su administrador."
+    };
+    public string SenderMessage => Code switch
+    {
+        "invitation_capacity_reached" => "No hay plazas disponibles en tu plan. Las personas del equipo y las invitaciones pendientes ocupan plazas. Cancela una invitación pendiente, libera una plaza o solicita un cambio de plan.",
+        "invitation_subscription_unavailable" => "No se puede enviar la invitación porque la suscripción no está activa. Contacta con el administrador de la plataforma.",
+        _ => "No se puede enviar la invitación en este momento."
+    };
+}
+public sealed class InvitationBlockedException(string message) : Exception(message) { }
 public sealed record InvitationPreview(string Email, string CompanyName, string RoleName, bool RequiresNewAccount, bool RequiresName);
 public sealed record AuthUser(Guid Id, string Email, string FullName);
 public sealed record AuthTenant(Guid Id, string CommercialName, Guid RoleId, string RoleName, string[] Permissions);
@@ -234,10 +250,18 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<T>() ?? throw new InvalidOperationException("Respuesta vacía.");
     }
+    private static async Task ThrowIfInvitationBlockedAsync(HttpResponseMessage response)
+    {
+        if (response.StatusCode != HttpStatusCode.Conflict) return;
+        var problem = await response.Content.ReadFromJsonAsync<InvitationProblem>() ?? new InvitationProblem(null);
+        throw new InvitationBlockedException(problem.RecipientMessage);
+    }
+
     public async Task<InvitationPreview?> PreviewInvitationAsync(string token)
     {
         using var response = await http.PostAsJsonAsync("api/tenant/admin/invitations/preview", new { Token = token });
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        await ThrowIfInvitationBlockedAsync(response);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<InvitationPreview>() ?? throw new InvalidOperationException("Respuesta vacía.");
     }
@@ -245,12 +269,14 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
     {
         using var response = await SendAsync(HttpMethod.Post, "api/tenant/admin/invitations/accept-session",
             new { Token = token, FullName = fullName }, expectedUserId: expectedUserId);
+        await ThrowIfInvitationBlockedAsync(response);
         if (!response.IsSuccessStatusCode) throw new InvalidOperationException("Invitación o sesión no válida.");
     }
     public async Task AcceptInvitationAsync(string token, string password, string? fullName)
     {
         using var response = await http.PostAsJsonAsync("api/tenant/admin/invitations/accept", new InvitePayload(token, password, fullName));
-        if (!response.IsSuccessStatusCode) throw new InvalidOperationException("Invitación inválida, caducada o límite de usuarios alcanzado.");
+        await ThrowIfInvitationBlockedAsync(response);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException("Invitación inválida o caducada.");
     }
     private sealed record EmailPayload(string Email);
     private sealed record VerifyPayload(string Token);

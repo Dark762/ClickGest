@@ -227,6 +227,11 @@
                 catch (OperationCanceledException) { }
             }
         }
+        catch (InvitationBlockedException ex)
+        {
+            invalidLink = false;
+            error = ex.Message;
+        }
         catch (HttpRequestException)
         {
             error = "No se pudo comprobar la invitación. Comprueba tu conexión e inténtalo de nuevo.";
@@ -264,6 +269,16 @@
             preview = null;
             try { await Session.LogoutAsync(); } catch { }
             accepted = true;
+        }
+        catch (InvitationBlockedException ex)
+        {
+            // Capacity or subscription changed since the preview. Keep the token in memory for retry.
+            preview = null;
+            sessionUserId = null;
+            enteredSecret = confirmation = "";
+            showPassword = showConfirmation = attempted = false;
+            invalidLink = false;
+            error = ex.Message;
         }
         catch (HttpRequestException)
         {

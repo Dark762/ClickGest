@@ -2,6 +2,9 @@ namespace ClickGest.Application.Features.Administration;
 
 public sealed record MemberDto(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName);
 public sealed record InvitationDto(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
+public enum InvitationIssue { None, Invalid, SubscriptionUnavailable, CapacityReached }
+public sealed record InviteAttempt(InviteResult? Invitation, InvitationIssue Issue);
+public sealed record InvitationPreviewResult(InvitationPreviewDto? Preview, InvitationIssue Issue);
 public sealed record InviteResult(Guid Id, string Token, DateTimeOffset ExpiresAt);
 public sealed record CustomerAdminDto(Guid Id, string FullName, string ContactEmail, string? PlanId, string? StatusId, bool IsActive,
     DateTimeOffset? SubscriptionEndDate = null, DateTimeOffset? TrialEndDate = null);
@@ -34,9 +37,9 @@ public interface IAdministrationStore
     Task<RoleCatalogDto> GetRoleCatalogAsync(Guid tenantId);
     Task<bool> UpdateRoleAsync(Guid tenantId, Guid actor, Guid roleId, CreateRoleRequest request);
     Task<Guid?> CreateRoleAsync(Guid tenantId, Guid actor, CreateRoleRequest request);
-    Task<InviteResult?> InviteAsync(Guid tenantId, Guid actor, InviteRequest request);
-    Task<InvitationPreviewDto?> PreviewInviteAsync(string token);
-    Task<bool> AcceptAsync(AcceptInviteRequest request, Guid? authenticatedUserId = null);
+    Task<InviteAttempt> InviteAsync(Guid tenantId, Guid actor, InviteRequest request);
+    Task<InvitationPreviewResult> PreviewInviteAsync(string token);
+    Task<InvitationIssue> AcceptAsync(AcceptInviteRequest request, Guid? authenticatedUserId = null);
     Task<bool> AssignRoleAsync(Guid tenantId, Guid actor, Guid userId, Guid roleId);
     Task<bool> RemoveMemberAsync(Guid tenantId, Guid actor, Guid userId);
     Task<bool> CancelInviteAsync(Guid tenantId, Guid actor, Guid inviteId);

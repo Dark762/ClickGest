@@ -205,55 +205,86 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         await AuditRole(c, tx, tenantId, actor, roleId, AuditActions.Update, new { original.Name, original.Description, original.Permissions }, request);
         tx.Commit(); return true;
     }
-    public async Task<InviteResult?> InviteAsync(Guid tenantId, Guid actor, InviteRequest request)
+    // Serialize invitation reservations and membership allocation with the same customer lock.
+    private static Task<int?> LockInvitationPlanAsync(IDbConnection c, IDbTransaction tx, Guid tenantId) =>
+        c.QuerySingleOrDefaultAsync<int?>("""
+            SELECT p.max_users FROM Management.tenants t JOIN Management.customers c ON c.id=t.customer_id
+            JOIN Management.subscription_plans p ON p.id=c.plan_id
+            WHERE t.id=@TenantId AND t.is_subscription_active AND c.is_active
+              AND ((c.status_id='trialing' AND c.trial_end_date>now()) OR (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now())))
+            FOR UPDATE OF c
+            """, new { TenantId = tenantId }, tx);
+
+    public async Task<InviteAttempt> InviteAsync(Guid tenantId, Guid actor, InviteRequest request)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
-        if (!await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return null;
-        await c.ExecuteScalarAsync<Guid?>("SELECT id FROM Management.tenants WHERE id=@TenantId FOR UPDATE", new { TenantId = tenantId }, tx);
+        if (!await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return new(null, InvitationIssue.Invalid);
+        var max = await LockInvitationPlanAsync(c, tx, tenantId);
+        if (max is null) return new(null, InvitationIssue.SubscriptionUnavailable);
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         if (await c.ExecuteScalarAsync<bool>("""
             SELECT EXISTS(SELECT 1 FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id
                  WHERE tu.tenant_id=@TenantId AND lower(btrim(u.email))=@Email)
                 OR EXISTS(SELECT 1 FROM Security.user_invitations i WHERE i.tenant_id=@TenantId
                  AND lower(btrim(i.email))=@Email AND i.status_id='PENDING' AND i.expires_at>now())
-            """, new { TenantId = tenantId, Email = normalizedEmail }, tx)) return null;
+            """, new { TenantId = tenantId, Email = normalizedEmail }, tx)) return new(null, InvitationIssue.Invalid);
         var roleValid = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.roles WHERE id=@RoleId AND tenant_id=@TenantId AND is_active AND name<>'Owner')", new { request.RoleId, TenantId = tenantId }, tx);
-        if (!roleValid) return null;
+        if (!roleValid) return new(null, InvitationIssue.Invalid);
+        // A pending, unexpired invitation reserves a seat until acceptance, cancellation or expiry.
+        if (max.Value > 0)
+        {
+            var allocated = await c.ExecuteScalarAsync<int>("""
+                SELECT ((SELECT count(*) FROM Security.tenant_users WHERE tenant_id=@TenantId) +
+                    (SELECT count(*) FROM Security.user_invitations i
+                     JOIN Security.roles r ON r.id=i.role_id AND r.tenant_id=i.tenant_id
+                     WHERE i.tenant_id=@TenantId AND i.status_id='PENDING' AND i.expires_at>now() AND r.is_active AND r.name<>'Owner'
+                       AND NOT EXISTS(SELECT 1 FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id
+                           WHERE tu.tenant_id=i.tenant_id AND lower(btrim(u.email))=i.email)))::int
+                """, new { TenantId = tenantId }, tx);
+            if (allocated >= max.Value) return new(null, InvitationIssue.CapacityReached);
+        }
         var id = Guid.NewGuid(); var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)); var expires = DateTimeOffset.UtcNow.AddDays(2);
         await c.ExecuteAsync("""
             INSERT INTO Security.user_invitations(id,tenant_id,role_id,email,token,invited_by,status_id,expires_at,delivered_by_email)
             VALUES(@Id,@TenantId,@RoleId,@Email,@Hash,@Actor,'PENDING',@Expires,true)
             """, new { Id = id, TenantId = tenantId, request.RoleId, Email = normalizedEmail, Hash = Hash(token), Actor = actor, Expires = expires }, tx);
         await Audit(c, tx, tenantId, actor, AuditActions.Create, "Invitation", id);
-        tx.Commit(); return new(id, token, expires);
+        tx.Commit(); return new(new InviteResult(id, token, expires), InvitationIssue.None);
     }
     // Only email-delivered, live invitations may disclose the invited address or account state.
     // Preview is read-only; acceptance repeats all checks under transaction locks.
-    public async Task<InvitationPreviewDto?> PreviewInviteAsync(string token)
+    private sealed record InvitePreviewRow(string Email, string CompanyName, string RoleName, bool RequiresNewAccount, bool RequiresName,
+        bool SubscriptionAvailable, bool HasCapacity);
+    public async Task<InvitationPreviewResult> PreviewInviteAsync(string token)
     {
         using var c = await factory.CreateConnectionAsync();
-        return await c.QuerySingleOrDefaultAsync<InvitationPreviewDto>("""
+        var row = await c.QuerySingleOrDefaultAsync<InvitePreviewRow>("""
             SELECT i.email AS Email,t.commercial_name AS CompanyName,r.name AS RoleName,
                    (u.id IS NULL) AS RequiresNewAccount,
-                   (u.id IS NULL OR NULLIF(btrim(u.full_name),'') IS NULL) AS RequiresName
+                   (u.id IS NULL OR NULLIF(btrim(u.full_name),'') IS NULL) AS RequiresName,
+                   COALESCE(t.is_subscription_active AND c.is_active AND p.max_users IS NOT NULL
+                      AND ((c.status_id='trialing' AND c.trial_end_date>now()) OR (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now()))),false) AS SubscriptionAvailable,
+                   COALESCE(p.max_users<=0 OR (SELECT count(*) FROM Security.tenant_users tu WHERE tu.tenant_id=i.tenant_id)<p.max_users,false) AS HasCapacity
             FROM Security.user_invitations i
             JOIN Security.roles r ON r.id=i.role_id AND r.tenant_id=i.tenant_id
             JOIN Management.tenants t ON t.id=i.tenant_id
             JOIN Management.customers c ON c.id=t.customer_id
-            JOIN Management.subscription_plans p ON p.id=c.plan_id
+            LEFT JOIN Management.subscription_plans p ON p.id=c.plan_id
             LEFT JOIN Security.users u ON lower(btrim(u.email))=i.email
             WHERE i.token=@Hash AND i.delivered_by_email AND i.status_id='PENDING' AND i.expires_at>now()
-              AND r.is_active AND r.name<>'Owner' AND t.is_subscription_active AND c.is_active
-              AND ((c.status_id='trialing' AND c.trial_end_date>now()) OR (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now())))
+              AND r.is_active AND r.name<>'Owner'
               AND (u.id IS NULL OR u.is_active)
               AND NOT EXISTS(SELECT 1 FROM Security.tenant_users tu WHERE tu.tenant_id=i.tenant_id AND tu.user_id=u.id)
-              AND (p.max_users<=0 OR (SELECT count(*) FROM Security.tenant_users tu WHERE tu.tenant_id=i.tenant_id)<p.max_users)
             """, new { Hash = Hash(token) });
+        if (row is null) return new(null, InvitationIssue.Invalid);
+        if (!row.SubscriptionAvailable) return new(null, InvitationIssue.SubscriptionUnavailable);
+        if (!row.HasCapacity) return new(null, InvitationIssue.CapacityReached);
+        return new(new InvitationPreviewDto(row.Email, row.CompanyName, row.RoleName, row.RequiresNewAccount, row.RequiresName), InvitationIssue.None);
     }
 
     private sealed record InviteRow(Guid Id, Guid TenantId, Guid RoleId, string Email, bool DeliveredByEmail);
     private sealed record InviteUser(Guid Id, string PasswordHash, bool IsActive, string FullName);
-    public async Task<bool> AcceptAsync(AcceptInviteRequest request, Guid? authenticatedUserId = null)
+    public async Task<InvitationIssue> AcceptAsync(AcceptInviteRequest request, Guid? authenticatedUserId = null)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
         var invite = await c.QuerySingleOrDefaultAsync<InviteRow>("""
@@ -262,43 +293,37 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
             WHERE i.token=@Hash AND i.status_id='PENDING' AND i.expires_at>now()
               AND r.is_active AND r.name<>'Owner' FOR UPDATE OF i
             """, new { Hash = Hash(request.Token) }, tx);
-        if (invite is null || (authenticatedUserId.HasValue && !invite.DeliveredByEmail)) return false;
+        if (invite is null || (authenticatedUserId.HasValue && !invite.DeliveredByEmail)) return InvitationIssue.Invalid;
         // Serialize membership allocation per customer; the plan limit is enforced in the same transaction.
-        var max = await c.QuerySingleOrDefaultAsync<int?>("""
-            SELECT p.max_users FROM Management.tenants t JOIN Management.customers c ON c.id=t.customer_id
-            JOIN Management.subscription_plans p ON p.id=c.plan_id
-            WHERE t.id=@TenantId AND t.is_subscription_active AND c.is_active
-              AND ((c.status_id='trialing' AND c.trial_end_date>now()) OR (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now())))
-            FOR UPDATE OF c
-            """, new { invite.TenantId }, tx);
-        if (max is null) return false;
+        var max = await LockInvitationPlanAsync(c, tx, invite.TenantId);
+        if (max is null) return InvitationIssue.SubscriptionUnavailable;
         var existing = await c.QuerySingleOrDefaultAsync<InviteUser>("SELECT id AS Id,password_hash AS PasswordHash,is_active AS IsActive,full_name AS FullName FROM Security.users WHERE lower(btrim(email))=@Email FOR UPDATE", new { invite.Email }, tx);
         Guid userId;
         if (existing is not null)
         {
-            if (!existing.IsActive) return false;
+            if (!existing.IsActive) return InvitationIssue.Invalid;
             if (authenticatedUserId.HasValue)
             {
-                if (authenticatedUserId.Value != existing.Id) return false;
+                if (authenticatedUserId.Value != existing.Id) return InvitationIssue.Invalid;
             }
-            else if (!passwords.Verify(request.Password, existing.PasswordHash)) return false;
+            else if (!passwords.Verify(request.Password, existing.PasswordHash)) return InvitationIssue.Invalid;
             userId = existing.Id;
             if (string.IsNullOrWhiteSpace(existing.FullName))
             {
-                if (string.IsNullOrWhiteSpace(request.FullName)) return false;
+                if (string.IsNullOrWhiteSpace(request.FullName)) return InvitationIssue.Invalid;
                 await c.ExecuteAsync("UPDATE Security.users SET full_name=@FullName WHERE id=@Id", new { FullName = request.FullName.Trim(), Id = userId }, tx);
             }
         }
         else
         {
-            if (authenticatedUserId.HasValue || string.IsNullOrWhiteSpace(request.FullName)) return false;
+            if (authenticatedUserId.HasValue || string.IsNullOrWhiteSpace(request.FullName)) return InvitationIssue.Invalid;
             userId = Guid.NewGuid();
             await c.ExecuteAsync("INSERT INTO Security.users(id,email,password_hash,full_name) VALUES(@Id,@Email,@PasswordHash,@FullName)",
                 new { Id = userId, invite.Email, PasswordHash = passwords.Hash(request.Password), FullName = request.FullName.Trim() }, tx);
         }
-        if (await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.tenant_users WHERE tenant_id=@TenantId AND user_id=@UserId)", new { invite.TenantId, UserId = userId }, tx)) return false;
+        if (await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.tenant_users WHERE tenant_id=@TenantId AND user_id=@UserId)", new { invite.TenantId, UserId = userId }, tx)) return InvitationIssue.Invalid;
         var count = await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.tenant_users WHERE tenant_id=@TenantId", new { invite.TenantId }, tx);
-        if (max.Value > 0 && count >= max.Value) return false;
+        if (max.Value > 0 && count >= max.Value) return InvitationIssue.CapacityReached;
         await c.ExecuteAsync("INSERT INTO Security.tenant_users(tenant_id,user_id,role_id) VALUES(@TenantId,@UserId,@RoleId)", new { invite.TenantId, UserId = userId, invite.RoleId }, tx);
         // New invitations are delivered only to the recipient email, unlike historical shared codes.
         if (invite.DeliveredByEmail)
@@ -306,7 +331,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         await c.ExecuteAsync("UPDATE Security.user_invitations SET status_id='ACCEPTED',accepted_at=now() WHERE id=@Id", new { invite.Id }, tx);
         await c.ExecuteAsync("DELETE FROM Security.onboarding_sessions WHERE user_id=@userId", new { userId }, tx);
         await Audit(c, tx, invite.TenantId, userId, AuditActions.Create, "TenantUser", userId);
-        tx.Commit(); return true;
+        tx.Commit(); return InvitationIssue.None;
     }
     public async Task<bool> AssignRoleAsync(Guid tenantId, Guid actor, Guid userId, Guid roleId)
     {

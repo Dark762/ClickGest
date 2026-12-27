@@ -44,8 +44,10 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
         if (!Owner) return Forbid();
         if (string.IsNullOrWhiteSpace(request.Email) || request.Email.Length > 150 || !new EmailAddressAttribute().IsValid(request.Email.Trim())) return BadRequest();
         if (!delivery.IsConfigured) return StatusCode(503, new ProblemDetails { Title = "El correo no está configurado." });
-        var result = await store.InviteAsync(tenant.TenantId, tenant.UserId, request);
-        if (result is null) return NotFound();
+        var attempt = await store.InviteAsync(tenant.TenantId, tenant.UserId, request);
+        if (attempt.Issue is InvitationIssue.CapacityReached or InvitationIssue.SubscriptionUnavailable)
+            return InvitationConflict(attempt.Issue);
+        if (attempt.Invitation is not { } result) return NotFound();
         try
         {
             await delivery.SendAsync(request.Email.Trim().ToLowerInvariant(), "invitation", result.Token);
@@ -78,6 +80,25 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
         if (!Owner) return Forbid();
         return await store.CancelInviteAsync(tenant.TenantId, tenant.UserId, id) ? NoContent() : NotFound();
     }
+    private IActionResult InvitationConflict(InvitationIssue issue)
+    {
+        var capacity = issue == InvitationIssue.CapacityReached;
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status409Conflict,
+            Title = capacity ? "La empresa no dispone de plazas de usuario." : "La suscripción de la empresa no está activa."
+        };
+        problem.Extensions["code"] = capacity ? "invitation_capacity_reached" : "invitation_subscription_unavailable";
+        return Conflict(problem);
+    }
+
+    private IActionResult AcceptanceResponse(InvitationIssue issue) => issue switch
+    {
+        InvitationIssue.None => NoContent(),
+        InvitationIssue.CapacityReached or InvitationIssue.SubscriptionUnavailable => InvitationConflict(issue),
+        _ => BadRequest(new ProblemDetails { Title = "Invitación no válida o no disponible" })
+    };
+
     private static bool ValidInvitationToken(string? token) =>
         token is { Length: 64 } && token.All(Uri.IsHexDigit);
 
@@ -87,7 +108,12 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     {
         if (!ValidInvitationToken(request.Token)) return NotFound();
         var preview = await store.PreviewInviteAsync(request.Token);
-        return preview is null ? NotFound() : Ok(preview);
+        return preview.Issue switch
+        {
+            InvitationIssue.None => Ok(preview.Preview),
+            InvitationIssue.CapacityReached or InvitationIssue.SubscriptionUnavailable => InvitationConflict(preview.Issue),
+            _ => NotFound()
+        };
     }
 
     [HttpPost("invitations/accept-session"), EnableRateLimiting("sensitive")]
@@ -96,8 +122,7 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
         if (!tenant.IsResolved || !ValidInvitationToken(request.Token) || request.FullName?.Length > 100)
             return BadRequest();
         // The user ID comes exclusively from the validated session, never from the client.
-        return await store.AcceptAsync(new AcceptInviteRequest(request.Token, "", request.FullName), tenant.UserId)
-            ? NoContent() : BadRequest(new ProblemDetails { Title = "Invitación no válida o no disponible" });
+        return AcceptanceResponse(await store.AcceptAsync(new AcceptInviteRequest(request.Token, "", request.FullName), tenant.UserId));
     }
 
     [HttpPost("invitations/accept"), AllowAnonymous, EnableRateLimiting("sensitive")]
@@ -105,7 +130,7 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     {
         if (!ValidInvitationToken(request.Token) || string.IsNullOrEmpty(request.Password) ||
            request.Password.Length < 8 || System.Text.Encoding.UTF8.GetByteCount(request.Password) > 72 || request.FullName?.Length > 100) return BadRequest();
-        return await store.AcceptAsync(request) ? NoContent() : BadRequest(new ProblemDetails { Title = "Invitación no válida o no disponible" });
+        return AcceptanceResponse(await store.AcceptAsync(request));
     }
 }
 
