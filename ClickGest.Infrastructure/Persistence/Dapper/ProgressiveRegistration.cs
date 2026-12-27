@@ -132,6 +132,7 @@ public sealed class ProgressiveRegistration(IDbConnectionFactory connections, IU
             { await uow.RollbackAsync(); return BusinessSetupResult.Conflict; }
             var customer = Customer.Create(request.LegalName ?? request.Name, taxId, request.DocumentTypeId, user.Email);
             var customerId = await uow.Customers.AddAsync(customer, tx);
+            await c.ExecuteAsync("UPDATE Management.customers SET billing_user_id=@UserId WHERE id=@CustomerId", new { UserId = user.Id, CustomerId = customerId }, tx);
             var tenant = Tenant.Create(customerId, request.Name, request.CountryId, taxId, request.LegalName, request.DocumentTypeId);
             var tenantId = await uow.Tenants.AddAsync(tenant, tx);
             var owner = Role.Create(tenantId, RoleNames.Owner, "Propietario de la empresa");

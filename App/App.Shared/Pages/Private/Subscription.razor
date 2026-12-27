@@ -1,0 +1,107 @@
+@page "/settings/subscription"
+@attribute [Authorize]
+@inject AuthSession Session
+@inject NavigationManager Nav
+<PageTitle>Mi suscripción | ClickGest</PageTitle>
+<main class="cg-team cg-platform">
+    <nav class="cg-team-breadcrumb"><a href="/main"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Inicio</a><span>/</span><span>Mi suscripción</span></nav>
+    <header class="cg-team-hero">
+        <div class="cg-team-hero-icon"><MudIcon Icon="@Icons.Material.Filled.CreditCard" Size="Size.Large" /></div>
+        <div class="cg-team-hero-copy"><h1>Mi suscripción</h1><p>Gestiona el plan de tu cuenta y las empresas asociadas.</p></div>
+    </header>
+    @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert> }
+    @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
+    @if (loading) { <MudProgressLinear Indeterminate="true" Class="mt-4" /> }
+    @if (data is { } d)
+    {
+        @if (Session.IsBillingOnly) { <MudAlert Severity="Severity.Warning" Class="mt-4">Tu acceso comercial está restringido. Solicita una renovación para recuperar el acceso a tu empresa.</MudAlert> }
+        <section class="cg-team-panel mt-4">
+            <h2>Plan actual</h2>
+            <div class="cg-platform-overview mt-3">
+                <div class="cg-platform-stat"><div><span>Plan</span><strong>@(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.Name ?? d.PlanId ?? "Sin plan")</strong></div></div>
+                <div class="cg-platform-stat"><div><span>Estado</span><strong>@Status(d.Status,d.EndDate)</strong></div></div>
+                <div class="cg-platform-stat"><div><span>Vencimiento</span><strong>@(d.EndDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</strong></div></div>
+                <div class="cg-platform-stat"><div><span>Empresas</span><strong>@d.Usage.Length / @Limit(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.MaxTenants)</strong></div></div>
+            </div>
+            <h3 class="mt-4">Uso por empresa</h3>
+            @foreach(var u in d.Usage)
+            {
+                <div class="d-flex flex-wrap justify-space-between gap-3 pa-3"><strong>@u.CompanyName</strong><span>@u.Users usuarios + @u.PendingInvitations invitaciones pendientes · Límite: @Limit(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.MaxUsers)</span><span>@u.Products productos · Límite: @Limit(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.MaxProducts)</span></div>
+                <MudDivider />
+            }
+        </section>
+        <section class="cg-team-panel mt-4">
+            <h2>Planes disponibles</h2>
+            <p class="cg-team-muted">La solicitud no genera un cargo ni cambia tu plan hasta que ClickGest confirme el pago. No se eliminan datos al cambiar de plan.</p>
+            @if(d.History.Any(q=>q.Status=="PENDING")) { <MudAlert Severity="Severity.Info" Class="mt-3">Tienes una solicitud pendiente de revisión.</MudAlert> }
+            <MudGrid Class="mt-2">
+                @foreach(var p in d.Plans)
+                {
+                    <MudItem xs="12" sm="6" md="4">
+                        <MudPaper Outlined="true" Class="pa-4">
+                            <MudText Typo="Typo.h6">@p.Name</MudText>
+                            <MudText Typo="Typo.h4">@p.MonthlyPrice.ToString("0.00") €</MudText>
+                            <MudText Typo="Typo.body2">por mes</MudText>
+                            <MudDivider Class="my-3" />
+                            <p>@Limit(p.MaxTenants) empresas</p><p>@Limit(p.MaxUsers) usuarios por empresa</p><p>@Limit(p.MaxProducts) productos por empresa</p>
+                            @if(p.Id==d.PlanId) { <MudChip T="string" Color="Color.Primary" Size="Size.Small">Plan actual</MudChip> }
+                            @if(p.Id!="trial")
+                            {
+                                <MudButton FullWidth="true" Color="Color.Primary" Variant="Variant.Filled" Class="mt-3" Disabled="@(busy||loading||stale||d.History.Any(q=>q.Status=="PENDING"))" OnClick="@(()=>Select(p))">@(p.Id==d.PlanId?"Solicitar renovación":"Solicitar cambio")</MudButton>
+                            }
+                        </MudPaper>
+                    </MudItem>
+                }
+            </MudGrid>
+            @if(selected is { } selection)
+            {
+                <MudAlert Severity="Severity.Info" Class="mt-3">Solicitar @selection.Name por @selection.MonthlyPrice.ToString("0.00") €/mes. El operador verificará el pago antes de activar el plan.</MudAlert>
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Request" Disabled="@(busy||stale)">Confirmar solicitud</MudButton>
+                <MudButton OnClick="@(()=>selected=null)" Disabled="@busy">Cancelar</MudButton>
+            }
+        </section>
+        <section class="cg-team-panel mt-4"><h2>Historial de solicitudes</h2>
+            @if(d.History.Length==0){<p class="cg-team-muted">Aún no has solicitado cambios.</p>}
+            @foreach(var q in d.History)
+            {
+                <div class="d-flex flex-wrap justify-space-between gap-3 pa-3"><span>@q.CreatedAt.ToString("dd/MM/yyyy")</span><strong>@(d.Plans.FirstOrDefault(p=>p.Id==q.TargetPlanId)?.Name??q.TargetPlanId)</strong><span>@q.MonthlyPrice.ToString("0.00") €</span><span>@RequestStatus(q.Status)</span></div><MudDivider />
+            }
+        </section>
+    }
+    <div class="d-flex gap-2 mt-4">
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(busy||loading)" OnClick="Load">Actualizar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Logout" OnClick="Logout">Cerrar sesión</MudButton>
+    </div>
+</main>
+@code {
+    private sealed record Plan(string Id,string Name,int? MaxUsers,int? MaxTenants,int? MaxProducts,decimal MonthlyPrice);
+    private sealed record Usage(string CompanyName,int Users,int PendingInvitations,int Products);
+    private sealed record Change(Guid Id,string TargetPlanId,string Status,decimal MonthlyPrice,DateTime CreatedAt,DateTime? ResolvedAt);
+    private sealed record Overview(string? PlanId,string? Status,DateTime? EndDate,Plan[] Plans,Usage[] Usage,Change[] History);
+    private Overview? data; private Plan? selected;
+    private string? error,notice; private bool loading,busy,stale;
+    protected override Task OnInitializedAsync()=>Load();
+    private async Task Load()
+    {
+        loading=true;error=null;selected=null;
+        try { data=await Session.GetAsync<Overview>("api/tenant/subscription");stale=false; }
+        catch(HttpRequestException ex) when(ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized) { data=null;stale=true;error="Solo el titular de la suscripción puede acceder a esta sección."; }
+        catch { stale=true;error="No se pudo consultar la suscripción. Comprueba tu conexión y actualiza."; }
+        finally { loading=false; }
+    }
+    private void Select(Plan p)=>selected=p;
+    private async Task Request()
+    {
+        if(busy||stale||selected is null)return;busy=true;notice=null;error=null;
+        try {
+            using var response=await Session.SendAsync(HttpMethod.Post,"api/tenant/subscription/requests",new { PlanId=selected.Id });
+            if(response.StatusCode==System.Net.HttpStatusCode.Conflict){error="Ya existe una solicitud pendiente o el plan no está disponible.";stale=true;return;}
+            response.EnsureSuccessStatusCode();notice="Solicitud enviada. Revisa aquí su estado.";await Load();
+        } catch { stale=true;error="No se pudo confirmar la solicitud. Actualiza antes de volver a intentarlo."; }
+        finally {busy=false;}
+    }
+    private async Task Logout(){try{await Session.LogoutAsync();}catch{}Nav.NavigateTo("/login");}
+    private static string Limit(int? n)=>n is null?"No definido":n<=0?"Sin límite":n.ToString()!;
+    private static string Status(string? status,DateTime? end)=>end<=DateTime.UtcNow?"Vencida":status switch {"trialing"=>"En prueba","active"=>"Activa","past_due"=>"En gracia","unpaid"=>"Impagada","canceled"=>"Cancelada",_=>"Sin estado"};
+    private static string RequestStatus(string status)=>status switch {"PENDING"=>"Pendiente","APPROVED"=>"Aprobada","REJECTED"=>"Rechazada",_=>status};
+}

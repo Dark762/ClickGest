@@ -53,6 +53,26 @@
     }
     @if (loaded)
     {
+        <section class="cg-team-panel mt-4">
+            <h2>Solicitudes de suscripción</h2>
+            <p class="cg-team-muted">Confirma únicamente pagos comprobados fuera de ClickGest. Una solicitud no activa el plan automáticamente.</p>
+            @if (requests.Length==0) { <p class="cg-team-muted">No hay solicitudes pendientes.</p> }
+            @foreach(var q in requests)
+            {
+                <div class="d-flex flex-wrap gap-3 align-center pa-3">
+                    <div class="flex-grow-1"><strong>@q.CustomerName</strong><p>@PlanLabel(q.FromPlanId) → @PlanLabel(q.TargetPlanId) · @q.MonthlyPrice.ToString("0.00") €/mes</p><p class="cg-team-muted">@q.CreatedAt.ToString("dd/MM/yyyy HH:mm") UTC</p></div>
+                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(busy||loading||stale)" OnClick="@(()=>ChooseRequest(q,true))">Confirmar pago</MudButton>
+                    <MudButton Color="Color.Error" Disabled="@(busy||loading||stale)" OnClick="@(()=>ChooseRequest(q,false))">Rechazar</MudButton>
+                </div><MudDivider />
+            }
+            @if(resolving is { } pending)
+            {
+                <MudAlert Severity="Severity.Warning" Class="mt-3">@(approving ? $"Confirma que has comprobado el pago de {pending.CustomerName} y selecciona la fecha de vencimiento." : $"Confirma el rechazo de la solicitud de {pending.CustomerName}.")</MudAlert>
+                @if(approving){<MudDatePicker @bind-Date="requestEnd" Label="Válida hasta (inclusive)" Variant="Variant.Outlined" Class="mt-3" />}
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy||stale||(approving&&(requestEnd is null||requestEnd.Value.Date<DateTime.UtcNow.Date)))" OnClick="ResolveRequest">@(approving?"Confirmar pago y activar":"Confirmar rechazo")</MudButton>
+                <MudButton Disabled="@busy" OnClick="@(()=>resolving=null)">Cancelar</MudButton>
+            }
+        </section>
         <section class="cg-platform-overview" aria-label="Resumen de clientes de la página">
             <div class="cg-platform-stat">
                 <span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" /></span>
@@ -212,7 +232,29 @@
     private sealed record Plan(string Id, string Name, int? MaxUsers, int? MaxTenants, decimal MonthlyPrice);
     private static readonly string[] Statuses = ["trialing", "active", "past_due", "unpaid", "canceled"];
     private const int PageSize = 100;
+    private sealed record PlanRequest(Guid Id,string TargetPlanId,string Status,decimal MonthlyPrice,DateTime CreatedAt,Guid CustomerId,string CustomerName,string? FromPlanId);
+    private sealed record Resolution(bool NotificationSent);
+    private PlanRequest[] requests=[];
+    private PlanRequest? resolving;
+    private bool approving;
+    private DateTime? requestEnd;
     private Plan[] plans = [];
+    private void ChooseRequest(PlanRequest q,bool approve){resolving=q;approving=approve;requestEnd=DateTime.UtcNow.Date.AddMonths(1).AddDays(-1);notice=null;error=null;}
+    private async Task ResolveRequest()
+    {
+        if(busy||loading||stale||resolving is null)return;
+        busy=true;notice=null;error=null;
+        try {
+            DateTimeOffset? expires=approving && requestEnd is { } date ? new DateTimeOffset(DateTime.SpecifyKind(date.Date.AddDays(1),DateTimeKind.Utc)) : null;
+            using var response=await Session.SendAsync(HttpMethod.Put,$"api/platform/subscription-requests/{resolving.Id}",new { Approve=approving,EndDate=expires });
+            if(response.StatusCode==System.Net.HttpStatusCode.Conflict){error="No se pudo resolver: comprueba los límites del plan, su precio y el estado del cliente.";stale=true;return;}
+            response.EnsureSuccessStatusCode();
+            var result=await response.Content.ReadFromJsonAsync<Resolution>();
+            notice=result?.NotificationSent==true?"Solicitud resuelta y notificada.":"Solicitud resuelta. No se pudo enviar la notificación por correo.";
+            resolving=null;await Load(offset);
+        } catch { stale=true;error="No se pudo confirmar la resolución. Actualiza antes de reintentar."; }
+        finally {busy=false;}
+    }
     private Customer[] customers = [];
     private Customer? editing, confirming;
     private string plan = "", status = "", search = "", accessFilter = "all", statusFilter = "all";
@@ -256,6 +298,7 @@
         {
             var nextCustomers = await Session.GetAsync<Customer[]>($"api/platform/customers?offset={requestedOffset}");
             var nextPlans = await Session.GetAsync<Plan[]>("api/platform/plans");
+            requests = await Session.GetAsync<PlanRequest[]>("api/platform/subscription-requests");
             customers = nextCustomers;
             plans = nextPlans;
             offset = requestedOffset;
@@ -265,6 +308,8 @@
         catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized)
         {
             customers = [];
+            requests=[];
+            resolving=null;
             plans = [];
             loaded = false;
             denied = true;

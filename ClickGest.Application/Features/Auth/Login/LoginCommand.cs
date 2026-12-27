@@ -107,8 +107,10 @@ namespace ClickGest.Application.Features.Auth.Login
 
             if (selected is null)
             {
-                var options = memberships
-                    .Where(m => m.IsUsable)
+                var available = new List<TenantMembership>();
+                foreach(var m in memberships)
+                    if(m.IsUsable || await _administration.IsBillingHolderAsync(m.TenantId,user.Id,restricted:true)) available.Add(m);
+                var options = available
                     .Select(m => new TenantOption(m.TenantId, m.TenantName, m.RoleId!.Value, m.RoleName!))
                     .ToList();
 
@@ -120,7 +122,9 @@ namespace ClickGest.Application.Features.Auth.Login
                 return Result<LoginResponse>.Success(LoginResponse.SelectionRequired(userSummary, options));
             }
 
-            if (!selected.IsTenantActive)
+            bool holder=await _administration.IsBillingHolderAsync(selected.TenantId,user.Id);
+            bool billingOnly=!selected.IsTenantActive && await _administration.IsBillingHolderAsync(selected.TenantId,user.Id,restricted:true);
+            if (!selected.IsTenantActive && !billingOnly)
             {
                 return Result<LoginResponse>.Failure(AuthErrors.TenantInactive);
             }
@@ -132,7 +136,7 @@ namespace ClickGest.Application.Features.Auth.Login
 
             Guid roleId = selected.RoleId.Value;
             IReadOnlyList<string> permissions =
-                await _uow.Roles.GetPermissionCodesAsync(selected.TenantId, roleId);
+                billingOnly ? Array.Empty<string>() : await _uow.Roles.GetPermissionCodesAsync(selected.TenantId, roleId);
 
             DateTimeOffset now = _timeProvider.GetUtcNow();
             Guid sessionId = Guid.NewGuid();
@@ -196,7 +200,7 @@ namespace ClickGest.Application.Features.Auth.Login
                 refresh.ExpiresAt,
                 userSummary,
                 new TenantSummary(selected.TenantId, selected.TenantName, roleId, selected.RoleName!, permissions),
-                Array.Empty<TenantOption>()));
+                Array.Empty<TenantOption>(), CanManageSubscription:holder, IsBillingOnly:billingOnly));
         }
 
         private async Task<Result<LoginResponse>> CreatePlatformSessionAsync(UserCredentials user, LoginCommand request)

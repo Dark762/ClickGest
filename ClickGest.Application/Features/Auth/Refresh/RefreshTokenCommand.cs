@@ -91,7 +91,9 @@ namespace ClickGest.Application.Features.Auth.Refresh
                 return Result<LoginResponse>.Failure(AuthErrors.TenantNotMember);
             }
 
-            if (!membership.IsTenantActive)
+            bool holder=await _administration.IsBillingHolderAsync(membership.TenantId,user.Id);
+            bool billingOnly=!membership.IsTenantActive && await _administration.IsBillingHolderAsync(membership.TenantId,user.Id,restricted:true);
+            if (!membership.IsTenantActive && !billingOnly)
             {
                 await _uow.UserSessions.TryRevokeAsync(existing.Id, existing.UserId, now);
                 return Result<LoginResponse>.Failure(AuthErrors.TenantInactive);
@@ -105,7 +107,7 @@ namespace ClickGest.Application.Features.Auth.Refresh
 
             Guid roleId = membership.RoleId.Value;
             IReadOnlyList<string> permissions =
-                await _uow.Roles.GetPermissionCodesAsync(membership.TenantId, roleId);
+                billingOnly ? Array.Empty<string>() : await _uow.Roles.GetPermissionCodesAsync(membership.TenantId, roleId);
 
             Guid newSessionId = Guid.NewGuid();
             RefreshTokenSecret refresh = _tokens.CreateRefreshToken(now);
@@ -185,7 +187,7 @@ namespace ClickGest.Application.Features.Auth.Refresh
                     roleId,
                     membership.RoleName!,
                     permissions),
-                Array.Empty<TenantOption>()));
+                Array.Empty<TenantOption>(), CanManageSubscription:holder, IsBillingOnly:billingOnly));
         }
 
         private async Task<Result<LoginResponse>> RefreshPlatformAsync(UserSession existing, UserCredentials user, DateTimeOffset now)

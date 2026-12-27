@@ -20,7 +20,7 @@ namespace ClickGest.WebAPI.FunctionalTests;
 public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<IsolatedPostgres>
 {
     private sealed record Tenant(Guid Id, Guid RoleId);
-    private sealed record LoginResponse(string? AccessToken, string? RefreshToken, Tenant? Tenant, bool RequiresOnboarding = false, string? OnboardingToken = null, bool IsPlatformSession = false);
+    private sealed record LoginResponse(string? AccessToken, string? RefreshToken, Tenant? Tenant, bool RequiresOnboarding = false, string? OnboardingToken = null, bool IsPlatformSession = false, bool CanManageSubscription = false, bool IsBillingOnly = false);
     private sealed record Business(string Name, string DocumentTypeId, string DocumentNumber, string CountryId = "ES");
     private sealed class CapturedMail : IAccountTokenDelivery
     {
@@ -75,6 +75,45 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var result = await r.Content.ReadFromJsonAsync<LoginResponse>(); Assert.NotNull(result?.Tenant); Assert.False(string.IsNullOrEmpty(result.AccessToken)); return result;
     }
     private static void Authenticate(HttpClient c, LoginResponse r) => c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", r.AccessToken);
+    [Fact]
+    public async Task BillingHolderCanRenewAfterExpiryButCannotAccessErpUntilManualApproval()
+    {
+        await using var factory=Factory();
+        using var anonymous=factory.CreateClient();
+        var email="billing-holder@example.com";var credential=TestCredential();
+        await Register(anonymous,"BILLING-HOLDER",email,credential);
+        using var holder=factory.CreateClient();
+        var login=await Login(anonymous,email,credential);
+        Assert.True(login.CanManageSubscription);
+        Authenticate(holder,login);
+        Assert.Equal(HttpStatusCode.OK,(await holder.GetAsync("/api/tenant/subscription")).StatusCode);
+        await using var c=new NpgsqlConnection(db.ConnectionString);
+        await c.ExecuteAsync("UPDATE Management.customers SET trial_end_date=now()-interval '1 day' WHERE contact_email=@email",new { email });
+        var expired=await Login(anonymous,email,credential);
+        Assert.True(expired.IsBillingOnly);
+        Authenticate(holder,expired);
+        Assert.Equal(HttpStatusCode.OK,(await holder.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await holder.GetAsync("/api/tenant/admin/members")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await holder.PostAsJsonAsync("/api/tenant/subscription/requests",new { PlanId="basic" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await holder.PostAsJsonAsync("/api/tenant/subscription/requests",new { PlanId="premium" })).StatusCode);
+        Assert.Equal("trial",await c.ExecuteScalarAsync<string>("SELECT plan_id FROM Management.customers WHERE contact_email=@email",new { email }));
+        var id=await c.ExecuteScalarAsync<Guid>("SELECT q.id FROM Management.subscription_change_requests q JOIN Management.customers c ON c.id=q.customer_id WHERE c.contact_email=@email",new { email });
+        var endpoint=$"/api/platform/subscription-requests/{id}";
+        Assert.Equal(HttpStatusCode.Forbidden,(await holder.PutAsJsonAsync(endpoint,new { Approve=true,EndDate=DateTimeOffset.UtcNow.AddMonths(1) })).StatusCode);
+        await c.ExecuteAsync("INSERT INTO Security.platform_admins(user_id) SELECT id FROM Security.users WHERE email=@email",new { email });
+        using var platform=factory.CreateClient();
+        var admin=(await (await anonymous.PostAsJsonAsync("/api/auth/login",new LoginRequest(email,credential))).Content.ReadFromJsonAsync<LoginResponse>())!;
+        Authenticate(platform,admin);
+        Assert.Equal(HttpStatusCode.OK,(await platform.GetAsync("/api/platform/subscription-requests")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await platform.GetAsync("/api/tenant/subscription")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await platform.PutAsJsonAsync(endpoint,new { Approve=true,EndDate=DateTimeOffset.UtcNow.AddMonths(1) })).StatusCode);
+        Assert.Equal("subscription_approved",mail.Messages[email].Purpose);
+        Assert.Equal("basic",await c.ExecuteScalarAsync<string>("SELECT plan_id FROM Management.customers WHERE contact_email=@email",new { email }));
+        Assert.Equal(HttpStatusCode.OK,(await holder.GetAsync("/api/tenant/admin/members")).StatusCode);
+        Assert.Contains("APPROVED",await holder.GetStringAsync("/api/tenant/subscription"));
+        Assert.Equal(HttpStatusCode.Conflict,(await platform.PutAsJsonAsync(endpoint,new { Approve=true,EndDate=DateTimeOffset.UtcNow.AddMonths(1) })).StatusCode);
+    }
+
     [Fact]
     public async Task RegistrationAuthRefreshPermissionsIsolationAndRevocation()
     {

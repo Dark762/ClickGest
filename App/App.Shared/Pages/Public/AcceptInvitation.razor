@@ -50,22 +50,7 @@
                 }
                 else
                 {
-                    <form class="cg-invite-form" @onsubmit="LoadPreview" @onsubmit:preventDefault novalidate>
-                        <div class="cg-invite-code-field">
-                            <MudTextField T="string" @bind-Value="token" Label="Código de invitación"
-                                          Placeholder="Código recibido en tu invitación" Immediate="true"
-                                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.VpnKey"
-                                          Variant="Variant.Outlined" MaxLength="80"
-                                          Error="@(attempted && !ValidToken)" ErrorText="Introduce un código válido de 64 caracteres." />
-                            <p class="cg-invite-field-help">Abre el enlace de tu correo o introduce el código recibido.</p>
-                        </div>
-                        @if (error is not null)
-                        {
-                            <MudAlert Severity="Severity.Warning" role="alert">@error</MudAlert>
-                        }
-                        <MudButton FullWidth="true" ButtonType="ButtonType.Submit" Color="Color.Primary" Variant="Variant.Filled"
-                                   Size="Size.Large" Class="cg-primary">Continuar</MudButton>
-                    </form>
+                    <MudAlert Severity="Severity.Info">Abre el enlace de invitación recibido por correo electrónico. Si no lo encuentras, solicita una nueva invitación al administrador de tu empresa.</MudAlert>
                 }
             }
             else

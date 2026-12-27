@@ -537,3 +537,10 @@ Usa documentación viva y ligera. Actualiza el README con instalación, configur
 **Ejecuta primero la fase 0/1.** Inspecciona el repositorio actual desde la rama `develop` y presenta el diagnóstico y plan de cambios inicial. Después, realiza las correcciones seguras de mayor prioridad y entrega avances pequeños, verificables; comienza por la seguridad de configuración, la integridad del onboarding y el aislamiento multi-tenant. No adelantes la implementación masiva de módulos antes de contar con fundamentos seguros y probados.
 
 La referencia de éxito no es construir muchas pantallas: es convertir ClickGest, sin cambiar su stack, en una plataforma B2B comercializable que permita a una distribuidora gestionar de forma segura y trazable sus pedidos, existencias, almacén, entregas y cobros.
+
+
+### Gestión de suscripción del titular (Fase 1)
+
+- Alta y onboarding autoservicio sin códigos de invitación; las invitaciones se aceptan mediante enlace privado por correo. El código de verificación del email de alta es independiente.
+- El titular contractual del Customer (no todos los roles Owner ni operadores de plataforma) consulta plan, vencimiento, uso por empresa y solicitudes. Puede solicitar cambio o renovación conservando el plan actual hasta confirmación manual del operador SaaS. El operador registra el vencimiento y el resultado; se notifica por SMTP, sin pasarela de pago ni emisión fiscal.
+- La capacidad se valida en servidor, incluyendo las invitaciones pendientes. No se eliminan datos al reducir plan. Un titular con suscripción vencida, no suspendida ni cancelada, solo tiene acceso a facturación/suscripción y funciones de sesión y apariencia; los permisos comerciales permanecen bloqueados. Cambios requieren conexión; no se encolan pagos ni cambios de plan offline.

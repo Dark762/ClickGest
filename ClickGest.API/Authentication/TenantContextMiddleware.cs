@@ -106,6 +106,20 @@ namespace ClickGest.API.Authentication
 
             if (!membership.IsTenantActive)
             {
+                if (await administration.IsBillingHolderAsync(tenantId,userId,restricted:true))
+                {
+                    // Explicit allowlist: restricted sessions must never reach ERP endpoints.
+                    var path=context.Request.Path;
+                    if ((string.Equals(path.Value,"/api/tenant/subscription",StringComparison.OrdinalIgnoreCase) && HttpMethods.IsGet(context.Request.Method)) ||
+                        (string.Equals(path.Value,"/api/tenant/subscription/requests",StringComparison.OrdinalIgnoreCase) && HttpMethods.IsPost(context.Request.Method)) ||
+                        (string.Equals(path.Value,"/api/auth/me",StringComparison.OrdinalIgnoreCase) && HttpMethods.IsGet(context.Request.Method)) ||
+                        (string.Equals(path.Value,"/api/auth/logout",StringComparison.OrdinalIgnoreCase) && HttpMethods.IsPost(context.Request.Method)) ||
+                        (path.StartsWithSegments("/api/me/appearance") && (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsPut(context.Request.Method))))
+                    {
+                        tenantContext.ResolveBilling(userId,tenantId,sessionId,email??string.Empty);
+                        await _next(context);return;
+                    }
+                }
                 await RejectAsync(context, StatusCodes.Status403Forbidden,
                     "Empresa inactiva", "La empresa activa no esta operativa.");
                 return;

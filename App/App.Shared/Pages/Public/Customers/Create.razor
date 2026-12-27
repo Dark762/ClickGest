@@ -39,7 +39,7 @@
     @if (error is not null) { <MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert> }
     <div class="cg-register">
         @if(verify) { <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Back" Disabled="@busy">Solicitar otro código o cambiar correo</MudButton> }
-        else { <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="HaveCode" Disabled="@busy">Ya tengo un código</MudButton> }
+        else { <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="HaveCode" Disabled="@busy">Ya tengo el código de verificación</MudButton> }
     </div>
     <div class="cg-secondary">¿Ya tienes una cuenta? <MudLink Href="/login">Iniciar sesión</MudLink></div>
 </AuthShell>

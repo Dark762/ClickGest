@@ -135,9 +135,32 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
 }
 
 [ApiController]
+[Authorize]
+[Route("api/tenant/subscription")]
+public sealed class BillingController(ITenantContext tenant, IAdministrationStore store) : ControllerBase
+{
+    [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Overview()
+    {
+        if (tenant.IsPlatformSession || !tenant.IsResolved && !tenant.IsBillingOnly) return Forbid();
+        var result=await store.GetBillingAsync(tenant.TenantId,tenant.UserId);
+        return result is null ? Forbid() : Ok(result);
+    }
+    [HttpPost("requests"), EnableRateLimiting("sensitive")]
+    public async Task<IActionResult> RequestChange(RequestPlanChange request)
+    {
+        if (tenant.IsPlatformSession || !tenant.IsResolved && !tenant.IsBillingOnly ||
+            !await store.IsBillingHolderAsync(tenant.TenantId,tenant.UserId)) return Forbid();
+        if (string.IsNullOrWhiteSpace(request.PlanId) || request.PlanId.Length>20) return BadRequest();
+        return await store.RequestPlanAsync(tenant.TenantId,tenant.UserId,request.PlanId) ? NoContent() :
+            Conflict(new ProblemDetails { Title="Plan no disponible o ya existe una solicitud pendiente." });
+    }
+}
+[ApiController]
 [Authorize(Policy = "platform.admin")]
 [Route("api/platform")]
-public sealed class PlatformAdministrationController(ITenantContext tenant, IAdministrationStore store) : ControllerBase
+public sealed class PlatformAdministrationController(ITenantContext tenant, IAdministrationStore store, IAccountTokenDelivery delivery, ILogger<PlatformAdministrationController> logger) : ControllerBase
 {
     // The UI can discover its own access without fetching any customer data.
     // The controller's platform.admin policy is evaluated on every request.
@@ -145,6 +168,23 @@ public sealed class PlatformAdministrationController(ITenantContext tenant, IAdm
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult Access() => NoContent();
 
+    [HttpGet("subscription-requests")]
+    public async Task<IActionResult> SubscriptionRequests() => Ok(await store.GetPlanRequestsAsync(tenant.UserId));
+    [HttpPut("subscription-requests/{id:guid}")]
+    public async Task<IActionResult> ResolveSubscription(Guid id, ResolvePlanChange request)
+    {
+        if (request.Approve && (request.EndDate is null || request.EndDate<=DateTimeOffset.UtcNow)) return BadRequest();
+        var result=await store.ResolvePlanAsync(tenant.UserId,id,request);
+        if(result is null) return Conflict(new ProblemDetails { Title="Solicitud no disponible, plan modificado o límites excedidos." });
+        bool notificationSent=false;
+        try
+        {
+            await delivery.SendAsync(result.Email,request.Approve?"subscription_approved":"subscription_rejected",result.PlanName);
+            notificationSent=true;
+        }
+        catch { logger.LogWarning("No se pudo notificar la resolución de solicitud {RequestId}.",id); }
+        return Ok(new { NotificationSent=notificationSent });
+    }
     [HttpGet("customers")]
     public async Task<IActionResult> Customers([FromQuery] int offset = 0) => Ok(await store.GetCustomersAsync(tenant.UserId, offset));
     [HttpGet("plans")]

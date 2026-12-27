@@ -1,4 +1,5 @@
 using ClickGest.Application.Common;
+using ClickGest.Application.Features.Administration;
 using ClickGest.Domain.Errors;
 using ClickGest.Domain.Interfaces;
 using ClickGest.Domain.ReadModels;
@@ -13,16 +14,18 @@ namespace ClickGest.Application.Features.Auth.Me
     {
         private readonly IUnitOfWork _uow;
         private readonly ITenantContext _tenant;
+        private readonly IAdministrationStore _administration;
 
-        public GetMeQueryHandler(IUnitOfWork uow, ITenantContext tenant)
+        public GetMeQueryHandler(IUnitOfWork uow, ITenantContext tenant, IAdministrationStore administration)
         {
             _uow = uow;
             _tenant = tenant;
+            _administration=administration;
         }
 
         public async Task<Result<MeResponse>> Handle(GetMeQuery request, CancellationToken cancellationToken)
         {
-            if (!_tenant.IsResolved && !_tenant.IsPlatformSession)
+            if (!_tenant.IsResolved && !_tenant.IsPlatformSession && !_tenant.IsBillingOnly)
             {
                 return Result<MeResponse>.Failure(TenantErrors.NotResolved);
             }
@@ -40,13 +43,13 @@ namespace ClickGest.Application.Features.Auth.Me
             TenantMembership? membership =
                 await _uow.TenantUsers.GetMembershipAsync(_tenant.UserId, _tenant.TenantId);
 
-            if (membership is null || !membership.IsUsable || membership.RoleId is null)
+            if (membership is null || (!membership.IsUsable && !_tenant.IsBillingOnly) || membership.RoleId is null)
             {
                 return Result<MeResponse>.Failure(AuthErrors.TenantNotMember);
             }
 
             IReadOnlyList<string> permissions =
-                await _uow.Roles.GetPermissionCodesAsync(membership.TenantId, membership.RoleId.Value);
+                _tenant.IsBillingOnly ? Array.Empty<string>() : await _uow.Roles.GetPermissionCodesAsync(membership.TenantId, membership.RoleId.Value);
 
             return Result<MeResponse>.Success(new MeResponse(
                 user.Id,
@@ -57,7 +60,7 @@ namespace ClickGest.Application.Features.Auth.Me
                 membership.RoleId.Value,
                 membership.RoleName!,
                 permissions,
-                _tenant.SessionId));
+                _tenant.SessionId, CanManageSubscription:await _administration.IsBillingHolderAsync(membership.TenantId,user.Id), IsBillingOnly:_tenant.IsBillingOnly));
         }
     }
 }

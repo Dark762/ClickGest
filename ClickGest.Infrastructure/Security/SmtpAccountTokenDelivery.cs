@@ -28,6 +28,14 @@ public sealed class SmtpAccountTokenDelivery(IConfiguration configuration, IHost
                 $"Introduce este código en la pantalla de registro de ClickGest para verificar tu correo y completar tu perfil:\n\n{token}\n\nCaduca en 30 minutos. Si no lo solicitaste, ignora este mensaje. No compartas el código.");
             await smtp.SendMailAsync(registration); return;
         }
+        if (purpose is "subscription_approved" or "subscription_rejected")
+        {
+            var approved=purpose=="subscription_approved";
+            using var notification=new MailMessage(configuration["Mail:From"]!,email,
+                "ClickGest: solicitud de suscripción " + (approved?"aprobada":"rechazada"),
+                $"Tu solicitud para el plan {token} ha sido {(approved?"aprobada":"rechazada")}. Consulta el estado en Mi suscripción de ClickGest.");
+            await smtp.SendMailAsync(notification);return;
+        }
         if (purpose == "invitation")
         {
             var link = BuildInvitationLink(configuration["Mail:PublicWebUrl"], token);

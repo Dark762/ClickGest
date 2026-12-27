@@ -72,6 +72,15 @@
                     </div>
                 </a>
             }
+            @if (Session.CanManageSubscription)
+            {
+                <a class="cg-dashboard-module cg-dashboard-team" href="/settings/subscription">
+                    <div class="cg-dashboard-module-top"><span class="cg-dashboard-module-icon"><MudIcon Icon="@Icons.Material.Filled.CreditCard" Size="Size.Large" /></span></div>
+                    <h3>Mi suscripción</h3>
+                    <p>Consulta el plan, sus límites y solicita un cambio o renovación.</p>
+                    <div class="cg-dashboard-module-action"><span>Gestionar suscripción</span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></div>
+                </a>
+            }
             <AuthorizeView Policy="@PlatformAccessRequirement.PolicyName">
                 <Authorized>
                     <a class="cg-dashboard-module cg-dashboard-platform" href="/admin/platform">
@@ -93,7 +102,7 @@
                     </a>
                 </Authorized>
                 <NotAuthorized>
-                    @if (!(Session.Has("users.read") || Session.Has("roles.read")))
+                    @if (!Session.CanManageSubscription && !(Session.Has("users.read") || Session.Has("roles.read")))
                     {
                         <div class="cg-dashboard-module">
                             <h3>No hay módulos disponibles</h3>

@@ -38,7 +38,11 @@ public sealed class WebSessionRestoreTests
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(reply) });
                 case "/api/auth/me":
                     Restores++;
-                    return Task.FromResult(new HttpResponseMessage(Revoked ? HttpStatusCode.Unauthorized : HttpStatusCode.OK));
+                    return Task.FromResult(new HttpResponseMessage(Revoked ? HttpStatusCode.Unauthorized : HttpStatusCode.OK) {
+                        Content=JsonContent.Create(new { UserId=reply.User.Id,reply.User.Email,reply.User.FullName,
+                            TenantId=reply.Tenant?.Id,TenantName=reply.Tenant?.CommercialName,RoleId=reply.Tenant?.RoleId,
+                            RoleName=reply.Tenant?.RoleName,Permissions=reply.Tenant?.Permissions??[],reply.IsPlatformSession,reply.CanManageSubscription,reply.IsBillingOnly })
+                    });
                 case "/api/auth/refresh":
                     Refreshes++;
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

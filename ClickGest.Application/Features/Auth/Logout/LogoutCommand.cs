@@ -29,7 +29,7 @@ namespace ClickGest.Application.Features.Auth.Logout
 
         public async Task<Result<bool>> Handle(LogoutCommand request, CancellationToken cancellationToken)
         {
-            if (!_tenant.IsResolved && !_tenant.IsPlatformSession)
+            if (!_tenant.IsResolved && !_tenant.IsPlatformSession && !_tenant.IsBillingOnly)
             {
                 return Result<bool>.Failure(TenantErrors.NotResolved);
             }

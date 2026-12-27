@@ -25,8 +25,21 @@ public sealed record PlanDto(string Id, string Name, int? MaxUsers, int? MaxTena
 public sealed record SetSubscriptionRequest(string PlanId, string StatusId, DateTimeOffset? EndDate);
 
 
+public sealed record BillingPlan(string Id, string Name, int? MaxUsers, int? MaxTenants, int? MaxProducts, decimal MonthlyPrice);
+public sealed record BillingUsage(string CompanyName, int Users, int PendingInvitations, int Products);
+public sealed record BillingRequest(Guid Id, string TargetPlanId, string Status, decimal MonthlyPrice, DateTime CreatedAt, DateTime? ResolvedAt, Guid CustomerId, string CustomerName, string? FromPlanId);
+public sealed record BillingOverview(string? PlanId, string? Status, DateTime? EndDate, IReadOnlyList<BillingPlan> Plans, IReadOnlyList<BillingUsage> Usage, IReadOnlyList<BillingRequest> History);
+public sealed record RequestPlanChange(string PlanId);
+public sealed record ResolvePlanChange(bool Approve, DateTimeOffset? EndDate);
+public sealed record BillingResolution(string Email, string PlanName);
+
 public interface IAdministrationStore
 {
+    Task<bool> IsBillingHolderAsync(Guid tenantId, Guid userId, bool restricted = false);
+    Task<BillingOverview?> GetBillingAsync(Guid tenantId, Guid actor);
+    Task<bool> RequestPlanAsync(Guid tenantId, Guid actor, string planId);
+    Task<IReadOnlyList<BillingRequest>> GetPlanRequestsAsync(Guid actor);
+    Task<BillingResolution?> ResolvePlanAsync(Guid actor, Guid id, ResolvePlanChange request);
     Task<bool> IsPlatformAdminAsync(Guid userId);
     Task<IReadOnlyList<CustomerAdminDto>> GetCustomersAsync(Guid actor, int offset);
     Task<IReadOnlyList<PlanDto>> GetPlansAsync(Guid actor);
