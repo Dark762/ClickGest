@@ -27,21 +27,16 @@ try {
     )
 
     # El propio escaner contiene patrones que parecen secretos.
-    # La politica actual (opcion 1) permite secretos en los appsettings homologados
-    # versionados de ClickGest.Shared/Configuration; se excluyen de la deteccion.
     $skip = @(
         'scripts/check-secrets.ps1'
     )
 
-    $allowSecretConfig = '(?i)^ClickGest\.Shared/Configuration/(API|AppHost)/appsettings(\.[^/]+)?\.json$'
 
     $findings = New-Object System.Collections.Generic.List[object]
 
     foreach ($relativePath in $tracked) {
         $normalized = $relativePath -replace '\\', '/'
         if ($skip -contains $normalized) { continue }
-        # Opcion 1: API y AppHost guardan su conexion y clave JWT en los appsettings homologados.
-        if ($normalized -match $allowSecretConfig) { continue }
         if ($normalized -match '(?i)(^|/)appsettings(?:\.[^/]+)?\.Private\.json$') {
             $findings.Add([pscustomobject]@{ File = $normalized; Line = 1; Rule = "Archivo privado versionado" })
             continue

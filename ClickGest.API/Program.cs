@@ -15,12 +15,32 @@ using Serilog;
 using System.Text;
 using System.Threading.RateLimiting;
 
-var builder = WebApplication.CreateBuilder(args);
+var migrate = args.Contains("--cg-migrate", StringComparer.Ordinal);
+var initialize = args.Contains("--cg-init-db", StringComparer.Ordinal);
+if (migrate && initialize) throw new ArgumentException("Selecciona solo un modo de migración.");
+var builder = WebApplication.CreateBuilder(args.Where(x => x != "--cg-migrate" && x != "--cg-init-db").ToArray());
 
 // -------------------------------------------------------------
 // 1. CONFIGURACIONES Y SERVICIOS BASE (La Infraestructura Primero)
 // -------------------------------------------------------------
 builder.AddSharedSettings("API");
+
+if (migrate || initialize)
+{
+    var cs = builder.Configuration.GetConnectionString("clickgest");
+    if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Configura ConnectionStrings:clickgest.");
+    try
+    {
+        var count = await ClickGest.Infrastructure.Persistence.PostgresMigrator.RunAsync(cs, initialize);
+        Console.WriteLine($"Migraciones aplicadas: {count}.");
+    }
+    catch (Npgsql.PostgresException ex)
+    {
+        Console.Error.WriteLine($"Migración rechazada (SQLSTATE {ex.SqlState}). Revisa la copia de prueba; no se imprimen datos de la base.");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
 
 // Inicializa OpenTelemetry y crea el motor raíz de Health Checks (.AddHealthChecks)
 builder.AddServiceDefaults();

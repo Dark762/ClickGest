@@ -13,6 +13,16 @@ namespace ClickGest.Infrastructure.IntegrationTests;
 public sealed class DatabaseIntegrityTests(IsolatedPostgres db) : IClassFixture<IsolatedPostgres>
 {
     [Fact]
+    public async Task MigrationJournalIsIdempotentAndBootstrapRejectsExistingDatabase()
+    {
+        Assert.Equal(0, await ClickGest.Infrastructure.Persistence.PostgresMigrator.RunAsync(db.ConnectionString));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ClickGest.Infrastructure.Persistence.PostgresMigrator.RunAsync(db.ConnectionString, initializeEmpty: true));
+        await using var c = new NpgsqlConnection(db.ConnectionString); await c.OpenAsync();
+        Assert.True(await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.schema_migrations") >= 12);
+    }
+
+    [Fact]
     public async Task CrossTenantRoleAndCaseInsensitiveDuplicateAreRejected()
     {
         await using var c = new NpgsqlConnection(db.ConnectionString); await c.OpenAsync();
