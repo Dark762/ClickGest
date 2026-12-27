@@ -1,0 +1,113 @@
+@page "/settings/account"
+@attribute [Authorize]
+@inject AuthSession Session
+@inject NavigationManager Nav
+<PageTitle>Mi cuenta | ClickGest</PageTitle>
+<main class="cg-team">
+    <nav class="cg-team-breadcrumb"><a href="/main"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Inicio</a><span>/</span><span>Mi cuenta</span></nav>
+    <header class="cg-team-hero">
+        <div class="cg-team-hero-icon"><MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Large" /></div>
+        <div class="cg-team-hero-copy"><h1>Mi cuenta</h1><p>Gestiona tu identidad y la seguridad de tu acceso.</p></div>
+    </header>
+    @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert> }
+    @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
+    @if (Session.IsBillingOnly)
+    { <MudAlert Severity="Severity.Info" Class="mt-4">Renueva la suscripción para recuperar el acceso.</MudAlert><MudButton Href="/settings/subscription">Mi suscripción</MudButton> }
+    else
+    {
+        <MudGrid Class="mt-3">
+            <MudItem xs="12" md="6">
+                <section class="cg-team-panel">
+                    <h2>Datos personales</h2>
+                    <MudTextField T="string" Value="@(Session.User?.Email ?? "")" ReadOnly="true" Label="Correo electrónico" Variant="Variant.Outlined" Class="mt-4" />
+                    <MudTextField T="string" @bind-Value="name" Label="Nombre completo" MaxLength="100" Variant="Variant.Outlined" Class="mt-3" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" Disabled="@(busy || string.IsNullOrWhiteSpace(name))" OnClick="SaveName">Guardar cambios</MudButton>
+                </section>
+                <section class="cg-team-panel mt-4">
+                    <h2>Acceso y preferencias</h2>
+                    <MudButton Href="/settings/companies" StartIcon="@Icons.Material.Filled.Business">Mis empresas</MudButton>
+                    @if (Session.CanManageSubscription) { <MudButton Href="/settings/subscription" StartIcon="@Icons.Material.Filled.CreditCard">Mi suscripción</MudButton> }
+                    <p class="cg-team-muted">Cambia la apariencia desde el selector superior. Se guarda por plataforma.</p>
+                </section>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <section class="cg-team-panel">
+                    <h2>Cambiar contraseña</h2>
+                    <p class="cg-team-muted">Se cerrarán todas tus sesiones al cambiarla.</p>
+                    <MudTextField T="string" @bind-Value="oldPassword" Label="Contraseña actual" InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-3" />
+                    <MudTextField T="string" @bind-Value="newPassword" Label="Nueva contraseña" InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-3" Immediate="true" />
+                    <MudTextField T="string" @bind-Value="confirmation" Label="Confirmar nueva contraseña" InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-3" Immediate="true" Error="@(!string.IsNullOrEmpty(confirmation)&&confirmation!=newPassword)" ErrorText="Las contraseñas no coinciden" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" Disabled="@(busy || string.IsNullOrWhiteSpace(oldPassword) || newPassword.Length<8 || newPassword!=confirmation)" OnClick="ChangePassword">Cambiar contraseña</MudButton>
+                </section>
+            </MudItem>
+        </MudGrid>
+        <section class="cg-team-panel mt-4">
+            <h2>Sesiones activas</h2>
+            <p class="cg-team-muted">Revoca cualquier sesión que ya no utilices.</p>
+            @if (loading) { <MudProgressLinear Indeterminate="true" /> }
+            else if (sessions.Length==0) { <p>No hay sesiones para mostrar.</p> }
+            @foreach(var item in sessions)
+            {
+                <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-3">
+                    <div><strong>@(item.Current ? "Sesión actual" : "Otra sesión")</strong><p class="cg-team-muted">Inicio (UTC): @item.CreatedAt.ToString("dd/MM/yyyy HH:mm") · Vence: @item.ExpiresAt.ToString("dd/MM/yyyy HH:mm")</p></div>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@busy" OnClick="@(() => Revoke(item))">Cerrar sesión</MudButton>
+                </div>
+                <MudDivider />
+            }
+            <MudButton OnClick="Load" Disabled="@(loading||busy)" StartIcon="@Icons.Material.Filled.Refresh">Actualizar</MudButton>
+        </section>
+    }
+</main>
+@code {
+    private sealed record SessionRow(Guid Id, DateTime CreatedAt, DateTime ExpiresAt, bool Current);
+    private SessionRow[] sessions=[];
+    private string name="",oldPassword="",newPassword="",confirmation="";
+    private string? error,notice;
+    private bool busy, loading;
+    private Guid userId;
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.GetAuthenticationStateAsync();
+        userId=Session.User?.Id??Guid.Empty; name=Session.User?.FullName??"";
+        if (!Session.IsBillingOnly) await Load();
+    }
+    private async Task Load()
+    {
+        loading=true;
+        try { using var r=await Session.SendAsync(HttpMethod.Get,"api/me/sessions",expectedUserId:userId); r.EnsureSuccessStatusCode(); sessions=await r.Content.ReadFromJsonAsync<SessionRow[]>()??[]; }
+        catch { error="No se pudieron cargar las sesiones. Comprueba tu conexión."; }
+        finally { loading=false; }
+    }
+    private async Task SaveName()
+    {
+        busy=true; error=null; notice=null;
+        try { await Session.UpdateDisplayNameAsync(name.Trim(),userId); notice="Datos guardados."; }
+        catch { error="No se pudieron guardar los cambios."; }
+        finally { busy=false; }
+    }
+    private async Task ChangePassword()
+    {
+        if (newPassword!=confirmation || newPassword.Length<8) return;
+        busy=true; error=null; notice=null;
+        try
+        {
+            using var r=await Session.SendAsync(HttpMethod.Post,"api/me/password",new { CurrentPassword=oldPassword, NewPassword=newPassword },expectedUserId:userId);
+            if (!r.IsSuccessStatusCode) { error="No se pudo cambiar la contraseña. Comprueba la contraseña actual y los requisitos."; return; }
+            await Session.ForgetRevokedSessionAsync(); Nav.NavigateTo("/login");
+        }
+        catch { error="No se pudo confirmar el cambio. Si se realizó, inicia sesión con la nueva contraseña."; }
+        finally { oldPassword=newPassword=confirmation=""; busy=false; }
+    }
+    private async Task Revoke(SessionRow row)
+    {
+        busy=true; error=null;
+        try
+        {
+            using var r=await Session.SendAsync(HttpMethod.Delete,$"api/me/sessions/{row.Id}",expectedUserId:userId); r.EnsureSuccessStatusCode();
+            if (row.Current) { await Session.ForgetRevokedSessionAsync(); Nav.NavigateTo("/login"); }
+            else await Load();
+        }
+        catch { error="No se pudo confirmar el cierre de sesión."; }
+        finally { busy=false; }
+    }
+}

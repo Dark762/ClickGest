@@ -13,10 +13,10 @@
         </a>
         <div class="cg-dashboard-account">
             <span class="cg-dashboard-avatar" aria-hidden="true">@Initials</span>
-            <div class="cg-dashboard-account-name">
+            <a class="cg-dashboard-account-name" href="/settings/account" aria-label="Mi cuenta">
                 <strong>@(Session.User?.FullName ?? "Mi cuenta")</strong>
                 <span>@(Session.IsPlatformSession ? "Administrador SaaS" : RoleDisplay.Label(Session.Tenant?.RoleName))</span>
-            </div>
+            </a>
             <button type="button" class="cg-dashboard-logout" @onclick="Logout" disabled="@loggingOut">
                 <MudIcon Icon="@Icons.Material.Filled.Logout" Size="Size.Small" />
                 <span>@(loggingOut ? "Cerrando…" : "Cerrar sesión")</span>
@@ -56,6 +56,19 @@
         </div>
 
         <div class="cg-dashboard-grid">
+            @if (!Session.IsBillingOnly)
+            {
+                <a class="cg-dashboard-module cg-dashboard-team" href="/settings/account">
+                    <div class="cg-dashboard-module-top"><span class="cg-dashboard-module-icon"><MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Large" /></span></div>
+                    <h3>Mi cuenta</h3><p>Perfil, contraseña y sesiones activas.</p>
+                    <div class="cg-dashboard-module-action"><span>Configurar cuenta</span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></div>
+                </a>
+                <a class="cg-dashboard-module cg-dashboard-team" href="/settings/companies">
+                    <div class="cg-dashboard-module-top"><span class="cg-dashboard-module-icon"><MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" /></span></div>
+                    <h3>Mis empresas</h3><p>Consulta y cambia la empresa en la que trabajas.</p>
+                    <div class="cg-dashboard-module-action"><span>Gestionar empresas</span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></div>
+                </a>
+            }
             @if ((Session.Has("users.read") || Session.Has("roles.read")))
             {
                 <a class="cg-dashboard-module cg-dashboard-team" href="/admin/team">

@@ -76,6 +76,46 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     }
     private static void Authenticate(HttpClient c, LoginResponse r) => c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", r.AccessToken);
     [Fact]
+    public async Task AccountCompanyCapacityAndPasswordRevocationAreScoped()
+    {
+        await using var factory=Factory(); using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"MULTI-PRIMARY","multi-primary@example.com",credential);
+        await Register(anon,"MULTI-OTHER","multi-other@example.com",credential);
+        using var owner=factory.CreateClient(); using var other=factory.CreateClient();
+        Authenticate(owner,await Login(anon,"multi-primary@example.com",credential));
+        Authenticate(other,await Login(anon,"multi-other@example.com",credential));
+        var request=new Business("Segunda empresa","NIF","MULTI-SECOND");
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync("/api/me/companies",request)).StatusCode);
+        await using(var c=new NpgsqlConnection(db.ConnectionString))
+            await c.ExecuteAsync("UPDATE Management.customers SET plan_id='premium' WHERE contact_email='multi-primary@example.com'");
+        using var created=await owner.PostAsJsonAsync("/api/me/companies",request);
+        Assert.Equal(HttpStatusCode.Created,created.StatusCode);
+        var result=await created.Content.ReadFromJsonAsync<CompanyCreation>();
+        Assert.NotNull(result); Assert.NotNull(result.Id);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync("/api/me/companies",request)).StatusCode);
+        var companies=await owner.GetFromJsonAsync<MyCompany[]>("/api/me/companies");
+        Assert.Equal(2,companies!.Length);
+        Assert.Contains(companies,x=>x.Id==result.Id&&x.Available);
+        var otherCompanies=await other.GetFromJsonAsync<MyCompany[]>("/api/me/companies");
+        Assert.Single(otherCompanies!); Assert.DoesNotContain(otherCompanies!,x=>x.Id==result.Id);
+        using var switched=await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("multi-primary@example.com",credential,result.Id,true));
+        Assert.Equal(HttpStatusCode.OK,switched.StatusCode);
+        var reply=await switched.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.Equal(result.Id,reply!.Tenant!.Id);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync("/api/me/profile",new { FullName="Nombre actualizado" })).StatusCode);
+        var sessions=await owner.GetFromJsonAsync<MySession[]>("/api/me/sessions");
+        var otherSessions=await other.GetFromJsonAsync<MySession[]>("/api/me/sessions");
+        Assert.NotNull(sessions); Assert.NotNull(otherSessions);
+        Assert.Equal(HttpStatusCode.NotFound,(await owner.DeleteAsync($"/api/me/sessions/{otherSessions![0].Id}")).StatusCode);
+        var newCredential=TestCredential();
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PostAsJsonAsync("/api/me/password",new ChangeMyPassword(credential,newCredential))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,(await owner.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await other.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,(await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("multi-primary@example.com",credential,result.Id,true))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("multi-primary@example.com",newCredential,result.Id,true))).StatusCode);
+    }
+    [Fact]
     public async Task PublicPlanCatalogExposesOnlyActivePlansWithoutTenantOrPlatformAccess()
     {
         await using var factory = Factory();

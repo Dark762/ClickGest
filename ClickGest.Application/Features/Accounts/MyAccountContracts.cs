@@ -1,0 +1,15 @@
+namespace ClickGest.Application.Features.Accounts;
+
+public sealed record MyCompany(Guid Id, string Name, string Role, bool Available);
+public sealed record MySession(Guid Id, DateTime CreatedAt, DateTime ExpiresAt, bool Current);
+public sealed record ChangeMyPassword(string CurrentPassword, string NewPassword);
+public sealed record CompanyCreation(Guid? Id, string Code);
+public interface IMyAccountStore
+{
+    Task<bool> UpdateNameAsync(Guid userId, string name);
+    Task<bool> ChangePasswordAsync(Guid userId, ChangeMyPassword request);
+    Task<MySession[]> GetSessionsAsync(Guid userId, Guid current);
+    Task<bool> RevokeSessionAsync(Guid userId, Guid id);
+    Task<MyCompany[]> GetCompaniesAsync(Guid userId);
+    Task<CompanyCreation> CreateCompanyAsync(Guid userId, Guid currentTenant, BusinessSetup request);
+}

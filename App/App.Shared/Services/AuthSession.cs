@@ -346,6 +346,26 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
         }
         finally { gate.Release(); }
     }
+    public async Task ForgetRevokedSessionAsync()
+    {
+        var gate = await LockSessionAsync();
+        try { await ClearLocked(); } finally { gate.Release(); }
+    }
+    public async Task UpdateDisplayNameAsync(string name, Guid userId)
+    {
+        using var response = await SendAsync(HttpMethod.Put, "api/me/profile", new { FullName=name }, expectedUserId:userId);
+        response.EnsureSuccessStatusCode();
+        var gate = await LockSessionAsync();
+        try
+        {
+            if (current?.User.Id == userId)
+            {
+                current = current with { User=current.User with { FullName=name } };
+                NotifyAuthenticationStateChanged(Task.FromResult(State()));
+            }
+        }
+        finally { gate.Release(); }
+    }
     public async Task LogoutAsync()
     {
         var gate = await LockSessionAsync();
