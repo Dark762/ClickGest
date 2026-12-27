@@ -50,7 +50,7 @@ public sealed class MyAccountStore(IDbConnectionFactory factory, IUnitOfWork uow
     }
     private const string CompanyAccess = """
         SELECT t.id AS Id,t.commercial_name AS Name,t.legal_name AS LegalName,t.address AS Address,
-        t.postal_code AS PostalCode,t.tax_id AS DocumentNumber,t.country_id AS CountryId
+        t.postal_code AS PostalCode,t.tax_id AS DocumentNumber,t.country_id AS CountryId,t.document_type_id AS DocumentTypeId
         FROM Management.tenants t JOIN Security.tenant_users m ON m.tenant_id=t.id AND m.user_id=@userId
         JOIN Security.roles r ON r.id=m.role_id AND r.tenant_id=t.id AND r.is_active AND (r.name='Owner' OR r.template_code='administrator')
         JOIN Security.users u ON u.id=m.user_id AND u.is_active
@@ -79,8 +79,28 @@ public sealed class MyAccountStore(IDbConnectionFactory factory, IUnitOfWork uow
     }
     public async Task<MyCompany[]> GetCompaniesAsync(Guid userId)
     {
-        var memberships = await uow.TenantUsers.GetMembershipsByUserIdAsync(userId);
-        return memberships.Select(m => new MyCompany(m.TenantId, m.TenantName, m.RoleName ?? "", m.IsUsable)).ToArray();
+        using var c=await factory.CreateConnectionAsync();
+        // Memberships, not role names, determine the list. Only the contractual holder
+        // receives the billing account identifier, name and quota for that account.
+        return (await c.QueryAsync<MyCompany>("""
+            SELECT t.id AS Id,t.commercial_name AS Name,COALESCE(r.name,'') AS Role,
+              COALESCE(r.is_active AND t.is_subscription_active AND c.is_active AND
+                ((c.status_id='trialing' AND c.trial_end_date>now()) OR
+                 (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now()))),false) AS Available,
+              t.country_id AS CountryId,
+              CASE WHEN c.billing_user_id=@userId THEN c.id END AS BillingAccountId,
+              CASE WHEN c.billing_user_id=@userId THEN p.name END AS PlanName,
+              CASE WHEN c.billing_user_id=@userId AND p.is_active THEN p.max_tenants END AS MaxTenants,
+              CASE WHEN c.billing_user_id=@userId THEN (SELECT count(*)::int FROM Management.tenants x WHERE x.customer_id=c.id) END AS UsedTenants
+            FROM Security.tenant_users m
+            JOIN Security.users u ON u.id=m.user_id AND u.is_active
+            JOIN Management.tenants t ON t.id=m.tenant_id
+            JOIN Management.customers c ON c.id=t.customer_id
+            LEFT JOIN Security.roles r ON r.id=m.role_id AND r.tenant_id=m.tenant_id
+            LEFT JOIN Management.subscription_plans p ON p.id=c.plan_id AND c.billing_user_id=@userId
+            WHERE m.user_id=@userId
+            ORDER BY t.commercial_name,t.id
+            """,new {userId})).ToArray();
     }
     private sealed record Capacity(Guid Id, int? MaxTenants, int? MaxUsers);
     public async Task<CompanyCreation> CreateCompanyAsync(Guid userId, Guid currentTenant, BusinessSetup request)

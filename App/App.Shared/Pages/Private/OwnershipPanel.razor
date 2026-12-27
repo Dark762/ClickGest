@@ -1,6 +1,6 @@
 @inject AuthSession Session
 @inject NavigationManager Nav
-<section class="cg-team-panel mt-4">
+<section class="cg-company-ownership">
     <div class="cg-team-panel-head">
         <div><h2>Propiedad de la empresa</h2><p>La propiedad es independiente del titular de la suscripción.</p></div>
         <span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" /></span>
@@ -27,18 +27,44 @@
     }
     else if (fresh && IsOwner)
     {
-        <MudAlert Severity="Severity.Info">Eres el propietario actual. Puedes transferir la propiedad a otro miembro activo con correo verificado. Pasarás a ser administrador y ambos deberán iniciar sesión de nuevo.</MudAlert>
-        @if (members.Length==0) { <p class="cg-team-muted">No hay miembros disponibles para la transferencia.</p> }
+        <div class="cg-ownership-current"><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" /></span><div><strong>@Session.User?.FullName</strong><p class="cg-team-muted">Propietario actual</p></div><span class="cg-team-pill cg-team-pill-good">Protegido</span></div>
+        @if (members.Length==0) { <p class="cg-team-muted mt-3">No hay otros miembros activos con correo verificado disponibles para la transferencia.</p> }
+        else if (step==0)
+        {
+            <div class="cg-ownership-action"><div><h3>Transferir propiedad</h3><p>Designa a otro miembro como propietario. No se transferirá la suscripción.</p></div><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@busy" OnClick="Begin">Transferir</MudButton></div>
+        }
         else
         {
-            <MudSelect T="Guid?" @bind-Value="recipient" Label="Nuevo propietario" Variant="Variant.Outlined" Class="mt-3" Disabled="@busy">
-                @foreach (var member in members)
+            <div class="cg-team-inline-form mt-3">
+                <p class="cg-team-muted">Paso @step de 3</p>
+                @if (step==1)
                 {
-                    <MudSelectItem T="Guid?" Value="@((Guid?)member.UserId)">@member.FullName (@member.Email)</MudSelectItem>
+                    <h3>Seleccionar nuevo propietario</h3>
+                    <MudSelect T="Guid?" @bind-Value="recipient" Label="Nuevo propietario" Variant="Variant.Outlined" Class="mt-3" Disabled="@busy">
+                        @foreach (var member in members)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)member.UserId)">@member.FullName (@member.Email)</MudSelectItem>
+                        }
+                    </MudSelect>
                 }
-            </MudSelect>
-            <MudTextField T="string" @bind-Value="password" Label="Confirma tu contraseña" InputType="InputType.Password" Immediate="true" Variant="Variant.Outlined" Class="mt-3" Disabled="@busy" />
-            <MudButton Color="Color.Primary" Variant="Variant.Filled" Class="mt-3" Disabled="@(busy || recipient is null || string.IsNullOrWhiteSpace(password))" OnClick="Request">Enviar solicitud de transferencia</MudButton>
+                else if (step==2)
+                {
+                    <h3>Revisar transferencia</h3>
+                    <p>Nuevo propietario: <strong>@members.FirstOrDefault(m=>m.UserId==recipient)?.FullName</strong></p>
+                    <MudAlert Severity="Severity.Warning">Cuando acepte, pasarás a ser administrador. Ambos deberán iniciar sesión de nuevo. Tu suscripción y tus demás empresas no cambian.</MudAlert>
+                }
+                else
+                {
+                    <h3>Confirma tu identidad</h3>
+                    <p>Enviaremos un código de un solo uso al correo del nuevo propietario.</p>
+                    <MudTextField T="string" @bind-Value="password" Label="Confirma tu contraseña" InputType="InputType.Password" Immediate="true" Variant="Variant.Outlined" Class="mt-3" Disabled="@busy" />
+                }
+                <div class="cg-team-actions mt-3">
+                    @if (step<3) { <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||recipient is null)" OnClick="Next">Continuar</MudButton> }
+                    else { <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||recipient is null||string.IsNullOrWhiteSpace(password))" OnClick="Request">Enviar solicitud</MudButton> }
+                    <MudButton Disabled="@busy" OnClick="Previous">@(step==1?"Cancelar":"Atrás")</MudButton>
+                </div>
+            </div>
         }
     }
     else if(fresh) { <p class="cg-team-muted">No tienes solicitudes de transferencia pendientes.</p> }
@@ -56,6 +82,10 @@
     private string token="",password="";
     private string? notice,error;
     private bool fresh,busy,loading;
+    private int step;
+    private void Begin(){step=1;recipient=null;password="";}
+    private void Next(){if(!busy&&recipient is not null&&step<3)step++;}
+    private void Previous(){if(!busy&&step>0){step--;password="";if(step==0)recipient=null;}}
     private bool IsOwner => Session.Tenant?.RoleName=="Owner";
     private const string Path="api/tenant/admin/ownership";
     protected override async Task OnInitializedAsync()
@@ -65,7 +95,7 @@
     }
     private async Task Load()
     {
-        loading=true;fresh=false;error=null;password=token="";recipient=null;
+        loading=true;fresh=false;error=null;password=token="";recipient=null;step=0;
         try
         {
             using var r=await Session.SendAsync(HttpMethod.Get,Path,expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);

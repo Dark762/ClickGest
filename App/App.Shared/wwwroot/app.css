@@ -997,3 +997,63 @@ html, body { margin:0; background:var(--cg-bg); color:var(--cg-text); font-famil
     .cg-subscription-history-card { padding:13px; }
     .cg-subscription-request-details { grid-template-columns:1fr; }
 }
+
+/* Company workspace: select a membership without changing the authenticated tenant. */
+.cg-companies-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:14px; }
+.cg-companies-quota { border:1px solid var(--cg-team-line); border-radius:16px; padding:16px; background:var(--cg-surface); min-width:0; }
+.cg-companies-quota-head { display:flex; align-items:center; gap:11px; margin-bottom:13px; }
+.cg-companies-quota-head h2 { font-size:16px; font-weight:740; margin:0 0 3px; color:var(--cg-text); }
+.cg-companies-quota-head p { font-size:12px; margin:0; color:var(--cg-muted); }
+.cg-companies-quota .cg-subscription-capacity { background:var(--cg-team-soft); }
+.cg-companies-count { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; padding:14px; border-radius:10px; background:var(--cg-team-soft); color:var(--cg-muted); }
+.cg-companies-count strong { font-size:30px; color:var(--cg-text); font-weight:750; }
+.cg-companies-layout { display:grid; grid-template-columns:minmax(285px,0.9fr) minmax(0,1.5fr); gap:18px; align-items:start; }
+.cg-companies-list,.cg-companies-detail { min-width:0; }
+.cg-companies-list .cg-team-panel-head { flex-wrap:wrap; gap:6px; }
+.cg-companies-search { margin-bottom:16px; width:100%; }
+.cg-companies-search input { min-width:0; }
+.cg-companies-group { display:grid; gap:9px; margin:16px 0 0; }
+.cg-companies-group h3 { margin:0; display:flex; align-items:center; gap:9px; font-size:14px; font-weight:710; color:var(--cg-text); }
+.cg-companies-group h3 span { background:var(--cg-team-soft); color:var(--cg-muted); font-size:11px; border-radius:7px; padding:3px 7px; }
+.cg-companies-card { appearance:none; color:var(--cg-text); border:1px solid var(--cg-team-line); border-radius:12px; background:var(--cg-surface); display:flex; gap:10px; align-items:center; text-align:left; width:100%; padding:11px; cursor:pointer; font:inherit; transition:background .18s ease,border-color .18s ease; min-width:0; }
+.cg-companies-card:hover:not(:disabled) { background:var(--cg-team-soft); border-color:var(--cg-team-violet); }
+.cg-companies-card-selected { background:var(--cg-team-violet-bg); border-color:var(--cg-team-violet); }
+.cg-companies-card:focus-visible { outline:2px solid var(--cg-team-violet); outline-offset:2px; }
+.cg-companies-card:disabled { cursor:default; opacity:.72; }
+.cg-companies-avatar { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:11px; background:var(--cg-team-violet-bg); color:var(--cg-team-violet); font-size:14px; font-weight:760; }
+.cg-companies-card-selected .cg-companies-avatar { background:var(--cg-surface); }
+.cg-companies-card-copy { display:grid; gap:3px; flex:1; min-width:0; overflow-wrap:anywhere; }
+.cg-companies-card-copy strong { font-size:14px; font-weight:720; }
+.cg-companies-card-copy>span { font-size:12px; color:var(--cg-muted); }
+.cg-companies-card-status { display:flex; flex-wrap:wrap; gap:4px; }
+.cg-companies-create { display:grid; gap:9px; border-top:1px solid var(--cg-team-line); margin-top:20px; padding-top:16px; }
+.cg-companies-detail-head { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.cg-companies-avatar-large { width:52px; height:52px; font-size:18px; }
+.cg-companies-detail-title { flex:1 1 150px; min-width:0; overflow-wrap:anywhere; }
+.cg-companies-detail-title h2 { margin:0 0 3px; font-size:22px; }
+.cg-companies-detail-title p { margin:0; color:var(--cg-muted); font-size:13px; }
+.cg-companies-tabs { margin:20px 0 0; flex-wrap:wrap; }
+.cg-companies-tabs .cg-team-tab { white-space:normal; }
+.cg-companies-detail-body { padding-top:19px; min-width:0; }
+.cg-companies-detail-body h3,.cg-ownership-action h3 { font-size:17px; font-weight:720; margin:0; color:var(--cg-text); }
+.cg-companies-fields { margin:0; display:grid; }
+.cg-companies-fields>div { display:grid; grid-template-columns:minmax(100px,0.8fr) minmax(0,1.2fr); align-items:center; gap:12px; padding:14px 0; border-bottom:1px solid var(--cg-team-line); }
+.cg-companies-fields>div:last-child { border-bottom:0; }
+.cg-companies-fields dt { color:var(--cg-muted); font-size:13px; }
+.cg-companies-fields dd { margin:0; font-size:14px; font-weight:670; color:var(--cg-text); overflow-wrap:anywhere; }
+.cg-companies-back { display:none; }
+.cg-ownership-current { display:flex; flex-wrap:wrap; align-items:center; gap:10px; border:1px solid var(--cg-team-line); padding:12px; border-radius:12px; background:var(--cg-team-soft); }
+.cg-ownership-current>div { flex:1; min-width:0; overflow-wrap:anywhere; }
+.cg-ownership-current strong { color:var(--cg-text); }
+.cg-ownership-current p,.cg-ownership-action p { margin:4px 0 0; color:var(--cg-muted); font-size:13px; }
+.cg-ownership-action { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:14px; border:1px solid var(--cg-team-line); border-radius:12px; margin-top:14px; }
+.cg-ownership-action>div { flex:1 1 200px; min-width:0; }
+@media(max-width:800px) {
+    .cg-companies-layout { grid-template-columns:1fr; }
+    .cg-companies-layout:not(.cg-companies-mobile-detail) .cg-companies-detail { display:none; }
+    .cg-companies-mobile-detail .cg-companies-list { display:none; }
+    .cg-companies-back { display:inline-flex; align-items:center; gap:6px; border:0; padding:0; background:none; color:var(--cg-team-violet); font:inherit; font-size:13px; font-weight:650; margin-bottom:16px; cursor:pointer; }
+    .cg-companies-back:focus-visible { outline:2px solid var(--cg-team-violet); }
+}
+@media(max-width:480px) { .cg-companies-fields>div { grid-template-columns:1fr; gap:4px; } .cg-companies-tabs .cg-team-tab { flex:1; padding-inline:6px; } }
+@media(prefers-reduced-motion:reduce) { .cg-companies-card { transition:none; } }
