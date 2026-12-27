@@ -2,7 +2,7 @@
 
 Este documento sustituye la fotografía histórica de cierre anterior. La rama de referencia
 antes de la entrega de consolidación era develop c6b4382 (CI #103: 43 pruebas verdes).
-El checklist vivo oficial sigue en [sección 11.1 del documento maestro](../CLICKGEST_PROMPT_MAESTRO.md).
+El checklist vivo oficial sigue en [sección 11.1 del documento maestro](../../CLICKGEST_PROMPT_MAESTRO.md).
 
 - Registro progresivo por email y contraseña, verificación, onboarding sin código de invitación.
 - Invitaciones emitidas solo por email, enlace de un uso; control por empresa y capacidad.
@@ -19,4 +19,4 @@ El checklist vivo oficial sigue en [sección 11.1 del documento maestro](../CLIC
 - Docker, copias/restore y pruebas reales: ver matriz operativa.
 
 No se considera cerrado formalmente hasta revisar la CI de la entrega y los resultados de
-[las pruebas del propietario](06-cierre-fase-01-operativo.md). El MVP comercial permanece Fase 2.
+[las pruebas del propietario](04-validacion-operativa.md). El MVP comercial permanece Fase 2.

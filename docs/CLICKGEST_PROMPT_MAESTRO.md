@@ -160,7 +160,7 @@ Verifica primero si ya se han resuelto:
 
 ### 5.5. Criterios de aceptación de fundamentos
 
-- Un registro válido verifica el correo y crea solo la cuenta; después la configuración del negocio crea cliente SaaS, tenant, rol propietario, membresía y prueba de suscripción en una transacción. Un fallo deliberado revierte el alta de negocio y conserva la cuenta verificada para reintentar. Registro repetido/concurrente no duplica identidades ni empresas. No exigir datos fiscales/personales al inicio. Tipos de documento configurables por país: DNI, NIF, CIF, NIE, TIE, pasaporte y otros. Ver docs/05-registro-progresivo.md.
+- Un registro válido verifica el correo y crea solo la cuenta; después la configuración del negocio crea cliente SaaS, tenant, rol propietario, membresía y prueba de suscripción en una transacción. Un fallo deliberado revierte el alta de negocio y conserva la cuenta verificada para reintentar. Registro repetido/concurrente no duplica identidades ni empresas. No exigir datos fiscales/personales al inicio. Tipos de documento configurables por país: DNI, NIF, CIF, NIE, TIE, pasaporte y otros. Ver [registro progresivo](guias/registro-progresivo.md).
 - Usuarios de empresas A y B no pueden listar, leer, modificar, borrar, exportar ni referenciar datos del otro tenant por manipular IDs, rutas o filtros. Probar también relaciones hijo/padre y rol/tenant, archivos y trabajos en segundo plano cuando existan.
 - Usuario sin rol/permisos recibe respuestas coherentes de acceso denegado; una membresía revocada pierde acceso.
 - Ningún secreto o hash aparece en logs, auditoría, responses, repositorio o artefactos públicos.
@@ -402,7 +402,7 @@ Para albaranes y cobros, una operación local pendiente usa identificador tempor
 
 ### 9.5. Identidad visual y preferencias
 
-Sistema de diseño ClickGest compartido en Blazor/MudBlazor: índigo, azul marino, superficies claras/oscuras, tipografía Inter con fallback local y bordes de 12px. Aplicar los modos claro, oscuro y sistema a todos los módulos. PostgreSQL guarda la preferencia del usuario por empresa y plataforma (web/mobile/desktop); caché local de apariencia y pendientes en IndexedDB, sin cookies ni credenciales. Mantener el tema y las preferencias visuales utilizables sin conectividad. Consultar [diseño y estrategia offline](docs/04-apariencia-y-offline.md).
+Sistema de diseño ClickGest compartido en Blazor/MudBlazor: índigo, azul marino, superficies claras/oscuras, tipografía Inter con fallback local y bordes de 12px. Aplicar los modos claro, oscuro y sistema a todos los módulos. PostgreSQL guarda la preferencia del usuario por empresa y plataforma (web/mobile/desktop); caché local de apariencia y pendientes en IndexedDB, sin cookies ni credenciales. Mantener el tema y las preferencias visuales utilizables sin conectividad. Consultar [diseño y estrategia offline](guias/apariencia-y-offline.md).
 
 ## 10. Infraestructura y calidad
 
@@ -436,7 +436,7 @@ Prioriza en este orden, adaptando las estimaciones al estado verificado del repo
 
 ### 11.1. Checklist de cierre de fase 1 (estado vivo)
 
-Estado de referencia previo al corte de cierre: `develop` en `c6b4382a3ffa431fc19424bee9be1666763eb00b`, CI #103 exitosa. Consultar [matriz operativa del cierre](docs/06-cierre-fase-01-operativo.md) y la CI del commit que finalmente se integre. Fase 0/1 avanzada; no se considera cerrada por el mero hecho de tener código ni por la CI de un commit anterior. El MVP comercial de fase 2 todavía no está implementado.
+Estado de referencia previo al corte de cierre: `develop` en `c6b4382a3ffa431fc19424bee9be1666763eb00b`, CI #103 exitosa. Consultar [matriz operativa del cierre](fases/fase-00-01/04-validacion-operativa.md) y la CI del commit que finalmente se integre. Fase 0/1 avanzada; no se considera cerrada por el mero hecho de tener código ni por la CI de un commit anterior. El MVP comercial de fase 2 todavía no está implementado.
 
 #### Bloque 1 — Integridad y seguridad (prioridad P0)
 
@@ -449,7 +449,7 @@ Estado de referencia previo al corte de cierre: `develop` en `c6b4382a3ffa431fc1
 - [ ] Confirmar con el propietario la rotación de todas las credenciales históricamente expuestas y la actualización de los servicios dependientes. No consultar, copiar, imprimir ni reescribir secretos o historial Git como parte de esta tarea.
 - [ ] Validar 0007 sobre copia representativa de una base existente antes del despliegue (backup, revisión de colisiones y ventana de mantenimiento).
 
-El código de este bloque queda entregado para revisión; la aplicación de migraciones a producción y la rotación histórica son acciones operativas independientes. Véase [informe del bloque 1](docs/04-integridad-seguridad-fase-1.md).
+El código de este bloque queda entregado para revisión; la aplicación de migraciones a producción y la rotación histórica son acciones operativas independientes. Véase [informe del bloque 1](fases/fase-00-01/02-integridad-seguridad.md).
 
 #### Bloque 2 — Base de datos y migraciones
 

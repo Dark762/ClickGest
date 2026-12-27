@@ -13,7 +13,7 @@ Fecha: 2026-12-24. Base: develop, a9e21ea. Alcance exclusivo: correcciones de in
 
 - Auditoría explícita con proyecciones por operación y una transacción. No reintroducir la serialización de entidades, ni el envío de eventos antes del commit.
 - Los UUID de pertenencia se validan en SQL y en aplicación; las identidades de actor siguen globales para conservar trazabilidad tras retirar una membresía. Los futuros casos de uso deben resolver tenant en servidor y filtrar todas las consultas.
-- La migración 0007 se aplica después de 0006; no ejecuta DROP ni TRUNCATE ni borra datos. Se detiene si encuentra cruces antiguos. Ver instrucciones en Migrations/README.md. Requiere ventana y backup antes de aplicar sobre datos existentes.
+- La migración 0007 se aplica después de 0006; no ejecuta DROP ni TRUNCATE ni borra datos. Se detiene si encuentra cruces antiguos. Ver [guía de migraciones PostgreSQL](../../base-de-datos/migraciones.md). Requiere ventana y backup antes de aplicar sobre datos existentes.
 - La nueva columna tenant_id es obligatoria para futuras escrituras de sale_items. Por ahora no hay endpoints de esas tablas.
 
 ## Validación

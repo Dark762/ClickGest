@@ -1,0 +1,38 @@
+# Documentación de ClickGest
+
+[Volver al README del repositorio](../README.md)
+
+## Especificación y seguimiento
+
+- [Especificación maestra de ClickGest](CLICKGEST_PROMPT_MAESTRO.md) — alcance comercial, arquitectura, reglas multiempresa, roadmap y checklist vivo.
+- [Diagnóstico y matriz de brechas](fases/fase-00-01/00-diagnostico.md) — punto de partida histórico.
+- [Backlog Fase 00/01](fases/fase-00-01/01-backlog.md) — seguimiento de prioridades.
+- [Integridad y seguridad](fases/fase-00-01/02-integridad-seguridad.md) — informe técnico del bloque 1.
+- [Revisión de cierre](fases/fase-00-01/03-revision-cierre.md) — criterios de cierre técnico.
+- [Validación operativa del propietario](fases/fase-00-01/04-validacion-operativa.md) — pruebas y comprobaciones pendientes de aceptación.
+
+## Guías técnicas
+
+- [Configuración centralizada](guias/configuracion-centralizada.md)
+- [Apariencia y estrategia offline](guias/apariencia-y-offline.md)
+- [Registro progresivo](guias/registro-progresivo.md)
+
+## Base de datos
+
+- [Migraciones PostgreSQL](base-de-datos/migraciones.md)
+- [Scripts SQL del proyecto](../ClickGest.Infrastructure/Scripts/Postgres)
+
+## Decisiones de arquitectura (ADR)
+
+- [0001 — Stack](adr/0001-stack.md)
+- [0002 — Identidad, autenticación y sesión](adr/0002-identity.md)
+- [0003 — Multi-tenancy y aislamiento](adr/0003-tenancy.md)
+- [0004 — Ejecutor de migraciones](adr/0004-migraciones.md)
+
+## Convenciones
+
+- El README raíz presenta el proyecto y explica cómo ejecutarlo. La especificación maestra es la referencia de producto.
+- `fases/` agrupa entregas, diagnósticos y validaciones por fase; conservar su estado histórico y no declarar aceptaciones sin evidencia.
+- `guias/` contiene instrucciones funcionales o técnicas vigentes; `base-de-datos/` contiene documentación de PostgreSQL, no los scripts ejecutables.
+- `adr/` conserva decisiones numeradas, sin reescribir decisiones históricas.
+- Crear documentación futura de Fase 02 dentro de su propia carpeta de fase cuando comience, y enlazarla desde este índice.
