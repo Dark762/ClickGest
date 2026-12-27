@@ -86,6 +86,7 @@ namespace ClickGest.API.Controllers
         }
 
         [HttpGet("me")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [Authorize]
         [ProducesResponseType(typeof(MeResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]

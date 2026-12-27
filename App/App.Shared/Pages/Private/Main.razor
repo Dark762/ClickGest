@@ -1,163 +1,43 @@
 @page "/main"
+@layout WorkspaceLayout
 @attribute [Authorize]
+@implements IDisposable
 @inject AuthSession Session
-@inject NavigationManager Nav
 
 <PageTitle>Inicio | ClickGest</PageTitle>
-
-<main class="cg-dashboard">
-    <header class="cg-dashboard-header">
-        <a class="cg-dashboard-brand" href="/main" aria-label="ClickGest, inicio">
-            <span class="cg-dashboard-logo" aria-hidden="true">CG</span>
-            <span>ClickGest</span>
-        </a>
-        <div class="cg-dashboard-account">
-            <span class="cg-dashboard-avatar" aria-hidden="true">@Initials</span>
-            <a class="cg-dashboard-account-name" href="/settings/account" aria-label="Mi cuenta">
-                <strong>@(Session.User?.FullName ?? "Mi cuenta")</strong>
-                <span>@(Session.IsPlatformSession ? "Administrador SaaS" : RoleDisplay.Label(Session.Tenant?.RoleName))</span>
-            </a>
-            <button type="button" class="cg-dashboard-logout" @onclick="Logout" disabled="@loggingOut">
-                <MudIcon Icon="@Icons.Material.Filled.Logout" Size="Size.Small" />
-                <span>@(loggingOut ? "Cerrando…" : "Cerrar sesión")</span>
-            </button>
-        </div>
-    </header>
-
-    @if (error is not null)
+<main class="cg-workspace-home">
+    <section class="cg-workspace-welcome">
+        <div><h1>@(FirstName.Length > 0 ? $"¡Bienvenido, {FirstName}!" : "¡Bienvenido a ClickGest!")</h1><p>@(Session.IsPlatformSession ? "Administra ClickGest y sus suscripciones." : "Tu espacio de trabajo.")</p></div>
+        <MudIcon Icon="@Icons.Material.Filled.Dashboard" Size="Size.Large" />
+    </section>
+    @if (WorkspaceNavigation.ShowCatalog(Session))
     {
-        <MudAlert Severity="Severity.Warning" Class="mb-4">@error</MudAlert>
+        <section class="cg-workspace-shortcuts">
+            <h2>Accesos rápidos</h2>
+            <div class="cg-workspace-grid">
+                <a href="/catalog" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span><span><strong>Productos</strong><small>Consulta y organiza tus referencias.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+                <a href="/catalog?tab=categories" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Category" /></span><span><strong>Categorías</strong><small>Organiza tu catálogo.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+            </div>
+        </section>
     }
-
-    <section class="cg-dashboard-hero" aria-labelledby="cg-dashboard-title">
-        <div class="cg-dashboard-welcome">
-            <div class="cg-dashboard-breadcrumb">
-                <MudIcon Icon="@Icons.Material.Filled.Dashboard" Size="Size.Small" />
-                <span>Inicio</span>
-            </div>
-            <h1 id="cg-dashboard-title">@(FirstName is { Length: > 0 } ? $"¡Bienvenido, {FirstName}!" : "¡Bienvenido a ClickGest!")</h1>
-            <p>@(Session.IsPlatformSession ? "Administra ClickGest y sus suscripciones." : "Gestiona tu empresa desde un solo lugar.")</p>
-        </div>
-        <div class="cg-dashboard-company">
-            <div class="cg-dashboard-company-icon" aria-hidden="true">
-                <MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" />
-            </div>
-            <div class="cg-dashboard-company-details">
-                <span>@(Session.IsPlatformSession ? "Ámbito" : "Empresa actual")</span>
-                <strong>@(Session.IsPlatformSession ? "Plataforma SaaS" : Session.Tenant?.CommercialName ?? "Mi empresa")</strong>
-            </div>
-        </div>
-    </section>
-
-    <section class="cg-dashboard-modules" aria-labelledby="cg-dashboard-modules-title">
-        <div class="cg-dashboard-section-title">
-            <h2 id="cg-dashboard-modules-title">Módulos de gestión</h2>
-            <p>Selecciona el área en la que quieres trabajar.</p>
-        </div>
-
-        <div class="cg-dashboard-grid">
-            @if (!Session.IsBillingOnly)
-            {
-                <a class="cg-dashboard-module cg-dashboard-team" href="/settings/account">
-                    <div class="cg-dashboard-module-top"><span class="cg-dashboard-module-icon"><MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Large" /></span></div>
-                    <h3>Mi cuenta</h3><p>Perfil, contraseña y sesiones activas.</p>
-                    <div class="cg-dashboard-module-action"><span>Configurar cuenta</span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></div>
-                </a>
-                <a class="cg-dashboard-module cg-dashboard-team" href="/settings/companies">
-                    <div class="cg-dashboard-module-top"><span class="cg-dashboard-module-icon"><MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" /></span></div>
-                    <h3>Mis empresas</h3><p>Consulta y cambia la empresa en la que trabajas.</p>
-                    <div class="cg-dashboard-module-action"><span>Gestionar empresas</span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></div>
-                </a>
-            }
-            @if (Session.Has("catalog.read") && !Session.IsPlatformSession)
-            {
-                <a class="cg-dashboard-module cg-dashboard-team" href="/catalog">
-                    <div class="cg-dashboard-module-top"><span class="cg-dashboard-module-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /></span></div>
-                    <h3>Catálogo</h3><p>Organiza productos, categorías y precios comerciales.</p>
-                    <div class="cg-dashboard-module-action"><span>Gestionar catálogo</span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></div>
-                </a>
-            }
-            @if ((Session.Has("users.read") || Session.Has("roles.read")))
-            {
-                <a class="cg-dashboard-module cg-dashboard-team" href="/admin/team">
-                    <div class="cg-dashboard-module-top">
-                        <span class="cg-dashboard-module-icon" aria-hidden="true">
-                            <MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" />
-                        </span>
-                    </div>
-                    <h3>Equipo de la empresa</h3>
-                    <p>Consulta los perfiles y el equipo según tus permisos.</p>
-                    <div class="cg-dashboard-module-action">
-                        <span>Usuarios y roles</span>
-                        <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" />
-                    </div>
-                </a>
-            }
-            @if (Session.CanManageSubscription)
-            {
-                <a class="cg-dashboard-module cg-dashboard-team" href="/settings/subscription">
-                    <div class="cg-dashboard-module-top"><span class="cg-dashboard-module-icon"><MudIcon Icon="@Icons.Material.Filled.CreditCard" Size="Size.Large" /></span></div>
-                    <h3>Mi suscripción</h3>
-                    <p>Consulta el plan, sus límites y solicita un cambio o renovación.</p>
-                    <div class="cg-dashboard-module-action"><span>Gestionar suscripción</span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></div>
-                </a>
-            }
-            <AuthorizeView Policy="@PlatformAccessRequirement.PolicyName">
-                <Authorized>
-                    <a class="cg-dashboard-module cg-dashboard-platform" href="/admin/platform">
-                        <div class="cg-dashboard-module-top">
-                            <span class="cg-dashboard-module-icon" aria-hidden="true">
-                                <MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" />
-                            </span>
-                            <span class="cg-dashboard-restricted">
-                                <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" />
-                                Solo operadores
-                            </span>
-                        </div>
-                        <h3>Administración de plataforma</h3>
-                        <p>Gestiona los clientes y las suscripciones de la plataforma SaaS.</p>
-                        <div class="cg-dashboard-module-action">
-                            <span>Abrir panel</span>
-                            <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" />
-                        </div>
-                    </a>
-                </Authorized>
-                <NotAuthorized>
-                    @if (!Session.CanManageSubscription && !(Session.Has("users.read") || Session.Has("roles.read") || Session.Has("catalog.read")))
-                    {
-                        <div class="cg-dashboard-module">
-                            <h3>No hay módulos disponibles</h3>
-                            <p>Comprueba tu conexión o consulta con el administrador de tu empresa.</p>
-                        </div>
-                    }
-                </NotAuthorized>
-            </AuthorizeView>
-        </div>
-    </section>
+    else if (Session.IsBillingOnly)
+    {
+        <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.CreditCard" /><h2>Acceso comercial restringido</h2><p>Renueva la suscripción para recuperar el acceso a tu empresa.</p>@if(WorkspaceNavigation.ShowSubscription(Session)){<MudButton Href="/settings/subscription" Variant="Variant.Filled" Color="Color.Primary">Mi suscripción</MudButton>}</section>
+    }
+    else if (Session.IsPlatformSession)
+    {
+        <AuthorizeView Policy="@PlatformAccessRequirement.PolicyName">
+            <Authorized><section class="cg-workspace-shortcuts"><h2>Acceso rápido</h2><div class="cg-workspace-grid"><a href="/admin/platform" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" /></span><span><strong>Administración SaaS</strong><small>Clientes, planes y suscripciones.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a></div></section></Authorized>
+        </AuthorizeView>
+    }
+    else
+    {
+        <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.Info" /><h2>Catálogo no disponible</h2><p>Si necesitas este módulo, consulta con el administrador de tu empresa. Puedes actualizar tu acceso desde el menú de tu cuenta.</p></section>
+    }
 </main>
-
 @code {
-    private string? error;
-    private bool loggingOut;
-
-    private string[] NameParts => (Session.User?.FullName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    private string FirstName => NameParts.FirstOrDefault() ?? "";
-    private string Initials => NameParts.Length == 0 ? "CG" : string.Concat(NameParts.Take(2).Select(part => System.Globalization.StringInfo.GetNextTextElement(part))).ToUpperInvariant();
-
-    private async Task Logout()
-    {
-        if (loggingOut) return;
-        loggingOut = true;
-        try
-        {
-            await Session.LogoutAsync();
-            Nav.NavigateTo("/login");
-        }
-        catch
-        {
-            error = "La sesión local se cerró; no se pudo confirmar la revocación remota.";
-            Nav.NavigateTo("/login");
-        }
-        finally { loggingOut = false; }
-    }
+    private string FirstName => (Session.User?.FullName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
+    protected override void OnInitialized() => Session.AuthenticationStateChanged += SessionChanged;
+    private void SessionChanged(Task<AuthenticationState> stateChange) => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Session.AuthenticationStateChanged -= SessionChanged;
 }

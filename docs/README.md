@@ -24,6 +24,7 @@
 
 - [Configuración centralizada](guias/configuracion-centralizada.md)
 - [Apariencia y estrategia offline](guias/apariencia-y-offline.md)
+- [Navegación del ERP](guias/navegacion-erp.md)
 - [Registro progresivo](guias/registro-progresivo.md)
 
 ## Base de datos

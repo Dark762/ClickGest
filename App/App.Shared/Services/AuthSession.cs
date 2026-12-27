@@ -139,20 +139,7 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
                     await RefreshLocked(refresh);
                 else
                 {
-                    using var request = new HttpRequestMessage(HttpMethod.Get, "api/auth/me");
-                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", current.AccessToken);
-                    using var response = await http.SendAsync(request);
-                    if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) await ClearLocked();
-                    else
-                    {
-                        response.EnsureSuccessStatusCode();
-                        var me=await response.Content.ReadFromJsonAsync<AuthMe>() ?? throw new InvalidOperationException();
-                        if(me.UserId!=current.User.Id || me.TenantId!=current.Tenant?.Id || me.IsPlatformSession!=current.IsPlatformSession)
-                            throw new InvalidOperationException("La identidad de la sesión cambió.");
-                        current=current with { User=new(me.UserId,me.Email,me.FullName),
-                            Tenant=me.TenantId is { } id && me.RoleId is { } role ? new(id,me.TenantName??"",role,me.RoleName??"",me.Permissions) : null,
-                            CanManageSubscription=me.CanManageSubscription, IsBillingOnly=me.IsBillingOnly };
-                    }
+                    await ReadAccessLocked(false);
                 }
             }
             else
@@ -165,6 +152,50 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
         catch (OperationCanceledException) { initialized = false; }
         catch { await ClearLocked(); }
     }
+    // Refresh permissions from the authoritative API without changing company or session scope.
+    private async Task<bool> ReadAccessLocked(bool notify)
+    {
+        var prior = current;
+        if (prior?.AccessToken is not { } access) return false;
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/auth/me");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);
+        using var response = await http.SendAsync(request);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        { await ClearLocked(); return false; }
+        response.EnsureSuccessStatusCode();
+        var me = await response.Content.ReadFromJsonAsync<AuthMe>() ?? throw new InvalidOperationException();
+        if (me.UserId != prior.User.Id || me.TenantId != prior.Tenant?.Id || me.IsPlatformSession != prior.IsPlatformSession ||
+            (me.TenantId.HasValue && (!me.RoleId.HasValue || me.Permissions is null)))
+            throw new InvalidOperationException("La identidad de la sesión cambió.");
+        var updated = prior with { User = new(me.UserId, me.Email, me.FullName),
+            Tenant = me.TenantId is { } id && me.RoleId is { } role ? new(id, me.TenantName ?? "", role, me.RoleName ?? "", me.Permissions) : null,
+            CanManageSubscription = me.CanManageSubscription, IsBillingOnly = me.IsBillingOnly };
+        bool changed = prior.User != updated.User || prior.CanManageSubscription != updated.CanManageSubscription ||
+            prior.IsBillingOnly != updated.IsBillingOnly || prior.Tenant?.RoleId != updated.Tenant?.RoleId ||
+            prior.Tenant?.RoleName != updated.Tenant?.RoleName || prior.Tenant?.CommercialName != updated.Tenant?.CommercialName ||
+            !(prior.Tenant?.Permissions ?? []).SequenceEqual(updated.Tenant?.Permissions ?? []);
+        current = updated;
+        if (notify && changed) NotifyAuthenticationStateChanged(Task.FromResult(State()));
+        return true;
+    }
+
+    public async Task<bool> RefreshAccessAsync()
+    {
+        var gate = await LockSessionAsync();
+        try
+        {
+            await RestoreLocked();
+            if (!initialized || current is null) return false;
+            if (current.AccessTokenExpiresAt <= DateTimeOffset.UtcNow.AddSeconds(40) && current.RefreshToken is { } refresh)
+                if (!await RefreshLocked(refresh)) return false;
+            return await ReadAccessLocked(true);
+        }
+        catch (HttpRequestException) { return false; }
+        catch (OperationCanceledException) { return false; }
+        catch { await ClearLocked(); return false; }
+        finally { gate.Release(); }
+    }
+
     private async Task SetLocked(AuthReply reply, bool notify = true)
     {
         if ((reply.IsPlatformSession == (reply.Tenant is not null)) || string.IsNullOrEmpty(reply.AccessToken) || string.IsNullOrEmpty(reply.RefreshToken)) throw new InvalidOperationException("Sesión no válida.");
