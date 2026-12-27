@@ -94,9 +94,45 @@
             <section class="cg-team-panel">
                 <div class="cg-team-panel-head"><div><h2>Apariencia</h2><p class="cg-team-muted">Personaliza cómo ves ClickGest en esta plataforma.</p></div><div class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Palette" /></div></div>
                 <div class="cg-account-appearance">
-                    <button type="button" class="cg-account-theme-preview cg-account-light" data-cg-theme-option="light" aria-pressed="false"><span class="cg-account-theme-sample"></span><span>Claro</span></button>
-                    <button type="button" class="cg-account-theme-preview cg-account-dark" data-cg-theme-option="dark" aria-pressed="false"><span class="cg-account-theme-sample"></span><span>Oscuro</span></button>
-                    <button type="button" class="cg-account-theme-preview cg-account-system" data-cg-theme-option="system" aria-pressed="false"><span class="cg-account-theme-sample"></span><span>Sistema</span></button>
+                    <button type="button" class="cg-account-theme-preview cg-account-light" data-cg-theme-option="light" aria-pressed="false">
+                        <span class="cg-account-theme-sample" aria-hidden="true">
+                        <span class="cg-account-mini-window cg-account-mini-light" aria-hidden="true">
+                            <span class="cg-account-mini-sidebar"><span></span><span></span><span></span></span>
+                            <span class="cg-account-mini-content"><span class="cg-account-mini-heading"></span><span class="cg-account-mini-tiles"><span></span><span></span></span><span class="cg-account-mini-list"><span></span><span></span></span></span>
+                        </span>
+                        </span>
+                        <span class="cg-account-theme-info">
+                            <span class="cg-account-theme-title"><MudIcon Icon="@Icons.Material.Filled.LightMode" Size="Size.Small" /> <strong>Claro</strong><span class="cg-account-theme-selected" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /></span></span>
+                            <span class="cg-account-theme-description">Fondos claros y luminosos</span>
+                        </span>
+                    </button>
+                    <button type="button" class="cg-account-theme-preview cg-account-dark" data-cg-theme-option="dark" aria-pressed="false">
+                        <span class="cg-account-theme-sample" aria-hidden="true">
+                        <span class="cg-account-mini-window cg-account-mini-dark" aria-hidden="true">
+                            <span class="cg-account-mini-sidebar"><span></span><span></span><span></span></span>
+                            <span class="cg-account-mini-content"><span class="cg-account-mini-heading"></span><span class="cg-account-mini-tiles"><span></span><span></span></span><span class="cg-account-mini-list"><span></span><span></span></span></span>
+                        </span>
+                        </span>
+                        <span class="cg-account-theme-info">
+                            <span class="cg-account-theme-title"><MudIcon Icon="@Icons.Material.Filled.DarkMode" Size="Size.Small" /> <strong>Oscuro</strong><span class="cg-account-theme-selected" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /></span></span>
+                            <span class="cg-account-theme-description">Fondos oscuros y contraste suave</span>
+                        </span>
+                    </button>
+                    <button type="button" class="cg-account-theme-preview cg-account-system" data-cg-theme-option="system" aria-pressed="false">
+                        <span class="cg-account-theme-sample" aria-hidden="true">
+                        <span class="cg-account-mini-window cg-account-mini-light" aria-hidden="true">
+                            <span class="cg-account-mini-sidebar"><span></span><span></span><span></span></span>
+                            <span class="cg-account-mini-content"><span class="cg-account-mini-heading"></span><span class="cg-account-mini-tiles"><span></span><span></span></span><span class="cg-account-mini-list"><span></span><span></span></span></span>
+                        </span><span class="cg-account-mini-window cg-account-mini-dark" aria-hidden="true">
+                            <span class="cg-account-mini-sidebar"><span></span><span></span><span></span></span>
+                            <span class="cg-account-mini-content"><span class="cg-account-mini-heading"></span><span class="cg-account-mini-tiles"><span></span><span></span></span><span class="cg-account-mini-list"><span></span><span></span></span></span>
+                        </span>
+                        </span>
+                        <span class="cg-account-theme-info">
+                            <span class="cg-account-theme-title"><MudIcon Icon="@Icons.Material.Filled.SettingsBrightness" Size="Size.Small" /> <strong>Sistema</strong><span class="cg-account-theme-selected" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /></span></span>
+                            <span class="cg-account-theme-description">Se adapta al tema de tu dispositivo</span>
+                        </span>
+                    </button>
                 </div>
                 <p class="cg-account-label">Preferencia de @(Platform.Name == "desktop" ? "escritorio" : Platform.Name == "mobile" ? "móvil" : "web")</p>
                 <p class="cg-team-muted mt-3">Web, móvil y escritorio conservan sus preferencias independientes. Los cambios se guardan y sincronizan al recuperar la conexión.</p>
