@@ -403,7 +403,7 @@
     private bool CanManageRoles => IsOwner && CanReadRoles && Session.Has("roles.manage");
     private bool CanManageUsers => IsOwner && CanReadRoles && Session.Has("users.manage");
     private IEnumerable<Role> AssignableRoles => roles.Where(r => r.TemplateCode != "owner" && r.Name != "Owner" && r.IsActive);
-    private bool ValidRoleName => !string.IsNullOrWhiteSpace(roleName) && roleName.Trim().Length <= 50 && roleDescription.Trim().Length <= 255
+    private bool ValidRoleName => !string.IsNullOrWhiteSpace(roleName) && roleName.Trim().Length <= 50 && (roleDescription?.Trim().Length ?? 0) <= 255
         && !roleName.Trim().Equals("Owner", StringComparison.OrdinalIgnoreCase)
         && !roleName.Trim().Equals("Propietario", StringComparison.OrdinalIgnoreCase)
         && !roleName.Trim().StartsWith("CG:", StringComparison.OrdinalIgnoreCase)
@@ -541,7 +541,7 @@
     private Task SaveRole() => CanManageRoles && ValidRoleName && fresh
         ? Change(editingRoleId.HasValue ? HttpMethod.Put : HttpMethod.Post,
             editingRoleId is Guid id ? $"api/tenant/admin/roles/{id}" : "api/tenant/admin/roles",
-            new { Name = roleName.Trim(), Description = roleDescription.Trim(), Permissions = selected.ToArray() },
+            new { Name = roleName.Trim(), Description = roleDescription?.Trim(), Permissions = selected.ToArray() },
             editingRoleId.HasValue ? "Rol actualizado." : "Rol creado correctamente.", CloseRoleEditor)
         : Task.CompletedTask;
     private Task Assign() => CanManageUsers && editingMember is { RoleName: not "Owner" } member && assignmentRoleId is Guid id

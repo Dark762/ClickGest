@@ -29,7 +29,7 @@
     private string token="",enteredSecret="",confirmation="",name="";
     private bool busy, receivedFromLink;
     private string? error;
-    private bool Valid => token.Trim().Length == 64 && token.Trim().All(Uri.IsHexDigit) && enteredSecret.Length >= 8 && enteredSecret == confirmation;
+    private bool Valid => !string.IsNullOrWhiteSpace(token) && token.Trim().Length == 64 && token.Trim().All(Uri.IsHexDigit) && enteredSecret is { Length: >= 8 } && enteredSecret == confirmation;
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
