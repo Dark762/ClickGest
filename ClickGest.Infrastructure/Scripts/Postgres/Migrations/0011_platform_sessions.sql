@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS Security.platform_user_appearance (
 );
 -- Serialize issuing tenantless sessions against operator removal.
 CREATE OR REPLACE FUNCTION Security.require_platform_session_operator() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $platform$
 BEGIN
     IF NEW.tenant_id IS NULL THEN
         PERFORM user_id FROM Security.platform_admins WHERE user_id=NEW.user_id FOR KEY SHARE;
@@ -23,19 +23,21 @@ BEGIN
         END IF;
     END IF;
     RETURN NEW;
-END $;
+END;
+$platform$;
 DROP TRIGGER IF EXISTS trg_require_platform_session_operator ON Security.user_sessions;
 CREATE TRIGGER trg_require_platform_session_operator BEFORE INSERT OR UPDATE OF tenant_id,user_id ON Security.user_sessions
 FOR EACH ROW EXECUTE FUNCTION Security.require_platform_session_operator();
 
 -- Revoking platform privileges immediately invalidates all platform sessions.
 CREATE OR REPLACE FUNCTION Security.revoke_platform_sessions() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $platform$
 BEGIN
     UPDATE Security.user_sessions SET revoked_at=now()
     WHERE user_id=OLD.user_id AND tenant_id IS NULL AND revoked_at IS NULL;
     RETURN OLD;
-END $;
+END;
+$platform$;
 DROP TRIGGER IF EXISTS trg_revoke_platform_sessions ON Security.platform_admins;
 CREATE TRIGGER trg_revoke_platform_sessions AFTER DELETE ON Security.platform_admins
 FOR EACH ROW EXECUTE FUNCTION Security.revoke_platform_sessions();
