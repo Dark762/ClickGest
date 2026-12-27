@@ -1,0 +1,30 @@
+# Fase 02 — Criterios de aceptación
+
+Checklist nuevo: todo pendiente. Validación SaaS comunicada por el propietario el 27/12/2026; no sustituye [evidencia operativa de Fase 01](../fase-00-01/04-validacion-operativa.md). CI de referencia anterior a esta planificación: 47 pruebas verdes (11 unitarias, 15 integración, 21 funcionales), [ejecución PR #33](https://github.com/Dark762/ClickGest/actions/runs/52137457412). Revalidar la entrega actual.
+
+## Primer corte 2.1-A
+- [ ] Migraciones ejecutadas sobre PostgreSQL nuevo y copia representativa, reejecución segura, preflight y datos históricos conservados.
+- [ ] Alta, consulta, filtro, edición, archivo y reactivación de categorías/productos con validaciones de SKU, unidad, precio, impuesto y referencias del tenant.
+- [ ] SKU duplicado dentro de empresa rechazado y permitido en otra; casos de normalización y SKU legados documentados.
+- [ ] Cupo de producto coherente con pantalla de suscripción, incluido archivado; concurrencia alta/importación/downgrade sin exceder plan.
+- [ ] Autorización API por contexto y permiso, miembro sin permiso y operador SaaS sin tenant no acceden; pruebas directas cruzadas.
+- [ ] UI intuitiva en claro/oscuro/sistema, teclado, móvil, errores comprensibles, sin métricas inventadas; sin editar stock.
+- [ ] Auditar cambios sin secretos ni datos excesivos.
+- [ ] Spike offline con decisión y prueba real por plataforma; documentar alcance comprobado. No declarar 2.1 completa sin lectura local autorizada y reconexión aplicable; borradores solo según política aprobada.
+- [ ] CI verde con pruebas nuevas y regresiones de SaaS; revisión de diff y aprobación funcional del propietario.
+
+## Resto de 2.1
+- [ ] Presentaciones/unidades con conversión positiva y código de barras único cuando informado; precios básicos coherentes.
+- [ ] Clientes comerciales y proveedores no confundidos con clientes SaaS; validaciones adecuadas de datos.
+- [ ] Importación previsualizada, errores por fila, confirmación atómica e idempotencia, cuota y seguridad en ficheros.
+
+## Cierre integral de Fase 02
+- [ ] Recepción confirmada una vez, stock conciliado y lotes/caducidad FEFO, reservas transaccionales.
+- [ ] Pedido → preparación → entrega parcial/completa → devolución/cancelación sin pérdidas ni stock negativo indebido.
+- [ ] Serie concurrente y snapshots consistentes; albarán PDF inequívocamente no fiscal y cobros parciales/saldo auditables.
+- [ ] CSV/XLSX con cabeceras y líneas conciliables, impuesto/recargo configurado, filtros y piloto real con asesoría.
+- [ ] Dashboard con datos reales y permisos, sin exponer costes/cobros no autorizados.
+- [ ] Recuperación offline probada en las plataformas correspondientes y matrices de autorización, regresión y concurrencia completas.
+- [ ] Prueba piloto del flujo con mayorista; ausencia de claims fiscales, controles operativos de despliegue verificados antes de oferta comercial.
+
+Referencia: [especificación maestra](../../CLICKGEST_PROMPT_MAESTRO.md). Cada cierre requiere evidencia fechada y commit, no solo checklist marcado.

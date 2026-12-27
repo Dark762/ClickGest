@@ -1,5 +1,9 @@
 # Cierre Fase 01 — aceptación del propietario
 
+**Aceptación funcional del propietario (27/12/2026):** confirma que Fundamentos SaaS está completo y correcto hasta el momento en su entorno. Se inicia la planificación de Fase 02 desde `develop` en `2ad47ebcaba30f36412e95e37c8c43d2dc982aa8`. Esta aceptación habilita el avance de desarrollo; no acredita individualmente los controles operativos pendientes ni certifica despliegue en producción. Se conserva el checklist vivo y su evidencia histórica.
+
+[Inicio de Fase 02](../fase-02/00-alcance-y-objetivos.md).
+
 ## Antes de cambiar la BD local
 1. Para tu PostgreSQL existente, configura ConnectionStrings:clickgest mediante User Secrets
    en API y AppHost. No ejecutar reset ni DB.SQL. Si usas el clúster aislado de ClickGest,

@@ -434,7 +434,11 @@ Prioriza en este orden, adaptando las estimaciones al estado verificado del repo
 
 **Hito fiscal independiente de la secuencia de fases:** proponer como objetivo interno (no fecha normativa ni compromiso de entrega) revisar alcance y capacidad de proveedor en el primer semestre de 2027, piloto técnico/fiscal durante el primer trimestre de 2028 y una versión conforme para el segmento objetivo antes de julio de 2028, con margen respecto al 06/10/2028. No postergar por esperar el cierre de Fase 4 o 5. Para empresas con volumen superior a 8 millones EUR, el hito B2B anterior de 06/10/2027 exige adelantar la solución conforme o mantener explícitamente su facturación por otro canal. Revisar calendario oficial y obligaciones de productor en cada checkpoint (§7.9.3); bloquear publicación y claims fiscales si no existe conformidad validada. Si la capacidad del único desarrollador no permite cumplir la ventana, recortar OCR/automatización y otras ampliaciones, no recortar seguridad ni cumplimiento. Estas son prioridades objetivo, no cambios en el estado de Fase 0/1.
 
+**Inicio Fase 02:** consultar [alcance y objetivos](fases/fase-02/00-alcance-y-objetivos.md), [backlog](fases/fase-02/01-backlog.md) y criterios asociados. Primer bloque: datos maestros comerciales y catálogo. Estado: planificación; no se han entregado nuevos módulos operativos.
+
 ### 11.1. Checklist de cierre de fase 1 (estado vivo)
+
+**Aceptación funcional del propietario (27/12/2026):** confirma que Fundamentos SaaS está completo y correcto hasta el momento en su entorno. Se inicia la planificación de Fase 02 desde `develop` en `2ad47ebcaba30f36412e95e37c8c43d2dc982aa8`. Esta aceptación habilita el avance de desarrollo; no acredita individualmente los controles operativos pendientes ni certifica despliegue en producción. Se conserva el checklist vivo y su evidencia histórica.
 
 Estado de referencia previo al corte de cierre: `develop` en `c6b4382a3ffa431fc19424bee9be1666763eb00b`, CI #103 exitosa. Consultar [matriz operativa del cierre](fases/fase-00-01/04-validacion-operativa.md) y la CI del commit que finalmente se integre. Fase 0/1 avanzada; no se considera cerrada por el mero hecho de tener código ni por la CI de un commit anterior. El MVP comercial de fase 2 todavía no está implementado.
 
