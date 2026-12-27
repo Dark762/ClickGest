@@ -931,3 +931,32 @@ html, body { margin:0; background:var(--cg-bg); color:var(--cg-text); font-famil
     .cg-home *, .cg-home *::before, .cg-home *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
 }
 @media (prefers-reduced-motion:no-preference) { html:has(.cg-home) { scroll-behavior:smooth; } }
+
+/* Subscription usage: clear capacity per company, shared by web and MAUI. */
+.cg-subscription-usage-title { margin:25px 0 12px; color:var(--cg-text); font-size:17px; font-weight:740; }
+.cg-subscription-companies { display:grid; gap:13px; }
+.cg-subscription-company { border:1px solid var(--cg-team-line); border-radius:14px; padding:16px; background:var(--cg-team-soft); min-width:0; }
+.cg-subscription-company-name { display:flex; align-items:center; gap:9px; margin-bottom:13px; color:var(--cg-team-violet); }
+.cg-subscription-company-name h4 { margin:0; font-size:15px; font-weight:700; color:var(--cg-text); overflow-wrap:anywhere; }
+.cg-subscription-capacities { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.cg-subscription-capacity { --capacity-accent:var(--cg-team-good); --capacity-bg:var(--cg-team-good-bg); min-width:0; display:flex; flex-direction:column; gap:8px; border:1px solid var(--cg-team-line); border-radius:12px; padding:15px 16px; background:var(--cg-surface); }
+.cg-subscription-capacity-full { --capacity-accent:var(--cg-team-pending); --capacity-bg:var(--cg-team-pending-bg); }
+.cg-subscription-capacity-over { --capacity-accent:#a3262c; --capacity-bg:#fce5e6; }
+:root[data-cg-theme="dark"] .cg-subscription-capacity-over { --capacity-accent:#ffb1b1; --capacity-bg:#522c35; }
+.cg-subscription-capacity-header { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.cg-subscription-capacity-header h5 { margin:0; color:var(--cg-text); font-size:13px; font-weight:680; }
+.cg-subscription-capacity-icon { display:grid; place-items:center; width:30px; height:30px; flex:none; border-radius:8px; color:var(--cg-team-violet); background:var(--cg-team-violet-bg); }
+.cg-subscription-limit-badge { margin-left:auto; background:var(--capacity-bg); color:var(--capacity-accent); padding:4px 8px; border-radius:6px; font-size:11px; font-weight:680; }
+.cg-subscription-capacity-value { display:flex; flex-wrap:wrap; align-items:baseline; gap:5px 8px; margin:3px 0 1px; color:var(--capacity-accent); }
+.cg-subscription-capacity-value strong { color:inherit; font-size:27px; font-weight:760; line-height:1.15; font-variant-numeric:tabular-nums; }
+.cg-subscription-capacity-value span { font-size:13px; font-weight:620; overflow-wrap:anywhere; }
+.cg-subscription-capacity-meter { height:8px; border-radius:99px; overflow:hidden; background:var(--cg-team-line); }
+.cg-subscription-capacity-meter>span { display:block; height:100%; min-width:0; background:var(--capacity-accent); border-radius:inherit; }
+.cg-subscription-capacity-summary { margin:0; color:var(--cg-muted); font-size:12px; font-weight:610; line-height:1.4; }
+.cg-subscription-capacity-note { margin:0; color:var(--cg-muted); font-size:12px; line-height:1.4; }
+.cg-subscription-capacity-excess { margin:0; color:var(--capacity-accent); font-size:12px; font-weight:650; }
+@media(max-width:640px) {
+    .cg-subscription-company { padding:12px; }
+    .cg-subscription-capacities { grid-template-columns:1fr; gap:9px; }
+    .cg-subscription-capacity { padding:13px; }
+}
