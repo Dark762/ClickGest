@@ -1,0 +1,34 @@
+# Fase 02 — Modelo de datos incremental
+
+Propuesta de evolución, no DDL ejecutado. Revisar [scripts vigentes](../../../ClickGest.Infrastructure/Scripts/Postgres) y [guía de migraciones](../../base-de-datos/migraciones.md) antes de cada cambio.
+
+## Esquema de partida
+| Tabla Management | Situación observada |
+| --- | --- |
+| categories | UUID, tenant_id, nombre, activo |
+| products | UUID, tenant_id, categoría/proveedor opcionales, nombre, SKU opcional, base_price decimal(18,2), tax_percentage entero, current_stock entero, activo, creación |
+| suppliers / business_clients | UUID, tenant_id, nombre, tax_id opcional, activo |
+| sales / sale_items | Modelo legado con invoice_number, totales y cantidades enteras; no es una solución fiscal validada |
+| inventory_logs | Cantidad y balances enteros; sin lotes/FEFO/reservas |
+
+0007 incorpora referencias comerciales compuestas por tenant, incluido sale_items. Conservar UUID e integridad histórica; no duplicar tablas equivalentes ni ejecutar DB.SQL sobre una base existente. No reutilizar sales como módulo de emisión fiscal.
+
+## Primer corte: productos y categorías
+- Identidad UUID estable, tenant_id obligatorio, unicidad de SKU normalizado por tenant (no global). Preflight: identificar SKU nulos/vacíos, colisiones y referencias inválidas; no inventar SKU ni fusionar productos. Política explícita de regularización antes de exigir unicidad/no nulos en datos heredados. Alta nueva con SKU obligatorio.
+- Nombre, categoría opcional, unidad base, precio comercial e impuesto aplicable; no exponer current_stock como campo editable. No reinterpretar silenciosamente base_price ni tax_percentage: comprobar semántica y datos presentes antes de backfill. Archivado lógico, conservar referencias.
+- Unidades esenciales y equivalencias positivas; presentación/código de barras opcionales con unicidad por empresa para códigos no vacíos. Catálogos de unidades y reglas de impuesto controlados, sin tasas rígidas en UI ni afirmaciones de conformidad fiscal.
+- Propuesta de precisión a confirmar al implementar: cantidades/conversión numeric(18,6), precio unitario numeric(18,4), importes monetarios numeric(18,2); decimal en C#, redondeo explícito y uniforme. Migración sin pérdida de precisión. El coste no se expone a quien solo consulta catálogo.
+- Agregar índices de filtrado por tenant y estado según consultas verificadas. Toda nueva referencia entre entidades comerciales exige FK compuesta (id, tenant_id) cuando corresponda.
+
+## Capacidad y concurrencia
+La capacidad de productos es por empresa y proviene del plan efectivo, no de valores hardcodeados. El conteo actual de suscripción incluye todos los productos, también archivados; mantener dicha semántica en alta e importación, y mostrarla de manera comprensible. No liberar cupo mediante borrado de historia. Respetar cero como ilimitado en planes válidos; revisar valores negativos/nulos y fallar cerrado ante plan inexistente o inválido. Usar transacción y mismo bloqueo de cliente que el flujo de cambio de plan (cliente antes de tenant cuando ambos se requieran); recomprobar plan, pertenencia y cupo antes de insertar, incluyendo importaciones. Pruebas concurrentes contra alta, importación y downgrade.
+
+## Evolución posterior
+- Cliente comercial y proveedor separados del cliente SaaS: contactos, dirección, identificación tipada y normalización sin excluir documentos válidos; mínimos por operación.
+- Almacén inicial, lotes por producto, fecha de caducidad cuando aplica, movimientos idempotentes y reserva. Libro de movimientos como fuente de stock; resolver conciliación de current_stock antes de pasar a la nueva fuente, no mantener dos verdades editables.
+- Pedido y líneas, preparación, entregas parciales, devoluciones; referencias y snapshots.
+- Albarán comercial no fiscal, serie/año/tenant, fecha, referencia, instantáneas de identificación, líneas, bases, IVA/recargo según configuración, importes; cobros y saldos separados. No modificar snapshots confirmados; correcciones auditadas.
+- Exportación de cabeceras/cobros y líneas conciliables, sin almacenar ficheros como fuente primaria de transacciones.
+
+## Migración
+Usar numeración siguiente libre tras comprobar journal (0001–0015 en referencia). No editar migraciones aplicadas. Preflight sobre copia y backup/restore; migraciones compatibles y reproducibles sobre base vacía y existente, pruebas de duplicados y referencias cruzadas. Registrar cualquier decisión de regularización. No se ha inspeccionado la base local real en esta revisión.

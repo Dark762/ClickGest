@@ -1,5 +1,9 @@
 # Fase 1 — revisión de cierre
 
+**Aceptación funcional del propietario (27/12/2026):** confirma que Fundamentos SaaS está completo y correcto hasta el momento en su entorno. Se inicia la planificación de Fase 02 desde `develop` en `2ad47ebcaba30f36412e95e37c8c43d2dc982aa8`. Esta aceptación habilita el avance de desarrollo; no acredita individualmente los controles operativos pendientes ni certifica despliegue en producción. Se conserva el checklist vivo y su evidencia histórica.
+
+[Inicio de Fase 02](../fase-02/00-alcance-y-objetivos.md).
+
 Este documento sustituye la fotografía histórica de cierre anterior. La rama de referencia
 antes de la entrega de consolidación era develop c6b4382 (CI #103: 43 pruebas verdes).
 El checklist vivo oficial sigue en [sección 11.1 del documento maestro](../../CLICKGEST_PROMPT_MAESTRO.md).

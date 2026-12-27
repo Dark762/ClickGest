@@ -11,6 +11,15 @@
 - [Revisión de cierre](fases/fase-00-01/03-revision-cierre.md) — criterios de cierre técnico.
 - [Validación operativa del propietario](fases/fase-00-01/04-validacion-operativa.md) — pruebas y comprobaciones pendientes de aceptación.
 
+## Fase 02 — MVP comercial
+
+- [Alcance y objetivos](fases/fase-02/00-alcance-y-objetivos.md)
+- [Backlog priorizado](fases/fase-02/01-backlog.md)
+- [Modelo de datos](fases/fase-02/02-modelo-de-datos.md)
+- [Permisos operativos](fases/fase-02/03-permisos-operativos.md)
+- [Estrategia offline](fases/fase-02/04-estrategia-offline.md)
+- [Criterios de aceptación](fases/fase-02/05-criterios-de-aceptacion.md)
+
 ## Guías técnicas
 
 - [Configuración centralizada](guias/configuracion-centralizada.md)
@@ -35,4 +44,4 @@
 - `fases/` agrupa entregas, diagnósticos y validaciones por fase; conservar su estado histórico y no declarar aceptaciones sin evidencia.
 - `guias/` contiene instrucciones funcionales o técnicas vigentes; `base-de-datos/` contiene documentación de PostgreSQL, no los scripts ejecutables.
 - `adr/` conserva decisiones numeradas, sin reescribir decisiones históricas.
-- Crear documentación futura de Fase 02 dentro de su propia carpeta de fase cuando comience, y enlazarla desde este índice.
+- Mantener la documentación de Fase 02 dentro de `fases/fase-02/` y actualizar este índice.
