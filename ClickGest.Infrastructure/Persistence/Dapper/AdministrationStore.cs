@@ -227,9 +227,33 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         await Audit(c, tx, tenantId, actor, AuditActions.Create, "Invitation", id);
         tx.Commit(); return new(id, token, expires);
     }
+    // Only email-delivered, live invitations may disclose the invited address or account state.
+    // Preview is read-only; acceptance repeats all checks under transaction locks.
+    public async Task<InvitationPreviewDto?> PreviewInviteAsync(string token)
+    {
+        using var c = await factory.CreateConnectionAsync();
+        return await c.QuerySingleOrDefaultAsync<InvitationPreviewDto>("""
+            SELECT i.email AS Email,t.commercial_name AS CompanyName,r.name AS RoleName,
+                   (u.id IS NULL) AS RequiresNewAccount,
+                   (u.id IS NULL OR NULLIF(btrim(u.full_name),'') IS NULL) AS RequiresName
+            FROM Security.user_invitations i
+            JOIN Security.roles r ON r.id=i.role_id AND r.tenant_id=i.tenant_id
+            JOIN Management.tenants t ON t.id=i.tenant_id
+            JOIN Management.customers c ON c.id=t.customer_id
+            JOIN Management.subscription_plans p ON p.id=c.plan_id
+            LEFT JOIN Security.users u ON lower(btrim(u.email))=i.email
+            WHERE i.token=@Hash AND i.delivered_by_email AND i.status_id='PENDING' AND i.expires_at>now()
+              AND r.is_active AND r.name<>'Owner' AND t.is_subscription_active AND c.is_active
+              AND ((c.status_id='trialing' AND c.trial_end_date>now()) OR (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now())))
+              AND (u.id IS NULL OR u.is_active)
+              AND NOT EXISTS(SELECT 1 FROM Security.tenant_users tu WHERE tu.tenant_id=i.tenant_id AND tu.user_id=u.id)
+              AND (p.max_users<=0 OR (SELECT count(*) FROM Security.tenant_users tu WHERE tu.tenant_id=i.tenant_id)<p.max_users)
+            """, new { Hash = Hash(token) });
+    }
+
     private sealed record InviteRow(Guid Id, Guid TenantId, Guid RoleId, string Email, bool DeliveredByEmail);
     private sealed record InviteUser(Guid Id, string PasswordHash, bool IsActive, string FullName);
-    public async Task<bool> AcceptAsync(AcceptInviteRequest request)
+    public async Task<bool> AcceptAsync(AcceptInviteRequest request, Guid? authenticatedUserId = null)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
         var invite = await c.QuerySingleOrDefaultAsync<InviteRow>("""
@@ -238,7 +262,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
             WHERE i.token=@Hash AND i.status_id='PENDING' AND i.expires_at>now()
               AND r.is_active AND r.name<>'Owner' FOR UPDATE OF i
             """, new { Hash = Hash(request.Token) }, tx);
-        if (invite is null) return false;
+        if (invite is null || (authenticatedUserId.HasValue && !invite.DeliveredByEmail)) return false;
         // Serialize membership allocation per customer; the plan limit is enforced in the same transaction.
         var max = await c.QuerySingleOrDefaultAsync<int?>("""
             SELECT p.max_users FROM Management.tenants t JOIN Management.customers c ON c.id=t.customer_id
@@ -252,7 +276,12 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         Guid userId;
         if (existing is not null)
         {
-            if (!existing.IsActive || !passwords.Verify(request.Password, existing.PasswordHash)) return false;
+            if (!existing.IsActive) return false;
+            if (authenticatedUserId.HasValue)
+            {
+                if (authenticatedUserId.Value != existing.Id) return false;
+            }
+            else if (!passwords.Verify(request.Password, existing.PasswordHash)) return false;
             userId = existing.Id;
             if (string.IsNullOrWhiteSpace(existing.FullName))
             {
@@ -262,7 +291,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         }
         else
         {
-            if (string.IsNullOrWhiteSpace(request.FullName)) return false;
+            if (authenticatedUserId.HasValue || string.IsNullOrWhiteSpace(request.FullName)) return false;
             userId = Guid.NewGuid();
             await c.ExecuteAsync("INSERT INTO Security.users(id,email,password_hash,full_name) VALUES(@Id,@Email,@PasswordHash,@FullName)",
                 new { Id = userId, invite.Email, PasswordHash = passwords.Hash(request.Password), FullName = request.FullName.Trim() }, tx);

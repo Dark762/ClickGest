@@ -204,6 +204,17 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     private sealed record CatalogRole(Guid Id, string Name, string? TemplateCode, string[] Permissions);
     private sealed record RoleCatalog(CatalogRole[] Roles);
     private sealed record ListedInvitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
+    private sealed record InvitationPreview(string Email, string CompanyName, string RoleName, bool RequiresNewAccount, bool RequiresName);
+    private static async Task<InvitationPreview> Preview(HttpClient client, string code)
+    {
+        using var response = await client.PostAsJsonAsync("/api/tenant/admin/invitations/preview", new { Token = code });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore == true);
+        var payload = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(code, payload, StringComparison.OrdinalIgnoreCase);
+        return (await response.Content.ReadFromJsonAsync<InvitationPreview>())!;
+    }
+
     private sealed record Acceptance(string Token, string Password, string FullName);
     [Fact]
     public async Task OwnerInvitesMemberAndLimitedRoleCannotManage()
@@ -250,9 +261,19 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal("PENDING", item.Status);
         Assert.Equal(TimeSpan.Zero, item.ExpiresAt.Offset);
         Assert.True(item.ExpiresAt > DateTimeOffset.UtcNow);
+        var preview = await Preview(anon, code.Code);
+        Assert.Equal("viewer@example.com", preview.Email);
+        Assert.Equal("API-INV", preview.CompanyName);
+        Assert.Equal("Viewer", preview.RoleName);
+        Assert.True(preview.RequiresNewAccount);
+        Assert.True(preview.RequiresName);
+        using var unknown = await anon.PostAsJsonAsync("/api/tenant/admin/invitations/preview", new { Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) });
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.DoesNotContain("viewer@example.com", await unknown.Content.ReadAsStringAsync());
         var newCredential = TestCredential(); var acceptance = new Acceptance(code.Code, newCredential, "Viewer");
         Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept", acceptance)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept", acceptance)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/preview", new { Token = code.Code })).StatusCode);
         var viewer = await Login(anon, "viewer@example.com", newCredential);
         using var limited = factory.CreateClient(); Authenticate(limited, viewer);
         Assert.Equal(HttpStatusCode.OK, (await limited.GetAsync("/api/tenant/roles")).StatusCode);
@@ -269,6 +290,11 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         await VerifiedAccount(anon, "existing-invite@example.com", existingCredential);
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = "existing-invite@example.com", RoleId = employee.Id })).StatusCode);
         var existingCode = mail.Messages["existing-invite@example.com"].Code;
+        var existingPreview = await Preview(anon, existingCode);
+        Assert.False(existingPreview.RequiresNewAccount);
+        Assert.True(existingPreview.RequiresName);
+        Assert.Equal("CG:Employee", existingPreview.RoleName);
+        Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept", new Acceptance(existingCode, TestCredential(), "Incorrect"))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept", new Acceptance(existingCode, existingCredential, "Existing employee"))).StatusCode);
         Assert.Equal(employee.Id, (await Login(anon, "existing-invite@example.com", existingCredential)).Tenant!.RoleId);
         mail.FailInvitations = true;
@@ -276,6 +302,49 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var afterFailure = await client.GetFromJsonAsync<ListedInvitation[]>("/api/tenant/admin/invitations");
         Assert.Equal("CANCELED", Assert.Single(afterFailure!, i => i.Email == "failed-invite@example.com").Status);
     }
+    [Fact]
+    public async Task InvitationPreviewAndSessionAcceptanceAreBoundToRecipient()
+    {
+        await using var factory = Factory();
+        using var anon = factory.CreateClient();
+        var ownerPassword = TestCredential();
+        var otherPassword = TestCredential();
+        await Register(anon, "INV-SESSION-A", "inv-session-a@example.com", ownerPassword);
+        await Register(anon, "INV-SESSION-B", "inv-session-b@example.com", otherPassword);
+        using var owner = factory.CreateClient();
+        using var recipient = factory.CreateClient();
+        Authenticate(owner, await Login(anon, "inv-session-a@example.com", ownerPassword));
+        Authenticate(recipient, await Login(anon, "inv-session-b@example.com", otherPassword));
+        await using var c = new NpgsqlConnection(db.ConnectionString);
+        await c.ExecuteAsync("UPDATE Management.customers SET plan_id='premium' WHERE contact_email='inv-session-a@example.com'");
+        var catalog = await owner.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
+        var employee = Assert.Single(catalog!.Roles, r => r.TemplateCode == "employee");
+        Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = "inv-session-b@example.com", RoleId = employee.Id })).StatusCode);
+        var code = mail.Messages["inv-session-b@example.com"].Code;
+        var preview = await Preview(anon, code);
+        Assert.False(preview.RequiresNewAccount);
+        Assert.False(preview.RequiresName);
+        var body = new { Token = code };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept-session", body)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/tenant/admin/invitations/accept-session", body)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await recipient.PostAsJsonAsync("/api/tenant/admin/invitations/accept-session", body)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/preview", body)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await recipient.PostAsJsonAsync("/api/tenant/admin/invitations/accept-session", body)).StatusCode);
+        Assert.Equal(2, await c.ExecuteScalarAsync<int>("""
+            SELECT count(*)::int FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id WHERE u.email='inv-session-b@example.com'
+            """));
+        // Expired, canceled and legacy shared codes cannot reveal account metadata.
+        foreach (var state in new[] { "expired", "canceled", "legacy" })
+        {
+            var email = $"inv-{state}@example.com";
+            Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = email, RoleId = employee.Id })).StatusCode);
+            if (state == "expired") await c.ExecuteAsync("UPDATE Security.user_invitations SET created_at=now()-interval '2 days',expires_at=now()-interval '1 minute' WHERE email=@email", new { email });
+            if (state == "canceled") await c.ExecuteAsync("UPDATE Security.user_invitations SET status_id='CANCELED' WHERE email=@email", new { email });
+            if (state == "legacy") await c.ExecuteAsync("UPDATE Security.user_invitations SET delivered_by_email=false WHERE email=@email", new { email });
+            Assert.Equal(HttpStatusCode.NotFound, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/preview", new { Token = mail.Messages[email].Code })).StatusCode);
+        }
+    }
+
     [Fact]
     public async Task DuplicateOnboardingDoesNotLeaveOrphans()
     {

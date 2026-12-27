@@ -78,10 +78,32 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
         if (!Owner) return Forbid();
         return await store.CancelInviteAsync(tenant.TenantId, tenant.UserId, id) ? NoContent() : NotFound();
     }
+    private static bool ValidInvitationToken(string? token) =>
+        token is { Length: 64 } && token.All(Uri.IsHexDigit);
+
+    [HttpPost("invitations/preview"), AllowAnonymous, EnableRateLimiting("sensitive")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> PreviewInvitation(InvitationTokenRequest request)
+    {
+        if (!ValidInvitationToken(request.Token)) return NotFound();
+        var preview = await store.PreviewInviteAsync(request.Token);
+        return preview is null ? NotFound() : Ok(preview);
+    }
+
+    [HttpPost("invitations/accept-session"), EnableRateLimiting("sensitive")]
+    public async Task<IActionResult> AcceptWithSession(AcceptSessionInviteRequest request)
+    {
+        if (!tenant.IsResolved || !ValidInvitationToken(request.Token) || request.FullName?.Length > 100)
+            return BadRequest();
+        // The user ID comes exclusively from the validated session, never from the client.
+        return await store.AcceptAsync(new AcceptInviteRequest(request.Token, "", request.FullName), tenant.UserId)
+            ? NoContent() : BadRequest(new ProblemDetails { Title = "Invitación no válida o no disponible" });
+    }
+
     [HttpPost("invitations/accept"), AllowAnonymous, EnableRateLimiting("sensitive")]
     public async Task<IActionResult> Accept(AcceptInviteRequest request)
     {
-        if (string.IsNullOrEmpty(request.Token) || request.Token.Length != 64 || !request.Token.All(Uri.IsHexDigit) || string.IsNullOrEmpty(request.Password) ||
+        if (!ValidInvitationToken(request.Token) || string.IsNullOrEmpty(request.Password) ||
            request.Password.Length < 8 || System.Text.Encoding.UTF8.GetByteCount(request.Password) > 72 || request.FullName?.Length > 100) return BadRequest();
         return await store.AcceptAsync(request) ? NoContent() : BadRequest(new ProblemDetails { Title = "Invitación no válida o no disponible" });
     }
