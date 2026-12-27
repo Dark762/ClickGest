@@ -136,13 +136,13 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.NoContent,(await Limited(client,token,HttpMethod.Put,"profile",new { FullName="Rollback" })).StatusCode);
         await using var c=new NpgsqlConnection(db.ConnectionString);
         await c.ExecuteAsync("""
-            CREATE FUNCTION Security.fail_test_onboarding_audit() RETURNS trigger LANGUAGE plpgsql AS $
+            CREATE FUNCTION Security.fail_test_onboarding_audit() RETURNS trigger LANGUAGE plpgsql AS $fixture$
             BEGIN
                 IF EXISTS(SELECT 1 FROM Management.tenants WHERE id=NEW.tenant_id AND commercial_name='ROLLBACK-FAULT') THEN
                    RAISE EXCEPTION 'fixture rollback';
                 END IF;
                 RETURN NEW;
-            END $;
+            END $fixture$;
             CREATE TRIGGER test_fail_onboarding_audit BEFORE INSERT ON Security.audit_logs
             FOR EACH ROW EXECUTE FUNCTION Security.fail_test_onboarding_audit();
             """);
