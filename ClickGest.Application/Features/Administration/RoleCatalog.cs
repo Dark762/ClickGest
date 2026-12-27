@@ -1,0 +1,33 @@
+using ClickGest.Domain.Constants;
+
+namespace ClickGest.Application.Features.Administration;
+
+/// <summary>Platform-owned catalog. Only implemented tenant permissions may be delegated.
+/// Extend alongside actual module authorization and subscription entitlements.</summary>
+public static class RoleCatalog
+{
+    public static IReadOnlyList<RolePermissionDto> Permissions { get; } =
+    [
+        new(PermissionCodes.RolesRead, "Roles", "Consultar", "Ver los perfiles de acceso de la empresa.", true),
+        new(PermissionCodes.RolesManage, "Roles", "Gestionar", "Crear y modificar roles. Reservado al propietario.", false),
+        new(PermissionCodes.UsersRead, "Equipo", "Consultar", "Consultar miembros e invitaciones de la empresa.", true),
+        new(PermissionCodes.UsersManage, "Equipo", "Gestionar", "Invitar, asignar roles y revocar accesos. Reservado al propietario.", false),
+        new(PermissionCodes.TenantManage, "Empresa", "Gestionar", "Configuración administrativa. Reservado al propietario.", false)
+    ];
+    public static IReadOnlyList<FutureRoleDto> FutureRoles { get; } =
+    [
+        new("Comercial", "Clientes, presupuestos y ventas."),
+        new("Almacén", "Productos, inventario y movimientos."),
+        new("Compras", "Proveedores y pedidos de compra."),
+        new("Contabilidad", "Facturación y gestión financiera."),
+        new("Cajero", "Cobros y operaciones de caja.")
+    ];
+    public static bool IsValid(CreateRoleRequest request) =>
+        !string.IsNullOrWhiteSpace(request.Name) && request.Name.Trim().Length <= 50 &&
+        !request.Name.Trim().Equals(RoleNames.Owner, StringComparison.OrdinalIgnoreCase) &&
+        !request.Name.Trim().Equals("Propietario", StringComparison.OrdinalIgnoreCase) &&
+        !request.Name.Trim().StartsWith("CG:", StringComparison.OrdinalIgnoreCase) &&
+        (request.Description?.Trim().Length ?? 0) <= 255 &&
+        request.Permissions is not null &&
+        request.Permissions.All(code => Permissions.Any(p => p.Assignable && p.Code == code));
+}

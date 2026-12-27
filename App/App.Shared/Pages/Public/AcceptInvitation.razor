@@ -1,18 +1,58 @@
 @page "/invitations/accept"
 @inject AuthSession Session
 @inject NavigationManager Nav
+@inject Microsoft.JSInterop.IJSRuntime JS
+@using Microsoft.JSInterop
+<PageTitle>Aceptar invitación | ClickGest</PageTitle>
 <AuthShell>
-        <MudText Typo="Typo.h5">Aceptar invitación</MudText>
-        <MudText Typo="Typo.body2">Introduce el código facilitado por el propietario. Si ya tienes cuenta, usa tu contraseña actual.</MudText>
-        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="token" Label="Código" />
-        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="name" Label="Nombre completo (nuevas cuentas)" />
-        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="enteredSecret" Label="Contraseña" InputType="InputType.Password" />
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@busy" OnClick="Accept">Aceptar</MudButton>
+    <div class="cg-auth-form">
+        <MudText Typo="Typo.h4">Únete a tu equipo</MudText>
+        <MudText Typo="Typo.body2">Si ya tienes una cuenta de ClickGest, utiliza tu contraseña actual. Si es tu primera vez, completa tu nombre y crea una contraseña.</MudText>
+        @if (!receivedFromLink)
+        {
+            <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="token" Label="Código de invitación" Immediate="true" />
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info">Invitación recibida. Completa tus datos para continuar.</MudAlert>
+        }
+        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="name" Label="Nombre completo (solo nuevas cuentas)" MaxLength="100" />
+        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="enteredSecret" Label="Contraseña" InputType="InputType.Password" Immediate="true" />
+        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="confirmation" Label="Confirmar contraseña" InputType="InputType.Password" Immediate="true"
+                      Error="@(!string.IsNullOrEmpty(confirmation) && confirmation != enteredSecret)" ErrorText="Las contraseñas no coinciden."/>
+        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy || !Valid)" OnClick="Accept">Aceptar invitación</MudButton>
         @if(error is not null){<MudAlert Severity="Severity.Error">@error</MudAlert>}
-    </AuthShell>
-@code{
-    private string token="",enteredSecret="",name="";
-    private bool busy;
+        <MudButton Href="/login">Volver a iniciar sesión</MudButton>
+    </div>
+</AuthShell>
+@code {
+    private string token="",enteredSecret="",confirmation="",name="";
+    private bool busy, receivedFromLink;
     private string? error;
-    private async Task Accept(){busy=true;error=null;try{await Session.AcceptInvitationAsync(token.Trim(),enteredSecret,name);token=enteredSecret="";if(Session.HasOnboarding){try{await Session.LogoutAsync();}catch{}}Nav.NavigateTo("/login");}catch{error="No se pudo aceptar la invitación.";}finally{busy=false;}}
+    private bool Valid => token.Trim().Length == 64 && token.Trim().All(Uri.IsHexDigit) && enteredSecret.Length >= 8 && enteredSecret == confirmation;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var received = await JS.InvokeAsync<string?>("clickgestInvitation.takeToken");
+            if (!string.IsNullOrEmpty(received)) { token = received; receivedFromLink = true; StateHasChanged(); }
+        }
+        catch (JSException) { /* Native or older web host: manual code entry remains available. */ }
+        catch (InvalidOperationException) { }
+    }
+    private async Task Accept()
+    {
+        if (busy || !Valid) return;
+        busy=true; error=null;
+        try
+        {
+            await Session.AcceptInvitationAsync(token.Trim(),enteredSecret,name);
+            token=enteredSecret=confirmation="";
+            try { await Session.LogoutAsync(); } catch { }
+            Nav.NavigateTo("/login");
+        }
+        catch { error="No se pudo aceptar la invitación. Comprueba el código, la contraseña y su vigencia."; }
+        finally { busy=false; }
+    }
 }

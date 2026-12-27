@@ -28,6 +28,19 @@ public sealed class SmtpAccountTokenDelivery(IConfiguration configuration, IHost
                 $"Introduce este código en la pantalla de registro de ClickGest para verificar tu correo y completar tu perfil:\n\n{token}\n\nCaduca en 30 minutos. Si no lo solicitaste, ignora este mensaje. No compartas el código.");
             await smtp.SendMailAsync(registration); return;
         }
+        if (purpose == "invitation")
+        {
+            var link = BuildInvitationLink(configuration["Mail:PublicWebUrl"], token);
+            using var invite = new MailMessage(configuration["Mail:From"]!, email,
+                "ClickGest: invitación a una empresa",
+                $"Te han invitado a formar parte de un equipo en ClickGest.\n\nAbre este enlace para aceptar la invitación:\n{link}\n\nSi ya tienes cuenta, usa tu contraseña habitual. El enlace caduca en 48 horas, es de un solo uso y no debes compartirlo.");
+            var safeLink = WebUtility.HtmlEncode(link.AbsoluteUri);
+            invite.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
+                $"<html lang=\"es\"><body><h1>Únete a tu equipo en ClickGest</h1><p>Has recibido una invitación a una empresa.</p><p><a href=\"{safeLink}\">Aceptar invitación</a></p><p>El enlace caduca en 48 horas. Si ya tienes cuenta utiliza tu contraseña habitual. No compartas el enlace.</p></body></html>",
+                System.Text.Encoding.UTF8, "text/html"));
+            await smtp.SendMailAsync(invite);
+            return;
+        }
         if (purpose == "reset")
         {
             var link = BuildResetLink(configuration["Mail:PublicWebUrl"], token);
@@ -48,7 +61,13 @@ public sealed class SmtpAccountTokenDelivery(IConfiguration configuration, IHost
         await smtp.SendMailAsync(msg);
     }
 
-    public static Uri BuildResetLink(string? publicWebUrl, string token)
+    public static Uri BuildResetLink(string? publicWebUrl, string token) =>
+        BuildLink(publicWebUrl, token, "/account/reset");
+
+    public static Uri BuildInvitationLink(string? publicWebUrl, string token) =>
+        BuildLink(publicWebUrl, token, "/invitations/accept");
+
+    private static Uri BuildLink(string? publicWebUrl, string token, string path)
     {
         if (!Uri.TryCreate(publicWebUrl, UriKind.Absolute, out var web) ||
             web.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(web.Host) ||
@@ -58,7 +77,7 @@ public sealed class SmtpAccountTokenDelivery(IConfiguration configuration, IHost
             throw new ArgumentException("Invalid recovery token.");
         return new UriBuilder(web)
         {
-            Path = web.AbsolutePath.TrimEnd('/') + "/account/reset",
+            Path = web.AbsolutePath.TrimEnd('/') + path,
             Fragment = "token=" + token
         }.Uri;
     }

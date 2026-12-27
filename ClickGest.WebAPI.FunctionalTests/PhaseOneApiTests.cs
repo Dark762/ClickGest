@@ -26,7 +26,12 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     {
         public bool IsConfigured => true;
         public ConcurrentDictionary<string, (string Purpose, string Code)> Messages { get; } = new();
-        public Task SendAsync(string email, string purpose, string token) { Messages[email] = (purpose, token); return Task.CompletedTask; }
+        public bool FailInvitations { get; set; }
+        public Task SendAsync(string email, string purpose, string token)
+        {
+            if (FailInvitations && purpose == "invitation") throw new InvalidOperationException("Test SMTP failure");
+            Messages[email] = (purpose, token); return Task.CompletedTask;
+        }
     }
     private readonly CapturedMail mail = new();
     private sealed record LoginRequest(string Email, string Password, Guid? TenantId = null);
@@ -86,6 +91,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.OK, (await clientA.GetAsync($"/api/tenant/roles/{a.Tenant!.RoleId}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await clientA.GetAsync($"/api/tenant/roles/{b.Tenant!.RoleId}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await clientA.GetAsync("/api/platform/customers")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await clientA.PutAsJsonAsync($"/api/tenant/admin/roles/{b.Tenant!.RoleId}", new { Name = "Cross tenant", Permissions = Array.Empty<string>() })).StatusCode);
         using (var malicious = await clientA.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = "x@example.com", RoleId = b.Tenant.RoleId }))
             Assert.Equal(HttpStatusCode.NotFound, malicious.StatusCode);
         using var refreshed = await anonymous.PostAsJsonAsync("/api/auth/refresh", new { a.RefreshToken });
@@ -194,7 +200,9 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     }
     private sealed record Appearance(string? Mode);
 
-    private sealed record Invitation(string Token);
+    private sealed record InvitationSent(Guid Id, DateTimeOffset ExpiresAt);
+    private sealed record CatalogRole(Guid Id, string Name, string? TemplateCode, string[] Permissions);
+    private sealed record RoleCatalog(CatalogRole[] Roles);
     private sealed record ListedInvitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
     private sealed record Acceptance(string Token, string Password, string FullName);
     [Fact]
@@ -210,19 +218,39 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         using var created = await client.PostAsJsonAsync("/api/tenant/admin/roles", new { Name = "Viewer", Permissions = new[] { "roles.read", "users.read" } });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var roleId = await created.Content.ReadFromJsonAsync<Guid>();
+        var catalog = await client.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
+        Assert.NotNull(catalog);
+        var ownerRole = Assert.Single(catalog.Roles, r => r.TemplateCode == "owner");
+        var admin = Assert.Single(catalog.Roles, r => r.TemplateCode == "administrator");
+        Assert.Single(catalog.Roles, r => r.TemplateCode == "reader");
+        var employee = Assert.Single(catalog.Roles, r => r.TemplateCode == "employee");
+        Assert.Empty(employee.Permissions);
+        Assert.DoesNotContain("users.manage", admin.Permissions);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/tenant/admin/roles/{ownerRole.Id}", new { Name = "Changed", Permissions = Array.Empty<string>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/tenant/admin/roles/{admin.Id}", new { Name = "Changed", Permissions = Array.Empty<string>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/tenant/admin/roles", new { Name = "Escalation", Permissions = new[] { "users.manage" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/tenant/admin/roles", new { Name = " viewer ", Permissions = Array.Empty<string>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = "owner-invite@example.com", RoleId = ownerRole.Id })).StatusCode);
         using var invited = await client.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = "viewer@example.com", RoleId = roleId });
         Assert.Equal(HttpStatusCode.Created, invited.StatusCode);
-        var code = await invited.Content.ReadFromJsonAsync<Invitation>(); Assert.NotNull(code);
+        var payload = await invited.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("token", payload, StringComparison.OrdinalIgnoreCase);
+        var sent = System.Text.Json.JsonSerializer.Deserialize<InvitationSent>(payload, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.NotNull(sent);
+        var code = mail.Messages["viewer@example.com"];
+        Assert.Equal("invitation", code.Purpose);
         using var listed = await client.GetAsync("/api/tenant/admin/invitations");
         Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
         var invitations = await listed.Content.ReadFromJsonAsync<ListedInvitation[]>();
         Assert.NotNull(invitations);
         var item = Assert.Single(invitations, x => x.Email == "viewer@example.com");
         Assert.Equal(roleId, item.RoleId);
+        Assert.Equal(sent.Id, item.Id);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = "viewer@example.com", RoleId = roleId })).StatusCode);
         Assert.Equal("PENDING", item.Status);
         Assert.Equal(TimeSpan.Zero, item.ExpiresAt.Offset);
         Assert.True(item.ExpiresAt > DateTimeOffset.UtcNow);
-        var newCredential = TestCredential(); var acceptance = new Acceptance(code.Token, newCredential, "Viewer");
+        var newCredential = TestCredential(); var acceptance = new Acceptance(code.Code, newCredential, "Viewer");
         Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept", acceptance)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept", acceptance)).StatusCode);
         var viewer = await Login(anon, "viewer@example.com", newCredential);
@@ -230,6 +258,23 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.OK, (await limited.GetAsync("/api/tenant/roles")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await limited.PostAsJsonAsync("/api/tenant/admin/roles", new { Name = "Escalate", Permissions = new[] { "roles.manage" } })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await limited.GetAsync("/api/platform/customers")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"/api/tenant/admin/roles/{roleId}", new { Name = "Viewer", Permissions = new[] { "roles.read" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await limited.GetAsync("/api/auth/me")).StatusCode);
+        var renewedViewer = await Login(anon, "viewer@example.com", newCredential);
+        Authenticate(limited, renewedViewer);
+        Assert.Equal(HttpStatusCode.OK, (await limited.GetAsync("/api/tenant/admin/role-catalog")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await limited.GetAsync("/api/tenant/admin/members")).StatusCode);
+        // An existing authenticated account can join via a standard role without creating a custom role.
+        var existingCredential = TestCredential();
+        await VerifiedAccount(anon, "existing-invite@example.com", existingCredential);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = "existing-invite@example.com", RoleId = employee.Id })).StatusCode);
+        var existingCode = mail.Messages["existing-invite@example.com"].Code;
+        Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept", new Acceptance(existingCode, existingCredential, "Existing employee"))).StatusCode);
+        Assert.Equal(employee.Id, (await Login(anon, "existing-invite@example.com", existingCredential)).Tenant!.RoleId);
+        mail.FailInvitations = true;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = "failed-invite@example.com", RoleId = employee.Id })).StatusCode);
+        var afterFailure = await client.GetFromJsonAsync<ListedInvitation[]>("/api/tenant/admin/invitations");
+        Assert.Equal("CANCELED", Assert.Single(afterFailure!, i => i.Email == "failed-invite@example.com").Status);
     }
     [Fact]
     public async Task DuplicateOnboardingDoesNotLeaveOrphans()
