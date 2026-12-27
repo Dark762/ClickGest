@@ -6,6 +6,7 @@ using Dapper;
 using System.Data;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace ClickGest.Infrastructure.Persistence.Dapper;
 
@@ -114,39 +115,125 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         return rows.Select(row => new InvitationDto(row.Id, row.Email, row.RoleId, row.Status,
             new DateTimeOffset(DateTime.SpecifyKind(row.ExpiresAt, DateTimeKind.Utc)))).ToList();
     }
+    // Materialize scalar columns with Dapper; PostgreSQL arrays can be exposed
+    // with provider-specific CLR types and fail positional record construction.
+    private sealed record RoleDetailRow(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string PermissionsJson);
+    private static RoleDetailDto ToRoleDetail(RoleDetailRow row) => new(row.Id, row.Name, row.Description,
+        row.IsActive, row.TemplateCode, JsonSerializer.Deserialize<string[]>(row.PermissionsJson) ?? []);
+
+    public async Task<RoleCatalogDto> GetRoleCatalogAsync(Guid tenantId)
+    {
+        using var c = await factory.CreateConnectionAsync();
+        var roles = (await c.QueryAsync<RoleDetailRow>("""
+            SELECT r.id AS Id, r.name AS Name, r.description AS Description, r.is_active AS IsActive,
+                   CASE WHEN r.name='Owner' THEN 'owner' ELSE r.template_code END AS TemplateCode,
+                   array_to_json(ARRAY(SELECT p.code::text FROM Security.role_permissions rp
+                         JOIN Security.permissions p ON p.id=rp.permission_id
+                         WHERE rp.role_id=r.id AND p.is_active ORDER BY p.code))::text AS PermissionsJson
+            FROM Security.roles r WHERE r.tenant_id=@TenantId
+            ORDER BY CASE WHEN r.name='Owner' THEN 0 WHEN r.template_code IS NOT NULL THEN 1 ELSE 2 END, r.name
+            """, new { TenantId = tenantId })).Select(ToRoleDetail).ToList();
+        var activeCodes = (await c.QueryAsync<string>("SELECT code FROM Security.permissions WHERE is_active")).ToHashSet(StringComparer.Ordinal);
+        return new(roles, RoleCatalog.Permissions.Where(p => activeCodes.Contains(p.Code)).ToList(), RoleCatalog.FutureRoles);
+    }
+
+    private static Task<int> AuditRole(IDbConnection c, IDbTransaction tx, Guid tenantId, Guid actor, Guid roleId,
+        string action, object? before, CreateRoleRequest after) =>
+        c.ExecuteAsync("""
+            INSERT INTO Security.audit_logs(tenant_id,user_id,action_id,entity_name,entity_id,old_values,new_values)
+            VALUES(@TenantId,@Actor,@Action,'Role',@Id,CAST(@Before AS jsonb),CAST(@After AS jsonb))
+            """, new { TenantId = tenantId, Actor = actor, Action = action, Id = roleId,
+                Before = before is null ? null : JsonSerializer.Serialize(before),
+                After = JsonSerializer.Serialize(new { Name = after.Name.Trim(), Description = after.Description?.Trim(), Permissions = after.Permissions.Distinct().Order().ToArray() }) }, tx);
+
+    private static async Task<bool> ValidateRoleWrite(IDbConnection c, IDbTransaction tx, Guid tenantId, Guid actor, CreateRoleRequest request, Guid? roleId)
+    {
+        if (!RoleCatalog.IsValid(request)) return false;
+        // Serialize edits/creation within the tenant, including case-insensitive duplicate checks.
+        await c.ExecuteScalarAsync<Guid?>("SELECT id FROM Management.tenants WHERE id=@TenantId FOR UPDATE", new { TenantId = tenantId }, tx);
+        if (!await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return false;
+        if (await c.ExecuteScalarAsync<bool>("""
+            SELECT EXISTS(SELECT 1 FROM Security.roles WHERE tenant_id=@TenantId
+                AND lower(btrim(name))=lower(@Name) AND (CAST(@RoleId AS uuid) IS NULL OR id<>@RoleId))
+            """, new { TenantId = tenantId, Name = request.Name.Trim(), RoleId = roleId }, tx)) return false;
+        var codes = request.Permissions.Distinct().ToArray();
+        return await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.permissions WHERE code=ANY(@Codes) AND is_active", new { Codes = codes }, tx) == codes.Length;
+    }
+    private static Task<int> GrantPermissions(IDbConnection c, IDbTransaction tx, Guid roleId, string[] codes) =>
+        c.ExecuteAsync("""
+            INSERT INTO Security.role_permissions(role_id,permission_id)
+            SELECT @Id,id FROM Security.permissions WHERE code=ANY(@Codes) AND is_active
+            """, new { Id = roleId, Codes = codes.Distinct().ToArray() }, tx);
+
     public async Task<Guid?> CreateRoleAsync(Guid tenantId, Guid actor, CreateRoleRequest request)
     {
-        var name = request.Name.Trim();
-        if (name.Equals(RoleNames.Owner, StringComparison.OrdinalIgnoreCase) || request.Permissions.Any(p => !PermissionCodes.All.Contains(p))) return null;
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
-        if (!await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return null;
+        if (!await ValidateRoleWrite(c, tx, tenantId, actor, request, null)) return null;
         var id = Guid.NewGuid();
-        await c.ExecuteAsync("INSERT INTO Security.roles(id,tenant_id,name) VALUES(@Id,@TenantId,@Name)", new { Id = id, TenantId = tenantId, Name = name }, tx);
-        await c.ExecuteAsync("INSERT INTO Security.role_permissions(role_id,permission_id) SELECT @Id,id FROM Security.permissions WHERE code=ANY(@Codes) AND is_active", new { Id = id, Codes = request.Permissions.Distinct().ToArray() }, tx);
-        await Audit(c, tx, tenantId, actor, AuditActions.Create, "Role", id);
+        await c.ExecuteAsync("INSERT INTO Security.roles(id,tenant_id,name,description) VALUES(@Id,@TenantId,@Name,@Description)",
+            new { Id = id, TenantId = tenantId, Name = request.Name.Trim(), Description = request.Description?.Trim() }, tx);
+        await GrantPermissions(c, tx, id, request.Permissions);
+        await AuditRole(c, tx, tenantId, actor, id, AuditActions.Create, null, request);
         tx.Commit(); return id;
+    }
+
+    public async Task<bool> UpdateRoleAsync(Guid tenantId, Guid actor, Guid roleId, CreateRoleRequest request)
+    {
+        using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
+        if (!await ValidateRoleWrite(c, tx, tenantId, actor, request, roleId)) return false;
+        var originalRow = await c.QuerySingleOrDefaultAsync<RoleDetailRow>("""
+            SELECT r.id AS Id, r.name AS Name, r.description AS Description, r.is_active AS IsActive, r.template_code AS TemplateCode,
+                   array_to_json(ARRAY(SELECT p.code::text FROM Security.role_permissions rp JOIN Security.permissions p ON p.id=rp.permission_id WHERE rp.role_id=r.id ORDER BY p.code))::text AS PermissionsJson
+            FROM Security.roles r WHERE r.id=@Id AND r.tenant_id=@TenantId AND r.template_code IS NULL AND r.name<>'Owner' AND r.is_active FOR UPDATE
+            """, new { Id = roleId, TenantId = tenantId }, tx);
+        if (originalRow is null) return false;
+        var original = ToRoleDetail(originalRow);
+        var changed = await c.ExecuteAsync("""
+            UPDATE Security.roles SET name=@Name, description=@Description
+            WHERE id=@Id AND tenant_id=@TenantId AND template_code IS NULL AND name<>'Owner' AND is_active
+            """, new { Id = roleId, TenantId = tenantId, Name = request.Name.Trim(), Description = request.Description?.Trim() }, tx);
+        if (changed == 0) return false;
+        var before = original.Permissions.ToHashSet(StringComparer.Ordinal);
+        await c.ExecuteAsync("DELETE FROM Security.role_permissions WHERE role_id=@Id", new { Id = roleId }, tx);
+        await GrantPermissions(c, tx, roleId, request.Permissions);
+        if (!before.SetEquals(request.Permissions))
+            await c.ExecuteAsync("""
+                UPDATE Security.user_sessions s SET revoked_at=now()
+                WHERE s.tenant_id=@TenantId AND s.revoked_at IS NULL AND EXISTS(
+                    SELECT 1 FROM Security.tenant_users tu WHERE tu.tenant_id=s.tenant_id AND tu.user_id=s.user_id AND tu.role_id=@Id)
+                """, new { Id = roleId, TenantId = tenantId }, tx);
+        await AuditRole(c, tx, tenantId, actor, roleId, AuditActions.Update, new { original.Name, original.Description, original.Permissions }, request);
+        tx.Commit(); return true;
     }
     public async Task<InviteResult?> InviteAsync(Guid tenantId, Guid actor, InviteRequest request)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
         if (!await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return null;
+        await c.ExecuteScalarAsync<Guid?>("SELECT id FROM Management.tenants WHERE id=@TenantId FOR UPDATE", new { TenantId = tenantId }, tx);
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        if (await c.ExecuteScalarAsync<bool>("""
+            SELECT EXISTS(SELECT 1 FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id
+                 WHERE tu.tenant_id=@TenantId AND lower(btrim(u.email))=@Email)
+                OR EXISTS(SELECT 1 FROM Security.user_invitations i WHERE i.tenant_id=@TenantId
+                 AND lower(btrim(i.email))=@Email AND i.status_id='PENDING' AND i.expires_at>now())
+            """, new { TenantId = tenantId, Email = normalizedEmail }, tx)) return null;
         var roleValid = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.roles WHERE id=@RoleId AND tenant_id=@TenantId AND is_active AND name<>'Owner')", new { request.RoleId, TenantId = tenantId }, tx);
         if (!roleValid) return null;
         var id = Guid.NewGuid(); var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)); var expires = DateTimeOffset.UtcNow.AddDays(2);
         await c.ExecuteAsync("""
-            INSERT INTO Security.user_invitations(id,tenant_id,role_id,email,token,invited_by,status_id,expires_at)
-            VALUES(@Id,@TenantId,@RoleId,@Email,@Hash,@Actor,'PENDING',@Expires)
-            """, new { Id = id, TenantId = tenantId, request.RoleId, Email = request.Email.Trim().ToLowerInvariant(), Hash = Hash(token), Actor = actor, Expires = expires }, tx);
+            INSERT INTO Security.user_invitations(id,tenant_id,role_id,email,token,invited_by,status_id,expires_at,delivered_by_email)
+            VALUES(@Id,@TenantId,@RoleId,@Email,@Hash,@Actor,'PENDING',@Expires,true)
+            """, new { Id = id, TenantId = tenantId, request.RoleId, Email = normalizedEmail, Hash = Hash(token), Actor = actor, Expires = expires }, tx);
         await Audit(c, tx, tenantId, actor, AuditActions.Create, "Invitation", id);
         tx.Commit(); return new(id, token, expires);
     }
-    private sealed record InviteRow(Guid Id, Guid TenantId, Guid RoleId, string Email);
+    private sealed record InviteRow(Guid Id, Guid TenantId, Guid RoleId, string Email, bool DeliveredByEmail);
     private sealed record InviteUser(Guid Id, string PasswordHash, bool IsActive, string FullName);
     public async Task<bool> AcceptAsync(AcceptInviteRequest request)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
         var invite = await c.QuerySingleOrDefaultAsync<InviteRow>("""
-            SELECT i.id,i.tenant_id,i.role_id,i.email FROM Security.user_invitations i
+            SELECT i.id AS Id,i.tenant_id AS TenantId,i.role_id AS RoleId,i.email AS Email,i.delivered_by_email AS DeliveredByEmail FROM Security.user_invitations i
             JOIN Security.roles r ON r.id=i.role_id AND r.tenant_id=i.tenant_id
             WHERE i.token=@Hash AND i.status_id='PENDING' AND i.expires_at>now()
               AND r.is_active AND r.name<>'Owner' FOR UPDATE OF i
@@ -161,7 +248,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
             FOR UPDATE OF c
             """, new { invite.TenantId }, tx);
         if (max is null) return false;
-        var existing = await c.QuerySingleOrDefaultAsync<InviteUser>("SELECT id,password_hash,is_active,full_name FROM Security.users WHERE lower(btrim(email))=@Email FOR UPDATE", new { invite.Email }, tx);
+        var existing = await c.QuerySingleOrDefaultAsync<InviteUser>("SELECT id AS Id,password_hash AS PasswordHash,is_active AS IsActive,full_name AS FullName FROM Security.users WHERE lower(btrim(email))=@Email FOR UPDATE", new { invite.Email }, tx);
         Guid userId;
         if (existing is not null)
         {
@@ -184,6 +271,9 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         var count = await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.tenant_users WHERE tenant_id=@TenantId", new { invite.TenantId }, tx);
         if (max.Value > 0 && count >= max.Value) return false;
         await c.ExecuteAsync("INSERT INTO Security.tenant_users(tenant_id,user_id,role_id) VALUES(@TenantId,@UserId,@RoleId)", new { invite.TenantId, UserId = userId, invite.RoleId }, tx);
+        // New invitations are delivered only to the recipient email, unlike historical shared codes.
+        if (invite.DeliveredByEmail)
+            await c.ExecuteAsync("UPDATE Security.users SET email_verified_at=COALESCE(email_verified_at,now()) WHERE id=@Id", new { Id = userId }, tx);
         await c.ExecuteAsync("UPDATE Security.user_invitations SET status_id='ACCEPTED',accepted_at=now() WHERE id=@Id", new { invite.Id }, tx);
         await c.ExecuteAsync("DELETE FROM Security.onboarding_sessions WHERE user_id=@userId", new { userId }, tx);
         await Audit(c, tx, invite.TenantId, userId, AuditActions.Create, "TenantUser", userId);
@@ -198,9 +288,10 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
             FROM Security.roles old,Security.roles next
             WHERE tu.tenant_id=@TenantId AND tu.user_id=@UserId AND old.id=tu.role_id
               AND old.tenant_id=tu.tenant_id AND old.name<>'Owner' AND next.id=@RoleId
-              AND next.tenant_id=tu.tenant_id AND next.is_active AND next.name<>'Owner'
+              AND next.tenant_id=tu.tenant_id AND next.is_active AND next.name<>'Owner' AND tu.role_id<>@RoleId
             """, new { TenantId = tenantId, UserId = userId, RoleId = roleId }, tx);
         if (n == 0) return false;
+        await c.ExecuteAsync("UPDATE Security.user_sessions SET revoked_at=now() WHERE tenant_id=@TenantId AND user_id=@UserId AND revoked_at IS NULL", new { TenantId = tenantId, UserId = userId }, tx);
         await Audit(c, tx, tenantId, actor, AuditActions.Update, "TenantUser", userId); tx.Commit(); return true;
     }
     public async Task<bool> RemoveMemberAsync(Guid tenantId, Guid actor, Guid userId)

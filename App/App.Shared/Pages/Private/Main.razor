@@ -15,7 +15,7 @@
             <span class="cg-dashboard-avatar" aria-hidden="true">@Initials</span>
             <div class="cg-dashboard-account-name">
                 <strong>@(Session.User?.FullName ?? "Mi cuenta")</strong>
-                <span>@(Session.Tenant?.RoleName ?? "Usuario")</span>
+                <span>@RoleDisplay.Label(Session.Tenant?.RoleName)</span>
             </div>
             <button type="button" class="cg-dashboard-logout" @onclick="Logout" disabled="@loggingOut">
                 <MudIcon Icon="@Icons.Material.Filled.Logout" Size="Size.Small" />
@@ -56,7 +56,7 @@
         </div>
 
         <div class="cg-dashboard-grid">
-            @if (Session.Has("users.read"))
+            @if ((Session.Has("users.read") || Session.Has("roles.read")))
             {
                 <a class="cg-dashboard-module cg-dashboard-team" href="/admin/team">
                     <div class="cg-dashboard-module-top">
@@ -65,7 +65,7 @@
                         </span>
                     </div>
                     <h3>Equipo de la empresa</h3>
-                    <p>Consulta los usuarios, sus roles y las invitaciones de tu empresa.</p>
+                    <p>Consulta los perfiles y el equipo según tus permisos.</p>
                     <div class="cg-dashboard-module-action">
                         <span>Usuarios y roles</span>
                         <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" />
@@ -93,7 +93,7 @@
                     </a>
                 </Authorized>
                 <NotAuthorized>
-                    @if (!Session.Has("users.read"))
+                    @if (!(Session.Has("users.read") || Session.Has("roles.read")))
                     {
                         <div class="cg-dashboard-module">
                             <h3>No hay módulos disponibles</h3>

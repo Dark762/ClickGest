@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using ClickGest.Application.Common;
+using ClickGest.Application.Features.Accounts;
 using ClickGest.Application.Features.Administration;
 using ClickGest.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
@@ -11,18 +12,29 @@ namespace ClickGest.API.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/tenant/admin")]
-public sealed class TenantAdministrationController(ITenantContext tenant, IAdministrationStore store) : ControllerBase
+public sealed class TenantAdministrationController(ITenantContext tenant, IAdministrationStore store, IAccountTokenDelivery delivery, ILogger<TenantAdministrationController> logger) : ControllerBase
 {
     private bool Owner => tenant.RoleName == RoleNames.Owner;
     [HttpGet("members"), Authorize(Policy = PermissionCodes.UsersRead)]
     public async Task<IActionResult> Members() => Ok(await store.GetMembersAsync(tenant.TenantId));
     [HttpGet("invitations"), Authorize(Policy = PermissionCodes.UsersRead)]
     public async Task<IActionResult> Invitations() => Ok(await store.GetInvitationsAsync(tenant.TenantId));
+    [HttpGet("role-catalog"), Authorize(Policy = PermissionCodes.RolesRead)]
+    public async Task<IActionResult> Roles() => Ok(await store.GetRoleCatalogAsync(tenant.TenantId));
+
+    [HttpPut("roles/{id:guid}"), Authorize(Policy = PermissionCodes.RolesManage)]
+    public async Task<IActionResult> UpdateRole(Guid id, CreateRoleRequest request)
+    {
+        if (!Owner) return Forbid();
+        if (!RoleCatalog.IsValid(request)) return BadRequest();
+        return await store.UpdateRoleAsync(tenant.TenantId, tenant.UserId, id, request) ? NoContent() : BadRequest();
+    }
+
     [HttpPost("roles"), Authorize(Policy = PermissionCodes.RolesManage)]
     public async Task<IActionResult> CreateRole(CreateRoleRequest request)
     {
         if (!Owner) return Forbid();
-        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > 50 || request.Permissions is null) return BadRequest();
+        if (!RoleCatalog.IsValid(request)) return BadRequest();
         var id = await store.CreateRoleAsync(tenant.TenantId, tenant.UserId, request);
         return id is null ? BadRequest() : StatusCode(201, id);
     }
@@ -30,9 +42,23 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     public async Task<IActionResult> Invite(InviteRequest request)
     {
         if (!Owner) return Forbid();
-        if (string.IsNullOrWhiteSpace(request.Email) || request.Email.Length > 150 || !new EmailAddressAttribute().IsValid(request.Email)) return BadRequest();
+        if (string.IsNullOrWhiteSpace(request.Email) || request.Email.Length > 150 || !new EmailAddressAttribute().IsValid(request.Email.Trim())) return BadRequest();
+        if (!delivery.IsConfigured) return StatusCode(503, new ProblemDetails { Title = "El correo no está configurado." });
         var result = await store.InviteAsync(tenant.TenantId, tenant.UserId, request);
-        return result is null ? NotFound() : StatusCode(201, result);
+        if (result is null) return NotFound();
+        try
+        {
+            await delivery.SendAsync(request.Email.Trim().ToLowerInvariant(), "invitation", result.Token);
+            // The one-time token is delivered only to the invited email address.
+            return StatusCode(201, new InvitationSentDto(result.Id, result.ExpiresAt));
+        }
+        catch
+        {
+            // Do not log addresses or tokens. Cancel an undeliverable invitation.
+            logger.LogWarning("No se pudo enviar la invitación {InvitationId}.", result.Id);
+            await store.CancelInviteAsync(tenant.TenantId, tenant.UserId, result.Id);
+            return StatusCode(503, new ProblemDetails { Title = "No se pudo enviar el correo. Comprueba la configuración SMTP." });
+        }
     }
     [HttpPut("members/{userId:guid}/role"), Authorize(Policy = PermissionCodes.UsersManage)]
     public async Task<IActionResult> Assign(Guid userId, AssignRoleRequest request)
@@ -55,7 +81,7 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     [HttpPost("invitations/accept"), AllowAnonymous, EnableRateLimiting("sensitive")]
     public async Task<IActionResult> Accept(AcceptInviteRequest request)
     {
-        if (string.IsNullOrEmpty(request.Token) || request.Token.Length != 64 || string.IsNullOrEmpty(request.Password) ||
+        if (string.IsNullOrEmpty(request.Token) || request.Token.Length != 64 || !request.Token.All(Uri.IsHexDigit) || string.IsNullOrEmpty(request.Password) ||
            request.Password.Length < 8 || System.Text.Encoding.UTF8.GetByteCount(request.Password) > 72 || request.FullName?.Length > 100) return BadRequest();
         return await store.AcceptAsync(request) ? NoContent() : BadRequest(new ProblemDetails { Title = "Invitación no válida o no disponible" });
     }

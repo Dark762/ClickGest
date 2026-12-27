@@ -1,20 +1,21 @@
-// The token lives in the URL fragment (not the HTTP request) and is kept only in memory.
+// Tokens are in fragments, never in HTTP requests or browser storage.
 (() => {
-    function readFragment() {
-        if (!location.pathname.replace(/\/$/, "").endsWith("/account/reset")) return null;
-        const hash = location.hash;
-        if (!hash) return null;
-        const value = new URLSearchParams(hash.slice(1)).get("token");
+    const currentPath = () => location.pathname.replace(/\/$/, "");
+    const readFragment = path => {
+        if (!currentPath().endsWith(path)) return null;
+        if (!location.hash) return null;
+        const value = new URLSearchParams(location.hash.slice(1)).get("token");
         history.replaceState(history.state, "", location.pathname + location.search);
         return value && /^[a-fA-F0-9]{64}$/.test(value) ? value : null;
-    }
-
-    let initialToken = readFragment();
-    window.clickgestReset = {
-        takeToken() {
-            const token = readFragment() || initialToken;
+    };
+    function createReader(path) {
+        let initialToken = readFragment(path);
+        return { takeToken() {
+            const token = readFragment(path) || initialToken;
             initialToken = null;
             return token;
-        }
-    };
+        } };
+    }
+    window.clickgestReset = createReader("/account/reset");
+    window.clickgestInvitation = createReader("/invitations/accept");
 })();

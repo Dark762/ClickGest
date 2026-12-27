@@ -59,3 +59,7 @@ Aplica después de 0007. Guarda modo claro, oscuro o sistema por usuario, empres
 ### 0009 — Registro progresivo
 
 Aplicar después de 0008. Añade solicitudes de registro (correo, hash temporal de contraseña, hash de código, expiración), sesiones limitadas de incorporación (hash, usuario, expiración) y tipos DNI, TIE, pasaporte y otro documento. No modifica cuentas existentes ni activa empresas. No ejecutar DB.SQL contra datos existentes. Eliminar registros caducados periódicamente como parte del mantenimiento. No exponer los hashes en logs, exportaciones o copias compartidas.
+
+### 0010 — Roles estándar e invitaciones por correo
+
+Aplicar después de 0009 antes de desplegar la API. Añade el origen de plantilla y provisiona Administrador (consulta del equipo), Consulta (catálogo de roles) y Empleado (sin privilegios administrativos) en todos los tenants actuales y nuevos. Conserva roles personalizados, propietarios, asignaciones y permisos históricos. El prefijo interno `CG:` queda reservado; si excepcionalmente existe una colisión histórica de nombre, la migración falla atómicamente: revisar el rol en una copia antes de renombrarlo, nunca promoverlo automáticamente. Los perfiles de módulos no implementados quedan pendientes. Las nuevas invitaciones entregan el token únicamente por SMTP; las anteriores no se consideran prueba de correo verificado. Configurar Mail:PublicWebUrl (HTTPS), Mail:Host y remitente. El backend limita la delegación a permisos implementados y reserva la administración sensible al propietario.

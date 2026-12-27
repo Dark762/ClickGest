@@ -5,7 +5,12 @@ public sealed record InvitationDto(Guid Id, string Email, Guid? RoleId, string S
 public sealed record InviteResult(Guid Id, string Token, DateTimeOffset ExpiresAt);
 public sealed record CustomerAdminDto(Guid Id, string FullName, string ContactEmail, string? PlanId, string? StatusId, bool IsActive,
     DateTimeOffset? SubscriptionEndDate = null, DateTimeOffset? TrialEndDate = null);
-public sealed record CreateRoleRequest(string Name, string[] Permissions);
+public sealed record CreateRoleRequest(string Name, string[] Permissions, string? Description = null);
+public sealed record RoleDetailDto(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string[] Permissions);
+public sealed record RolePermissionDto(string Code, string Module, string Label, string Description, bool Assignable);
+public sealed record FutureRoleDto(string Name, string Description);
+public sealed record RoleCatalogDto(IReadOnlyList<RoleDetailDto> Roles, IReadOnlyList<RolePermissionDto> Permissions, IReadOnlyList<FutureRoleDto> FutureRoles);
+public sealed record InvitationSentDto(Guid Id, DateTimeOffset ExpiresAt);
 public sealed record InviteRequest(string Email, Guid RoleId);
 public sealed record AcceptInviteRequest(string Token, string Password, string? FullName);
 public sealed record AssignRoleRequest(Guid RoleId);
@@ -23,6 +28,8 @@ public interface IAdministrationStore
     Task<bool> SetCustomerStatusAsync(Guid actor, Guid customerId, bool active);
     Task<IReadOnlyList<MemberDto>> GetMembersAsync(Guid tenantId);
     Task<IReadOnlyList<InvitationDto>> GetInvitationsAsync(Guid tenantId);
+    Task<RoleCatalogDto> GetRoleCatalogAsync(Guid tenantId);
+    Task<bool> UpdateRoleAsync(Guid tenantId, Guid actor, Guid roleId, CreateRoleRequest request);
     Task<Guid?> CreateRoleAsync(Guid tenantId, Guid actor, CreateRoleRequest request);
     Task<InviteResult?> InviteAsync(Guid tenantId, Guid actor, InviteRequest request);
     Task<bool> AcceptAsync(AcceptInviteRequest request);
