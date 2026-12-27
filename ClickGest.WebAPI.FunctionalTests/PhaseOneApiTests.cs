@@ -434,6 +434,56 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
 
     private sealed record Acceptance(string Token, string Password, string FullName);
     [Fact]
+    public async Task OwnershipTransferRequiresBothIdentitiesAndPreservesBilling()
+    {
+        await using var factory=Factory(); using var anon=factory.CreateClient();
+        var ownerPassword=TestCredential();var recipientPassword=TestCredential();
+        const string ownerEmail="transfer-owner@example.com", recipientEmail="transfer-recipient@example.com";
+        await Register(anon,"TRANSFER-OWNER",ownerEmail,ownerPassword);
+        using var owner=factory.CreateClient();using var recipient=factory.CreateClient();
+        var initial=await Login(anon,ownerEmail,ownerPassword);Authenticate(owner,initial);
+        await using var c=new NpgsqlConnection(db.ConnectionString);
+        await c.ExecuteAsync("UPDATE Management.customers SET plan_id='premium' WHERE contact_email=@ownerEmail",new { ownerEmail });
+        var catalog=await owner.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
+        var employee=Assert.Single(catalog!.Roles,r=>r.TemplateCode=="employee");
+        var admin=Assert.Single(catalog.Roles,r=>r.TemplateCode=="administrator");
+        var ownerRole=Assert.Single(catalog.Roles,r=>r.TemplateCode=="owner");
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync("/api/tenant/admin/invitations",new { Email=recipientEmail,RoleId=employee.Id })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept",new { Token=mail.Messages[recipientEmail].Code,Password=recipientPassword,FullName="Transfer recipient" })).StatusCode);
+        Authenticate(recipient,await Login(anon,recipientEmail,recipientPassword));
+        var recipientId=await c.ExecuteScalarAsync<Guid>("SELECT id FROM Security.users WHERE email=@recipientEmail",new { recipientEmail });
+        var ownerId=await c.ExecuteScalarAsync<Guid>("SELECT id FROM Security.users WHERE email=@ownerEmail",new { ownerEmail });
+        const string path="/api/tenant/admin/ownership";
+        Assert.Equal(HttpStatusCode.Forbidden,(await recipient.PostAsJsonAsync(path,new { UserId=ownerId,Password=recipientPassword })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(path,new { UserId=recipientId,Password=TestCredential() })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await owner.PutAsJsonAsync($"/api/tenant/admin/members/{recipientId}/role",new { RoleId=ownerRole.Id })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PostAsJsonAsync(path,new { UserId=recipientId,Password=ownerPassword })).StatusCode);
+        var mailItem=mail.Messages[recipientEmail];Assert.Equal("ownership_transfer",mailItem.Purpose);
+        var requestId=await c.ExecuteScalarAsync<Guid>("SELECT id FROM Security.ownership_transfers WHERE recipient_id=@recipientId AND status='PENDING'",new { recipientId });
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(path+"/accept",new { Token=mailItem.Code,Password=ownerPassword })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await recipient.PostAsJsonAsync(path+"/accept",new { Token=mailItem.Code,Password=TestCredential() })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await recipient.PostAsJsonAsync(path+"/accept",new { Token=mailItem.Code,Password=recipientPassword })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,(await owner.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,(await recipient.GetAsync("/api/auth/me")).StatusCode);
+        var oldLogin=await Login(anon,ownerEmail,ownerPassword);var newLogin=await Login(anon,recipientEmail,recipientPassword);
+        Assert.Equal(admin.Id,oldLogin.Tenant!.RoleId);Assert.Equal(ownerRole.Id,newLogin.Tenant!.RoleId);
+        Assert.True(oldLogin.CanManageSubscription);Assert.False(newLogin.CanManageSubscription);
+        Authenticate(owner,oldLogin);Authenticate(recipient,newLogin);
+        Assert.Equal(HttpStatusCode.OK,(await owner.GetAsync("/api/tenant/subscription")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await recipient.GetAsync("/api/tenant/subscription")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await recipient.GetAsync("/api/platform/access")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await recipient.PostAsJsonAsync(path+"/accept",new { Token=mailItem.Code,Password=recipientPassword })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await recipient.DeleteAsync($"/api/tenant/admin/members/{ownerId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await owner.DeleteAsync($"/api/tenant/admin/members/{recipientId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await owner.PostAsJsonAsync("/api/tenant/admin/invitations",new { Email="transfer-admin-invite@example.com",RoleId=admin.Id })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync("/api/tenant/admin/roles",new { Name="Consulta operativa",Permissions=new[]{"users.read"} })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await owner.GetAsync("/api/me/companies/current")).StatusCode);
+        Assert.Equal("ACCEPTED",await c.ExecuteScalarAsync<string>("SELECT status FROM Security.ownership_transfers WHERE id=@requestId",new { requestId }));
+        Assert.Equal(1,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.tenant_users WHERE tenant_id=@tenant AND role_id=@role",new { tenant=initial.Tenant!.Id,role=ownerRole.Id }));
+        Assert.Equal(ownerId,await c.ExecuteScalarAsync<Guid>("SELECT billing_user_id FROM Management.customers WHERE contact_email=@ownerEmail",new { ownerEmail }));
+    }
+
+    [Fact]
     public async Task OwnerInvitesMemberAndLimitedRoleCannotManage()
     {
         await using var factory = Factory(); using var anon = factory.CreateClient();
@@ -453,7 +503,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Single(catalog.Roles, r => r.TemplateCode == "reader");
         var employee = Assert.Single(catalog.Roles, r => r.TemplateCode == "employee");
         Assert.Empty(employee.Permissions);
-        Assert.DoesNotContain("users.manage", admin.Permissions);
+        Assert.Contains("users.manage", admin.Permissions);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/tenant/admin/roles/{ownerRole.Id}", new { Name = "Changed", Permissions = Array.Empty<string>() })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/tenant/admin/roles/{admin.Id}", new { Name = "Changed", Permissions = Array.Empty<string>() })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/tenant/admin/roles", new { Name = "Escalation", Permissions = new[] { "users.manage" } })).StatusCode);

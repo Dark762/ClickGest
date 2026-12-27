@@ -36,6 +36,10 @@
                         <MudButton OnClick="Cancel">Cancelar</MudButton>
                     }
                 </section>
+                @if(!Session.IsPlatformSession && Session.Tenant is not null)
+                {
+                    <OwnershipPanel @key="Session.Tenant.Id" />
+                }
                 @if(details is not null)
                 {
                     <section class="cg-team-panel mt-4">
@@ -98,7 +102,7 @@
         {
             using var r=await Session.SendAsync(HttpMethod.Get,"api/me/companies",expectedUserId:userId); r.EnsureSuccessStatusCode();
             companies=await r.Content.ReadFromJsonAsync<Company[]>()??[];
-            if(Session.Has("tenant.manage") && Session.Tenant?.RoleName=="Owner")
+            if(Session.Has("tenant.manage") && (Session.Tenant?.RoleName=="Owner" || Session.Tenant?.RoleName=="CG:Administrator"))
             {
                 using var dr=await Session.SendAsync(HttpMethod.Get,"api/me/companies/current",expectedUserId:userId,expectedTenantId:originalTenant);
                 dr.EnsureSuccessStatusCode(); details=await dr.Content.ReadFromJsonAsync<Details>();

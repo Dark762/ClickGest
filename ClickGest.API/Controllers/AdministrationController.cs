@@ -15,6 +15,7 @@ namespace ClickGest.API.Controllers;
 public sealed class TenantAdministrationController(ITenantContext tenant, IAdministrationStore store, IAccountTokenDelivery delivery, ILogger<TenantAdministrationController> logger) : ControllerBase
 {
     private bool Owner => tenant.RoleName == RoleNames.Owner;
+    private bool Manager => Owner || tenant.RoleName == "CG:Administrator";
     [HttpGet("members"), Authorize(Policy = PermissionCodes.UsersRead)]
     public async Task<IActionResult> Members() => Ok(await store.GetMembersAsync(tenant.TenantId));
     [HttpGet("invitations"), Authorize(Policy = PermissionCodes.UsersRead)]
@@ -25,7 +26,7 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     [HttpPut("roles/{id:guid}"), Authorize(Policy = PermissionCodes.RolesManage)]
     public async Task<IActionResult> UpdateRole(Guid id, CreateRoleRequest request)
     {
-        if (!Owner) return Forbid();
+        if (!Manager) return Forbid();
         if (!RoleCatalog.IsValid(request)) return BadRequest();
         return await store.UpdateRoleAsync(tenant.TenantId, tenant.UserId, id, request) ? NoContent() : BadRequest();
     }
@@ -33,7 +34,7 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     [HttpPost("roles"), Authorize(Policy = PermissionCodes.RolesManage)]
     public async Task<IActionResult> CreateRole(CreateRoleRequest request)
     {
-        if (!Owner) return Forbid();
+        if (!Manager) return Forbid();
         if (!RoleCatalog.IsValid(request)) return BadRequest();
         var id = await store.CreateRoleAsync(tenant.TenantId, tenant.UserId, request);
         return id is null ? BadRequest() : StatusCode(201, id);
@@ -41,7 +42,7 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     [HttpPost("invitations"), Authorize(Policy = PermissionCodes.UsersManage), EnableRateLimiting("sensitive")]
     public async Task<IActionResult> Invite(InviteRequest request)
     {
-        if (!Owner) return Forbid();
+        if (!Manager) return Forbid();
         if (string.IsNullOrWhiteSpace(request.Email) || request.Email.Length > 150 || !new EmailAddressAttribute().IsValid(request.Email.Trim())) return BadRequest();
         if (!delivery.IsConfigured) return StatusCode(503, new ProblemDetails { Title = "El correo no está configurado." });
         var attempt = await store.InviteAsync(tenant.TenantId, tenant.UserId, request);
@@ -65,21 +66,64 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     [HttpPut("members/{userId:guid}/role"), Authorize(Policy = PermissionCodes.UsersManage)]
     public async Task<IActionResult> Assign(Guid userId, AssignRoleRequest request)
     {
-        if (!Owner) return Forbid();
+        if (!Manager) return Forbid();
         return await store.AssignRoleAsync(tenant.TenantId, tenant.UserId, userId, request.RoleId) ? NoContent() : NotFound();
     }
     [HttpDelete("members/{userId:guid}"), Authorize(Policy = PermissionCodes.UsersManage)]
     public async Task<IActionResult> Remove(Guid userId)
     {
-        if (!Owner) return Forbid();
+        if (!Manager) return Forbid();
         return await store.RemoveMemberAsync(tenant.TenantId, tenant.UserId, userId) ? NoContent() : NotFound();
     }
     [HttpDelete("invitations/{id:guid}"), Authorize(Policy = PermissionCodes.UsersManage)]
     public async Task<IActionResult> Cancel(Guid id)
     {
-        if (!Owner) return Forbid();
+        if (!Manager) return Forbid();
         return await store.CancelInviteAsync(tenant.TenantId, tenant.UserId, id) ? NoContent() : NotFound();
     }
+    [HttpGet("ownership"), ResponseCache(NoStore=true, Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> Ownership()
+    {
+        if (!tenant.IsResolved || tenant.IsPlatformSession || tenant.IsBillingOnly) return Forbid();
+        // Return JSON even if there is no request; avoid implicit 204 for a null body.
+        return Ok(new { Pending = await store.GetOwnershipAsync(tenant.TenantId, tenant.UserId) });
+    }
+    [HttpPost("ownership"), EnableRateLimiting("sensitive")]
+    public async Task<IActionResult> RequestOwnership(OwnershipRequest request)
+    {
+        if (!tenant.IsResolved || !Owner) return Forbid();
+        if (request.UserId == tenant.UserId || !ValidPassword(request.Password)) return BadRequest();
+        if (!delivery.IsConfigured) return StatusCode(503, new ProblemDetails { Title = "El correo no está configurado." });
+        var result = await store.RequestOwnershipAsync(tenant.TenantId, tenant.UserId, request);
+        if (result is null) return Conflict(new ProblemDetails { Title = "No se pudo iniciar la transferencia. Comprueba la contraseña y el usuario seleccionado." });
+        try
+        {
+            await delivery.SendAsync(result.Email, "ownership_transfer", result.Token);
+            return NoContent();
+        }
+        catch
+        {
+            logger.LogWarning("No se pudo enviar la solicitud de propiedad {RequestId}.", result.Id);
+            await store.CancelOwnershipAsync(tenant.TenantId, tenant.UserId, result.Id);
+            return StatusCode(503, new ProblemDetails { Title = "No se pudo enviar el correo." });
+        }
+    }
+    [HttpPost("ownership/accept"), EnableRateLimiting("sensitive")]
+    public async Task<IActionResult> AcceptOwnership(OwnershipAcceptance request)
+    {
+        if (!tenant.IsResolved || tenant.IsPlatformSession || tenant.IsBillingOnly) return Forbid();
+        if (!ValidInvitationToken(request.Token) || !ValidPassword(request.Password)) return BadRequest();
+        return await store.AcceptOwnershipAsync(tenant.TenantId, tenant.UserId, request) ? NoContent() :
+            Conflict(new ProblemDetails { Title = "Solicitud no disponible o contraseña incorrecta." });
+    }
+    [HttpDelete("ownership/{id:guid}"), EnableRateLimiting("sensitive")]
+    public async Task<IActionResult> CancelOwnership(Guid id)
+    {
+        if (!tenant.IsResolved || tenant.IsPlatformSession || tenant.IsBillingOnly) return Forbid();
+        return await store.CancelOwnershipAsync(tenant.TenantId, tenant.UserId, id) ? NoContent() : NotFound();
+    }
+    private static bool ValidPassword(string? value) => !string.IsNullOrWhiteSpace(value) && System.Text.Encoding.UTF8.GetByteCount(value) <= 72;
+
     private IActionResult InvitationConflict(InvitationIssue issue)
     {
         var (code, title) = issue switch

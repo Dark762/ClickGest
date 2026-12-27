@@ -36,6 +36,16 @@ public sealed class SmtpAccountTokenDelivery(IConfiguration configuration, IHost
                 $"Tu solicitud para el plan {token} ha sido {(approved?"aprobada":"rechazada")}. Consulta el estado en Mi suscripción de ClickGest.");
             await smtp.SendMailAsync(notification);return;
         }
+        if (purpose == "ownership_transfer")
+        {
+            var link = BuildLink(configuration["Mail:PublicWebUrl"], token, "/settings/companies");
+            var page = new UriBuilder(link) { Fragment = "" }.Uri;
+            using var transfer = new MailMessage(configuration["Mail:From"]!, email,
+                "ClickGest: solicitud de transferencia de propiedad",
+                $"Te han propuesto ser propietario de una empresa. Inicia sesión con tu propia cuenta, elige la empresa correspondiente y abre Mis empresas: {page}\n\nEn la sección Propiedad, confirma con tu contraseña y este código de un solo uso:\n\n{token}\n\nCaduca en 24 horas. No compartas el código. La suscripción no se transfiere.");
+            await smtp.SendMailAsync(transfer);
+            return;
+        }
         if (purpose == "invitation")
         {
             var link = BuildInvitationLink(configuration["Mail:PublicWebUrl"], token);

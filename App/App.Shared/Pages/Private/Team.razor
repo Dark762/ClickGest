@@ -78,7 +78,7 @@
                     <div class="cg-team-panel-head">
                         <div>
                             <h2 id="team-users-heading">Miembros del equipo</h2>
-                            <p>@members.Length usuarios mostrados</p>
+                            <p>@members.Length usuarios mostrados</p><p><a href="/settings/companies">Gestionar propiedad de la empresa</a></p>
                         </div>
                         @if (CanManageUsers)
                         {
@@ -135,16 +135,16 @@
                                                 <div class="cg-team-person"><span class="cg-team-avatar" aria-hidden="true">@Initials(member.FullName, member.Email)</span><strong>@(string.IsNullOrWhiteSpace(member.FullName) ? member.Email : member.FullName)</strong></div>
                                             </td>
                                             <td data-label="Correo electrónico">@member.Email</td>
-                                            <td data-label="Rol"><span class="cg-team-pill @(member.RoleName == "Owner" ? "cg-team-pill-owner" : "")">@RoleLabel(member.RoleName)</span></td>
+                                            <td data-label="Rol"><span class="cg-team-pill @(member.RoleName == "Owner" ? "cg-team-pill-owner" : "")">@RoleLabel(member.RoleName)</span>@if (member.IsBillingHolder) { <span class="cg-team-pill">Titular del plan</span> }</td>
                                             <td data-label="Acciones">
-                                                @if (CanManageUsers && member.RoleName != "Owner")
+                                                @if (CanManageUsers && member.RoleName != "Owner" && (IsOwner || member.RoleName != "CG:Administrator"))
                                                 {
                                                     <div class="cg-team-row-actions">
                                                         @if (AssignableRoles.Any())
                                                         {
                                                             <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Edit" Disabled="@(busy || loading)" OnClick="@(() => BeginAssign(member))">Cambiar rol</MudButton>
                                                         }
-                                                        <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.PersonRemove" Disabled="@(busy || loading)" OnClick="@(() => BeginRemove(member))">Revocar</MudButton>
+                                                        @if (!member.IsBillingHolder) { <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.PersonRemove" Disabled="@(busy || loading)" OnClick="@(() => BeginRemove(member))">Revocar</MudButton> }
                                                     </div>
                                                 }
                                                 else
@@ -192,7 +192,7 @@
                                             <div class="cg-team-permission" @key="permission.Code">
                                                 <MudCheckBox T="bool" Value="@selected.Contains(permission.Code)" ValueChanged="@((bool active) => Toggle(permission.Code, active))" Label="@permission.Label" Color="Color.Primary" Disabled="@(busy || loading || !permission.Assignable || !fresh)" />
                                                 <span>@permission.Description</span>
-                                                @if (!permission.Assignable) { <span class="cg-team-reserved"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /> Solo propietario</span> }
+                                                @if (!permission.Assignable) { <span class="cg-team-reserved"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /> Solo perfiles estándar</span> }
                                             </div>
                                         }
                                     </div>
@@ -204,7 +204,7 @@
                             </div>
                             @if (editingRoleId.HasValue)
                             {
-                                <MudAlert Severity="Severity.Info">Si cambias permisos, se revocarán las sesiones de los miembros con este rol. Los permisos reservados al propietario no se conservarán.</MudAlert>
+                                <MudAlert Severity="Severity.Info">Si cambias permisos, se revocarán las sesiones de los miembros con este rol. Los permisos de administración estándar no se pueden añadir a roles personalizados.</MudAlert>
                             }
                             <div class="cg-team-actions">
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Class="cg-team-primary" Disabled="@(busy || loading || !fresh || !ValidRoleName)" OnClick="SaveRole">@(editingRoleId.HasValue ? "Guardar cambios" : "Crear rol")</MudButton>
@@ -272,7 +272,7 @@
                                             @if (role.Permissions.Length == 0) { <p>Sin permisos administrativos.</p> }
                                             @foreach (var permission in permissionOptions.Where(p => role.Permissions.Contains(p.Code)))
                                             {
-                                                <div><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> @permission.Module — @permission.Label @if (!permission.Assignable) { <span>(reservado al propietario)</span> }</div>
+                                                <div><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> @permission.Module — @permission.Label @if (!permission.Assignable) { <span>(perfil estándar)</span> }</div>
                                             }
                                         </div>
                                     }
@@ -326,7 +326,7 @@
                                                 <td data-label="Estado"><span class="cg-team-pill @StatusClass(invitation.Status)">@StatusLabel(invitation.Status)</span></td>
                                                 <td data-label="Vencimiento (UTC)">@invitation.ExpiresAt.UtcDateTime.ToString("dd/MM/yyyy HH:mm")</td>
                                                 <td data-label="Acciones">
-                                                    @if (CanManageUsers && invitation.Status == "PENDING")
+                                                    @if (CanManageUsers && invitation.Status == "PENDING" && (IsOwner || roles.FirstOrDefault(r => r.Id == invitation.RoleId)?.TemplateCode != "administrator"))
                                                     {
                                                         <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="@(busy || loading)" OnClick="@(() => cancellingInvitation = invitation)">Cancelar</MudButton>
                                                     }
@@ -365,7 +365,7 @@
                                     <strong>Accesos de @RoleLabel(invitedRole.Name)</strong>
                                     @if (!string.IsNullOrWhiteSpace(invitedRole.Description)) { <p>@invitedRole.Description</p> }
                                     @if (invitedRole.Permissions.Length == 0) { <p>Acceso básico sin permisos administrativos.</p> }
-                                    @foreach (var permission in permissionOptions.Where(p => p.Assignable && invitedRole.Permissions.Contains(p.Code)))
+                                    @foreach (var permission in permissionOptions.Where(p => invitedRole.Permissions.Contains(p.Code)))
                                     {
                                         <div><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> @permission.Module — @permission.Label</div>
                                     }
@@ -381,7 +381,7 @@
     }
 </main>
 @code {
-    private sealed record Member(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName);
+    private sealed record Member(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName, bool IsBillingHolder, bool IsEligibleForOwnership);
     private sealed record Role(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string[] Permissions);
     private sealed record Invitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
     private sealed record PermissionOption(string Code, string Module, string Label, string Description, bool Assignable);
@@ -411,9 +411,10 @@
     private bool CanReadUsers => Session.Has("users.read");
     private bool CanRead => CanReadUsers || CanReadRoles;
     private bool CanReadRoles => Session.Has("roles.read");
-    private bool CanManageRoles => IsOwner && CanReadRoles && Session.Has("roles.manage");
-    private bool CanManageUsers => IsOwner && CanReadRoles && Session.Has("users.manage");
-    private IEnumerable<Role> AssignableRoles => roles.Where(r => r.TemplateCode != "owner" && r.Name != "Owner" && r.IsActive);
+    private bool IsManager => IsOwner || Session.Tenant?.RoleName == "CG:Administrator";
+    private bool CanManageRoles => IsManager && CanReadRoles && Session.Has("roles.manage");
+    private bool CanManageUsers => IsManager && CanReadRoles && Session.Has("users.manage");
+    private IEnumerable<Role> AssignableRoles => roles.Where(r => r.TemplateCode != "owner" && r.Name != "Owner" && r.IsActive && (IsOwner || r.TemplateCode != "administrator"));
     private bool ValidRoleName => !string.IsNullOrWhiteSpace(roleName) && roleName.Trim().Length <= 50 && (roleDescription?.Trim().Length ?? 0) <= 255
         && !roleName.Trim().Equals("Owner", StringComparison.OrdinalIgnoreCase)
         && !roleName.Trim().Equals("Propietario", StringComparison.OrdinalIgnoreCase)

@@ -542,6 +542,13 @@ Usa documentación viva y ligera. Actualiza el README con instalación, configur
 La referencia de éxito no es construir muchas pantallas: es convertir ClickGest, sin cambiar su stack, en una plataforma B2B comercializable que permita a una distribuidora gestionar de forma segura y trazable sus pedidos, existencias, almacén, entregas y cobros.
 
 
+### Propiedad y administración de empresa (Fase 1)
+- Un único propietario operativo por empresa. Transferencia independiente del plan: el propietario confirma contraseña, selecciona un miembro activo con correo verificado y envía un código de un solo uso (hash persistido, 24 horas). El destinatario inicia sesión en la misma empresa, confirma código y contraseña; el cambio de ambos roles, auditoría y revocación de sesiones se realiza en una transacción. Cancelación por cualquiera de las partes. No se asigna Owner desde roles o invitaciones.
+- Administrador estándar: gestión de roles personalizados, equipo y configuración; no puede crear otros administradores, modificar su acceso ni transferir propiedad. Los roles personalizados solo conceden permisos explícitamente delegables de módulos ya implementados. Los perfiles estándar son protegidos.
+- Migración 0014 preserva los administradores de consulta anteriores como perfil legado (CG:LegacyAdministrator); el propietario puede asignar expresamente el perfil operativo. No se amplían derechos existentes sin decisión.
+- El titular contractual (billing_user_id) conserva acceso a su suscripción independientemente de su rol dentro de una empresa. No se puede revocar su membresía desde la gestión de equipo mientras sea titular; no se transfieren suscripción, empresas adicionales, ni autorización SaaS. Transferencia contractual fuera de alcance.
+- Las transferencias y administración sensible requieren conexión; los futuros permisos comerciales se incorporan al implementar su módulo en fase 2.
+
 ### Gestión de suscripción del titular (Fase 1)
 
 - Alta y onboarding autoservicio sin códigos de invitación; las invitaciones se aceptan mediante enlace privado por correo. El código de verificación del email de alta es independiente.
