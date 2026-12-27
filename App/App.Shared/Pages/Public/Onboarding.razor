@@ -30,9 +30,8 @@
     else if(!business)
     {
         <h2>Bienvenido, @fullName</h2>
-        <p class="cg-subtitle">Tu cuenta está lista. Para acceder a la gestión comercial, configura tu negocio o únete al equipo de una empresa.</p>
+        <p class="cg-subtitle">Tu cuenta está lista. Para acceder a la gestión comercial, configura tu negocio. Si te han invitado a una empresa, abre el enlace que recibiste por correo.</p>
         <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Class="cg-primary" OnClick="OpenBusiness" Disabled="@busy">Configurar mi negocio</MudButton>
-        <MudButton FullWidth="true" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3" Href="/invitations/accept">Tengo una invitación</MudButton>
         <MudButton FullWidth="true" OnClick="@(() => profileSaved=false)" Class="mt-3">Editar mi perfil</MudButton>
     }
     else

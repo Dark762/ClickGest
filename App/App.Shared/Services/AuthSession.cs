@@ -27,7 +27,7 @@ public sealed record AuthUser(Guid Id, string Email, string FullName);
 public sealed record AuthTenant(Guid Id, string CommercialName, Guid RoleId, string RoleName, string[] Permissions);
 public sealed record AuthTenantOption(Guid Id, string CommercialName, Guid RoleId, string RoleName);
 public sealed record AuthReply(bool RequiresTenantSelection, string? AccessToken, DateTimeOffset? AccessTokenExpiresAt,
-    string? RefreshToken, DateTimeOffset? RefreshTokenExpiresAt, AuthUser User, AuthTenant? Tenant, AuthTenantOption[] AvailableTenants, bool RequiresOnboarding = false, string? OnboardingToken = null, bool IsPlatformSession = false);
+    string? RefreshToken, DateTimeOffset? RefreshTokenExpiresAt, AuthUser User, AuthTenant? Tenant, AuthTenantOption[] AvailableTenants, bool RequiresOnboarding = false, string? OnboardingToken = null, bool IsPlatformSession = false, bool CanManageSubscription = false, bool IsBillingOnly = false);
 
 public interface ISessionStore
 {
@@ -93,9 +93,12 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
     public bool HasOnboarding => !string.IsNullOrEmpty(onboardingToken);
     private bool initialized;
     public bool IsPlatformSession => current?.IsPlatformSession == true;
+    public bool CanManageSubscription => current?.CanManageSubscription == true;
+    public bool IsBillingOnly => current?.IsBillingOnly == true;
+    private sealed record AuthMe(Guid UserId,string Email,string FullName,Guid? TenantId,string? TenantName,Guid? RoleId,string? RoleName,string[] Permissions,bool IsPlatformSession,bool CanManageSubscription,bool IsBillingOnly);
     public AuthTenant? Tenant => current?.Tenant;
     public AuthUser? User => current?.User;
-    public bool Has(string permission) => current?.Tenant?.Permissions.Contains(permission, StringComparer.Ordinal) == true;
+    public bool Has(string permission) => !IsBillingOnly && current?.Tenant?.Permissions.Contains(permission, StringComparer.Ordinal) == true;
     private AuthenticationState State()
     {
         if (!initialized || current is null || (!current.IsPlatformSession && current.Tenant is null)) return Anonymous;
@@ -103,8 +106,8 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
         if (current.IsPlatformSession) claims.Add(new Claim("session_scope", "platform"));
         else if (current.Tenant is { } tenant)
         {
-            claims.Add(new Claim(ClaimTypes.Role, tenant.RoleName));
-            claims.AddRange(tenant.Permissions.Select(p => new Claim("permission", p)));
+            if (!IsBillingOnly) claims.Add(new Claim(ClaimTypes.Role, tenant.RoleName));
+            if (!IsBillingOnly) claims.AddRange(tenant.Permissions.Select(p => new Claim("permission", p)));
         }
         return new(new ClaimsPrincipal(new ClaimsIdentity(claims, "ClickGest", ClaimTypes.Name, ClaimTypes.Role)));
     }
@@ -135,7 +138,16 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
                     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", current.AccessToken);
                     using var response = await http.SendAsync(request);
                     if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) await ClearLocked();
-                    else response.EnsureSuccessStatusCode();
+                    else
+                    {
+                        response.EnsureSuccessStatusCode();
+                        var me=await response.Content.ReadFromJsonAsync<AuthMe>() ?? throw new InvalidOperationException();
+                        if(me.UserId!=current.User.Id || me.TenantId!=current.Tenant?.Id || me.IsPlatformSession!=current.IsPlatformSession)
+                            throw new InvalidOperationException("La identidad de la sesión cambió.");
+                        current=current with { User=new(me.UserId,me.Email,me.FullName),
+                            Tenant=me.TenantId is { } id && me.RoleId is { } role ? new(id,me.TenantName??"",role,me.RoleName??"",me.Permissions) : null,
+                            CanManageSubscription=me.CanManageSubscription, IsBillingOnly=me.IsBillingOnly };
+                    }
                 }
             }
             else

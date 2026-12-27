@@ -10,6 +10,11 @@ namespace ClickGest.API.Authentication
     public sealed class TenantContext : ITenantContext
     {
         public bool IsPlatformSession { get; private set; }
+        public bool IsBillingOnly { get; private set; }
+        public void ResolveBilling(Guid userId,Guid tenantId,Guid sessionId,string email)
+        {
+            UserId=userId;TenantId=tenantId;SessionId=sessionId;Email=email;IsBillingOnly=true;
+        }
         public bool IsResolved { get; private set; }
         public Guid UserId { get; private set; }
         public Guid TenantId { get; private set; }

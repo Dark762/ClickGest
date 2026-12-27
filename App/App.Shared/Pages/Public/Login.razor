@@ -23,7 +23,7 @@
     </MudForm>
     @if(error is not null){<MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert>}
     <div class="cg-register">¿Aún no tienes cuenta? <MudLink Href="/customers/create">Crear cuenta</MudLink></div>
-    <div class="cg-secondary"><MudLink Href="/invitations/accept">Aceptar invitación</MudLink><MudLink Href="/account/verification">Verificar correo</MudLink></div>
+    <div class="cg-secondary"><MudLink Href="/account/verification">Verificar correo</MudLink></div>
 </AuthShell>
 @code {
     private bool CompanyAccess => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0] == "login/company";
@@ -42,7 +42,7 @@
         {
             var reply=await Session.LoginAsync(email,enteredSecret,tenant,CompanyAccess);
             if(reply.RequiresTenantSelection){options=reply.AvailableTenants;return;}
-            enteredSecret="";Navigation.NavigateTo(reply.RequiresOnboarding?"/onboarding":reply.IsPlatformSession?"/admin/platform":"/main");
+            enteredSecret="";Navigation.NavigateTo(reply.RequiresOnboarding?"/onboarding":reply.IsPlatformSession?"/admin/platform":reply.IsBillingOnly?"/settings/subscription":"/main");
         }
         catch (HttpRequestException) { error="Sin conexión con el servidor. Vuelve a intentarlo cuando se restablezca.";enteredSecret=""; }
         catch { error="No se pudo iniciar sesión. Comprueba tus datos.";enteredSecret="";tenant=null;options=[]; }

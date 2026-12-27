@@ -67,3 +67,7 @@ Aplicar después de 0009 antes de desplegar la API. Añade el origen de plantill
 ### 0011 — Sesiones independientes de plataforma
 
 Aplicar después de 0010 antes de desplegar la API. Permite sesiones sin tenant exclusivamente para operadores provisionados en Security.platform_admins, añade auditoría de sesión SaaS sin cliente asociado y preferencias de apariencia por operador y dispositivo. Conserva todas las sesiones y relaciones existentes. No concede permisos ni modifica suscripciones. Para revertir, primero revocar/eliminar controladamente las sesiones sin tenant y conservar la auditoría histórica; no ejecutar DB.SQL contra datos existentes.
+
+### 0012 — Gestión de suscripciones
+
+Aplicar después de 0011. Vincula cada cliente SaaS a su titular contractual por ID de usuario; para clientes anteriores solo se enlaza automáticamente si el correo de contacto coincide con un propietario real de una empresa del cliente. Revisar titulares no vinculados antes de habilitar el acceso. Las solicitudes conservan el plan de origen, precio solicitado, fecha, resolución y operador. No efectúa pagos, no borra datos ni concede permisos SaaS a clientes. La aprobación comprueba precio, plan y capacidad (empresas, usuarios e invitaciones pendientes y productos por empresa). Las cuentas vencidas no suspendidas solo pueden acceder al área de suscripción, apariencia y sesión.

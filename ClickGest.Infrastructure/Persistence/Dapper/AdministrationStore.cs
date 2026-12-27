@@ -26,6 +26,111 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
             VALUES(@TenantId,@Actor,@Action,@Entity,@Id)
             """, new { TenantId = tenantId, Actor = actor, Action = action, Entity = entity, Id = id }, tx);
 
+    private const string BillingHolder = """
+        SELECT c.id FROM Management.customers c JOIN Management.tenants t ON t.customer_id=c.id
+        JOIN Security.tenant_users tu ON tu.tenant_id=t.id AND tu.user_id=@Actor
+        JOIN Security.roles r ON r.id=tu.role_id AND r.tenant_id=t.id
+        JOIN Security.users u ON u.id=tu.user_id
+        WHERE t.id=@TenantId AND c.billing_user_id=@Actor AND c.is_active AND u.is_active
+          AND u.email_verified_at IS NOT NULL AND r.name='Owner' AND r.is_active
+        """;
+    private const string BillingRequests = """
+        SELECT q.id AS Id,q.target_plan_id AS TargetPlanId,q.status AS Status,q.monthly_price AS MonthlyPrice,
+        q.created_at AS CreatedAt,q.resolved_at AS ResolvedAt,q.customer_id AS CustomerId,c.full_name AS CustomerName,
+        q.from_plan_id AS FromPlanId
+        FROM Management.subscription_change_requests q JOIN Management.customers c ON c.id=q.customer_id
+        """;
+    public async Task<bool> IsBillingHolderAsync(Guid tenantId, Guid userId, bool restricted = false)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return await c.ExecuteScalarAsync<Guid?>(BillingHolder + (restricted ?
+            " AND c.status_id IN ('trialing','active','past_due','unpaid') AND t.is_subscription_active" : ""),
+            new { TenantId=tenantId, Actor=userId }) is not null;
+    }
+    private sealed record BillingCurrent(string? PlanId, string? Status, DateTime? EndDate);
+    public async Task<BillingOverview?> GetBillingAsync(Guid tenantId, Guid actor)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        var id=await c.ExecuteScalarAsync<Guid?>(BillingHolder,new { TenantId=tenantId, Actor=actor });
+        if(id is null) return null;
+        var current=await c.QuerySingleAsync<BillingCurrent>("""
+            SELECT plan_id AS PlanId,status_id AS Status,CASE WHEN status_id='trialing' THEN trial_end_date ELSE subscription_end_date END AS EndDate
+            FROM Management.customers WHERE id=@Id
+            """,new { Id=id });
+        var plans=(await c.QueryAsync<BillingPlan>("""
+            SELECT id AS Id,name AS Name,max_users AS MaxUsers,max_tenants AS MaxTenants,max_products AS MaxProducts,monthly_price AS MonthlyPrice
+            FROM Management.subscription_plans WHERE is_active AND (id<>'trial' OR id=@PlanId) ORDER BY monthly_price
+            """, new { current.PlanId })).ToList();
+        var usage=(await c.QueryAsync<BillingUsage>("""
+            SELECT t.commercial_name AS CompanyName,
+            (SELECT count(*)::int FROM Security.tenant_users WHERE tenant_id=t.id) AS Users,
+            (SELECT count(*)::int FROM Security.user_invitations WHERE tenant_id=t.id AND status_id='PENDING' AND expires_at>now()) AS PendingInvitations,
+            (SELECT count(*)::int FROM Management.products WHERE tenant_id=t.id) AS Products
+            FROM Management.tenants t WHERE t.customer_id=@Id ORDER BY t.commercial_name
+            """,new { Id=id })).ToList();
+        var history=(await c.QueryAsync<BillingRequest>(BillingRequests+" WHERE q.customer_id=@Id ORDER BY q.created_at DESC LIMIT 100",new { Id=id })).ToList();
+        return new(current.PlanId,current.Status,current.EndDate,plans,usage,history);
+    }
+    public async Task<bool> RequestPlanAsync(Guid tenantId, Guid actor, string planId)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        var id=await c.ExecuteScalarAsync<Guid?>(BillingHolder+" FOR UPDATE OF c",new { TenantId=tenantId, Actor=actor },tx);
+        if(id is null) return false;
+        var n=await c.ExecuteAsync("""
+            INSERT INTO Management.subscription_change_requests(customer_id,requested_by,from_plan_id,target_plan_id,monthly_price)
+            SELECT c.id,@Actor,c.plan_id,p.id,p.monthly_price FROM Management.customers c
+            JOIN Management.subscription_plans p ON p.id=@PlanId AND p.is_active AND p.id<>'trial'
+            WHERE c.id=@Id ON CONFLICT DO NOTHING
+            """,new { Id=id, Actor=actor, PlanId=planId },tx);
+        tx.Commit();return n==1;
+    }
+    public async Task<IReadOnlyList<BillingRequest>> GetPlanRequestsAsync(Guid actor)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return (await c.QueryAsync<BillingRequest>(BillingRequests+" WHERE q.status='PENDING' AND EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor) ORDER BY q.created_at LIMIT 100",new { Actor=actor })).ToList();
+    }
+    private const string CapacityCheck = """
+        SELECT EXISTS(SELECT 1 FROM Management.subscription_plans p WHERE p.id=@PlanId
+        AND (p.max_tenants<=0 OR (SELECT count(*) FROM Management.tenants WHERE customer_id=@CustomerId)<=p.max_tenants)
+        AND NOT EXISTS(SELECT 1 FROM Management.tenants t WHERE t.customer_id=@CustomerId AND (
+            (p.max_users>0 AND ((SELECT count(*) FROM Security.tenant_users WHERE tenant_id=t.id)+
+              (SELECT count(*) FROM Security.user_invitations WHERE tenant_id=t.id AND status_id='PENDING' AND expires_at>now()))>p.max_users)
+            OR (p.max_products>0 AND (SELECT count(*) FROM Management.products WHERE tenant_id=t.id)>p.max_products)
+        )))
+        """;
+    public async Task<BillingResolution?> ResolvePlanAsync(Guid actor, Guid id, ResolvePlanChange request)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        var customerId=await c.ExecuteScalarAsync<Guid?>("""
+            SELECT c.id FROM Management.customers c JOIN Management.subscription_change_requests q ON q.customer_id=c.id
+            WHERE q.id=@Id AND EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor) FOR UPDATE OF c
+            """,new { Id=id, Actor=actor },tx);
+        if(customerId is null)return null;
+        var q=await c.QuerySingleOrDefaultAsync<BillingRequest>(BillingRequests+" WHERE q.id=@Id AND q.status='PENDING' FOR UPDATE OF q",new { Id=id },tx);
+        if(q is null)return null;
+        if(request.Approve)
+        {
+            if(request.EndDate is null || request.EndDate<=DateTimeOffset.UtcNow ||
+               !await c.ExecuteScalarAsync<bool>(CapacityCheck,new { CustomerId=customerId, PlanId=q.TargetPlanId },tx))return null;
+            var n=await c.ExecuteAsync("""
+                UPDATE Management.customers c SET plan_id=p.id,status_id='active',subscription_end_date=@EndDate,updated_at=now()
+                FROM Management.subscription_plans p WHERE c.id=@CustomerId AND c.is_active AND p.id=@PlanId AND p.is_active
+                AND p.monthly_price=@Price AND c.plan_id IS NOT DISTINCT FROM @FromPlanId
+                """,new { CustomerId=customerId, PlanId=q.TargetPlanId, Price=q.MonthlyPrice,q.FromPlanId,request.EndDate },tx);
+            if(n!=1)return null;
+        }
+        await c.ExecuteAsync("""
+            UPDATE Management.subscription_change_requests SET status=@Status,resolved_at=now(),resolved_by=@Actor,effective_end_date=@EndDate WHERE id=@Id
+            """,new { Id=id,Actor=actor,Status=request.Approve?"APPROVED":"REJECTED",EndDate=request.Approve?request.EndDate:null },tx);
+        await c.ExecuteAsync("INSERT INTO Security.platform_audit(user_id,customer_id,action) VALUES(@Actor,@CustomerId,@Action)",
+            new { Actor=actor,CustomerId=customerId,Action=request.Approve?"subscription-change":"subscription-reject" },tx);
+        var result=await c.QuerySingleAsync<BillingResolution>("""
+            SELECT u.email AS Email,p.name AS PlanName FROM Management.subscription_change_requests q
+            JOIN Security.users u ON u.id=q.requested_by JOIN Management.subscription_plans p ON p.id=q.target_plan_id WHERE q.id=@Id
+            """,new { Id=id },tx);
+        tx.Commit();return result;
+    }
+
     public async Task<bool> IsPlatformAdminAsync(Guid userId)
     {
         using var c = await factory.CreateConnectionAsync();
@@ -63,6 +168,8 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
     public async Task<bool> SetSubscriptionAsync(Guid actor, Guid customerId, SetSubscriptionRequest request)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
+        var locked = await c.ExecuteScalarAsync<Guid?>("SELECT id FROM Management.customers WHERE id=@CustomerId AND EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor) FOR UPDATE", new { Actor=actor, CustomerId=customerId }, tx);
+        if (locked is null || !await c.ExecuteScalarAsync<bool>(CapacityCheck, new { CustomerId=customerId, request.PlanId },tx)) return false;
         var n = await c.ExecuteAsync("""
             UPDATE Management.customers SET plan_id=@PlanId,status_id=@StatusId,
               subscription_end_date=@EndDate,

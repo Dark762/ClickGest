@@ -27,7 +27,7 @@ namespace ClickGest.Application.Features.Auth
         IReadOnlyList<TenantOption> AvailableTenants,
         bool RequiresOnboarding = false,
         string? OnboardingToken = null,
-        bool IsPlatformSession = false)
+        bool IsPlatformSession = false, bool CanManageSubscription = false, bool IsBillingOnly = false)
     {
         public static LoginResponse OnboardingRequired(UserSummary user) =>
             new(false, null, null, null, null, user, null, Array.Empty<TenantOption>(), true);
@@ -46,5 +46,5 @@ namespace ClickGest.Application.Features.Auth
         string? RoleName,
         IReadOnlyCollection<string> Permissions,
         Guid SessionId,
-        bool IsPlatformSession = false);
+        bool IsPlatformSession = false, bool CanManageSubscription = false, bool IsBillingOnly = false);
 }
