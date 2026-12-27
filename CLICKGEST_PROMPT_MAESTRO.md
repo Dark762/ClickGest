@@ -542,6 +542,11 @@ Usa documentación viva y ligera. Actualiza el README con instalación, configur
 La referencia de éxito no es construir muchas pantallas: es convertir ClickGest, sin cambiar su stack, en una plataforma B2B comercializable que permita a una distribuidora gestionar de forma segura y trazable sus pedidos, existencias, almacén, entregas y cobros.
 
 
+### Espacios de trabajo multiempresa (Fase 1)
+- Mis empresas distingue membresías de empresas vinculadas a una suscripción de la que el usuario es titular contractual de otras membresías (incluidos propietarios no titulares). Solo el titular recibe nombre y capacidad de sus propios planes; el número utilizado cuenta tenants asociados a cada Customer, no el total de membresías de un usuario.
+- La selección visual no cambia el contexto de seguridad ni consulta datos administrativos de otro tenant. Para acceder a datos fiscales o gestionar propiedad de otra empresa se requiere el cambio autenticado de empresa existente. Los formularios de alta/edición se abren bajo demanda y la creación se realiza desde una empresa de la suscripción propia activa, con límites verificados en servidor. La vista móvil abre el detalle sin comprimir el listado.
+- El asistente de transferencia conserva la confirmación bilateral, autorización, correo y auditoría existentes; todas las operaciones sensibles son online y requieren una consulta válida de la empresa.
+
 ### Propiedad y administración de empresa (Fase 1)
 - Un único propietario operativo por empresa. Transferencia independiente del plan: el propietario confirma contraseña, selecciona un miembro activo con correo verificado y envía un código de un solo uso (hash persistido, 24 horas). El destinatario inicia sesión en la misma empresa, confirma código y contraseña; el cambio de ambos roles, auditoría y revocación de sesiones se realiza en una transacción. Cancelación por cualquiera de las partes. No se asigna Owner desde roles o invitaciones.
 - Administrador estándar: gestión de roles personalizados, equipo y configuración; no puede crear otros administradores, modificar su acceso ni transferir propiedad. Los roles personalizados solo conceden permisos explícitamente delegables de módulos ya implementados. Los perfiles estándar son protegidos.

@@ -99,6 +99,13 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync("/api/me/companies",request)).StatusCode);
         var companies=await owner.GetFromJsonAsync<MyCompany[]>("/api/me/companies");
         Assert.Equal(2,companies!.Length);
+        Assert.All(companies,company=>{
+            Assert.NotNull(company.BillingAccountId);
+            Assert.Equal(5,company.MaxTenants);
+            Assert.Equal(2,company.UsedTenants);
+            Assert.Equal("ES",company.CountryId);
+        });
+        Assert.Single(companies.Select(x=>x.BillingAccountId).Distinct());
         using var billing=await owner.GetAsync("/api/tenant/subscription");
         Assert.Equal(HttpStatusCode.OK,billing.StatusCode);
         using var billingJson=System.Text.Json.JsonDocument.Parse(await billing.Content.ReadAsStringAsync());
@@ -112,6 +119,23 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.NotEqual(edited.Id,otherDetails!.Id);
         var otherCompanies=await other.GetFromJsonAsync<MyCompany[]>("/api/me/companies");
         Assert.Single(otherCompanies!); Assert.DoesNotContain(otherCompanies!,x=>x.Id==result.Id);
+        // Membership in someone else's company must not leak plan details or consume a seat on one's own plan.
+        var catalog=await owner.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
+        var employee=Assert.Single(catalog!.Roles,r=>r.TemplateCode=="employee");
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync("/api/tenant/admin/invitations",new {Email="multi-other@example.com",RoleId=employee.Id})).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await other.PostAsJsonAsync("/api/tenant/admin/invitations/accept-session",new {Token=mail.Messages["multi-other@example.com"].Code})).StatusCode);
+        var memberships=await other.GetFromJsonAsync<MyCompany[]>("/api/me/companies");
+        Assert.Equal(2,memberships!.Length);
+        var invited=Assert.Single(memberships,x=>x.Id==edited.Id);
+        Assert.Null(invited.BillingAccountId);Assert.Null(invited.PlanName);Assert.Null(invited.MaxTenants);Assert.Null(invited.UsedTenants);
+        var own=Assert.Single(memberships,x=>x.Id==otherDetails.Id);
+        Assert.NotNull(own.BillingAccountId);Assert.Equal(1,own.UsedTenants);Assert.Equal(1,own.MaxTenants);
+        using var inviteLogin=await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("multi-other@example.com",credential,edited.Id,true));
+        Assert.Equal(HttpStatusCode.OK,inviteLogin.StatusCode);
+        using var invitedSession=factory.CreateClient();
+        Authenticate(invitedSession,(await inviteLogin.Content.ReadFromJsonAsync<LoginResponse>())!);
+        Assert.Equal(HttpStatusCode.Forbidden,(await invitedSession.GetAsync("/api/me/companies/current")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await invitedSession.PostAsJsonAsync("/api/me/companies",new Business("No autorizado","NIF","MULTI-BLOCKED"))).StatusCode);
         using var switched=await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("multi-primary@example.com",credential,result.Id,true));
         Assert.Equal(HttpStatusCode.OK,switched.StatusCode);
         var reply=await switched.Content.ReadFromJsonAsync<LoginResponse>();

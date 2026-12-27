@@ -1,7 +1,7 @@
 <section class="@CardClass" aria-label="@Resource">
     <div class="cg-subscription-capacity-header">
         <span class="cg-subscription-capacity-icon" aria-hidden="true">
-            <MudIcon Icon="@(IsUsers ? Icons.Material.Filled.People : Icons.Material.Filled.Inventory2)" Size="Size.Small" />
+            <MudIcon Icon="@(IsCompanies ? Icons.Material.Filled.Business : IsUsers ? Icons.Material.Filled.People : Icons.Material.Filled.Inventory2)" Size="Size.Small" />
         </span>
         <h5>@Resource</h5>
         @if (Finite && Used >= Limit!.Value)
@@ -35,7 +35,7 @@
     }
     @if (Finite && Used > Limit!.Value)
     {
-        <p class="cg-subscription-capacity-excess">Superas el límite por @Number(Used-Limit.Value) @(IsUsers ? (Used-Limit.Value == 1 ? "plaza" : "plazas") : (Used-Limit.Value == 1 ? "producto" : "productos")).</p>
+        <p class="cg-subscription-capacity-excess">Superas el límite por @Number(Used-Limit.Value) @(IsCompanies ? (Used-Limit.Value == 1 ? "empresa" : "empresas") : IsUsers ? (Used-Limit.Value == 1 ? "plaza" : "plazas") : (Used-Limit.Value == 1 ? "producto" : "productos")).</p>
     }
     @if (Limit is null)
     {
@@ -45,22 +45,23 @@
 
 @code {
     [Parameter] public bool IsUsers { get; set; }
+    [Parameter] public bool IsCompanies { get; set; }
     [Parameter] public int Registered { get; set; }
     [Parameter] public int Reserved { get; set; }
     [Parameter] public int? Limit { get; set; }
 
-    private string Resource => IsUsers ? "Usuarios" : "Productos";
+    private string Resource => IsCompanies ? "Empresas" : IsUsers ? "Usuarios" : "Productos";
     private bool Finite => Limit is > 0;
     private long Used => (long)Registered + (IsUsers ? Reserved : 0);
     private long Remaining => Finite ? Math.Max(0L, (long)Limit!.Value - Used) : 0L;
     private int Percent => Finite ? (int)Math.Clamp(Math.Round(100d * Used / Limit!.Value), 0d, 100d) : 0;
     private string CardClass => "cg-subscription-capacity" + (Finite && Used > Limit!.Value ? " cg-subscription-capacity-over" :
         Finite && Used == Limit!.Value ? " cg-subscription-capacity-full" : "");
-    private string AvailableLabel => IsUsers
+    private string AvailableLabel => IsCompanies ? (Remaining == 1 ? "empresa disponible" : "empresas disponibles") : IsUsers
         ? (Remaining == 1 ? "plaza disponible" : "plazas disponibles")
         : (Remaining == 1 ? "producto que puedes añadir" : "productos que puedes añadir");
     private long LabelCount => Finite ? Limit!.Value : Used;
-    private string UsedLabel => IsUsers
+    private string UsedLabel => IsCompanies ? (LabelCount == 1 ? "empresa utilizada" : "empresas utilizadas") : IsUsers
         ? (LabelCount == 1 ? "plaza ocupada" : "plazas ocupadas")
         : (LabelCount == 1 ? "producto registrado" : "productos registrados");
     private string UsageSummary => Finite

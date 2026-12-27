@@ -26,6 +26,7 @@
 | 2 | Cuenta A no ve sesiones o empresas de cuenta B; acceso SaaS exclusivo | Pendiente |
 | 2 | Trial y Basic no crean segunda empresa; Premium permite hasta 5; reintento no duplica | Pendiente |
 | 2 | Cambiar empresa, pulsar F5 y verificar roles, preferencias e invitaciones por tenant | Pendiente |
+| 2 | Mis empresas: grupos propio/invitado, cuota por suscripción, selección sin cambiar contexto, modales y pestañas, transferencia guiada, detalle móvil y modo oscuro | Pendiente |
 | 2 | Transferencia de propiedad: contraseña de ambas partes, código SMTP, cancelación, caducidad, aislamiento y revocación de sesiones | Pendiente |
 | 2 | Administrador: gestionar equipo y configuración sin transferir propiedad, asignar administradores ni acceder al SaaS | Pendiente |
 | 2 | Tras transferir, verificar que el titular conserva su suscripción y el nuevo propietario no recibe acceso a otras empresas | Pendiente |
