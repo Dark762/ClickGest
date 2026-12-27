@@ -80,20 +80,87 @@
                 <MudButton OnClick="@(()=>selected=null)" Disabled="@busy">Cancelar</MudButton>
             }
         </section>
-        <section class="cg-team-panel mt-4">
-            <h2>Historial de suscripción</h2>
-            <p class="cg-team-muted">Cambios confirmados de plan, estado y vencimiento; no representa un recibo de pago.</p>
-            @foreach(var entry in d.Events??[])
+        <section class="cg-team-panel mt-4 cg-subscription-history" aria-labelledby="subscription-history-heading">
+            <div class="cg-team-panel-head">
+                <div>
+                    <h2 id="subscription-history-heading">Historial de suscripción</h2>
+                    <p>Consulta los cambios registrados en tu plan, su estado y vencimiento.</p>
+                </div>
+                <span class="cg-team-section-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.History" Size="Size.Large" /></span>
+            </div>
+            @if (stale) { <p class="cg-team-muted">Último historial consultado. Actualiza para comprobar los cambios recientes.</p> }
+            @if (d.Events is not { Length: > 0 })
             {
-                <div class="d-flex flex-wrap justify-space-between gap-3 pa-3"><span>@entry.RecordedAt.ToString("dd/MM/yyyy HH:mm") UTC</span><strong>@(d.Plans.FirstOrDefault(p=>p.Id==entry.PlanId)?.Name??entry.PlanId)</strong><span>@(entry.IsActive?Status(entry.StatusId, null):"Suspendida")</span><span>Vence: @(entry.EndDate?.ToString("dd/MM/yyyy")??"Sin fecha")</span><span>@(entry.EventKind=="baseline"?"Estado inicial registrado":entry.EventKind=="created"?"Alta":"Cambio confirmado")</span></div><MudDivider />
+                <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.History" Size="Size.Large" /><h3>Aún no hay cambios registrados</h3><p>Los cambios de tu suscripción aparecerán aquí.</p></div>
             }
+            else
+            {
+                <ol class="cg-subscription-timeline">
+                    @foreach (var entry in d.Events.OrderByDescending(e => e.RecordedAt))
+                    {
+                        var state = entry.IsActive ? Status(entry.StatusId, null) : "Suspendida";
+                        var tone = EventTone(entry);
+                        <li class="cg-subscription-timeline-item">
+                            <span class="cg-subscription-timeline-marker @tone" aria-hidden="true"><MudIcon Icon="@EventIcon(entry)" Size="Size.Small" /></span>
+                            <article class="cg-subscription-history-card">
+                                <div class="cg-subscription-history-top">
+                                    <div class="cg-subscription-history-copy">
+                                        <p class="cg-subscription-history-kind">@EventLabel(entry.EventKind)</p>
+                                        <h3>@PlanName(d.Plans, entry.PlanId)</h3>
+                                        <p class="cg-team-muted">@HistoryDate(entry.RecordedAt)</p>
+                                    </div>
+                                    <span class="cg-team-pill @tone" title="Estado en la fecha del registro">@state</span>
+                                </div>
+                                <dl class="cg-subscription-history-details">
+                                    <div><dt>Vencimiento registrado</dt><dd>@(entry.EndDate is { } date ? ShortDate(date) : "Sin fecha")</dd></div>
+                                </dl>
+                            </article>
+                        </li>
+                    }
+                </ol>
+            }
+            <p class="cg-subscription-history-footnote"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /> Este historial refleja estados registrados; no es un justificante de pago.</p>
         </section>
-        <section class="cg-team-panel mt-4"><h2>Historial de solicitudes</h2>
-            @if(d.History.Length==0){<p class="cg-team-muted">Aún no has solicitado cambios.</p>}
-            @foreach(var q in d.History)
+        <section class="cg-team-panel mt-4 cg-subscription-history" aria-labelledby="subscription-requests-heading">
+            <div class="cg-team-panel-head">
+                <div>
+                    <h2 id="subscription-requests-heading">Historial de solicitudes</h2>
+                    <p>Consulta el estado de tus solicitudes de cambio o renovación.</p>
+                </div>
+                <span class="cg-team-section-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.Assignment" Size="Size.Large" /></span>
+            </div>
+            @if (stale) { <p class="cg-team-muted">Últimas solicitudes consultadas. Actualiza para comprobar su estado.</p> }
+            @if (d.History.Length == 0)
             {
-                <div class="d-flex flex-wrap justify-space-between gap-3 pa-3"><span>@q.CreatedAt.ToString("dd/MM/yyyy")</span><strong>@(d.Plans.FirstOrDefault(p=>p.Id==q.TargetPlanId)?.Name??q.TargetPlanId)</strong><span>@q.MonthlyPrice.ToString("0.00") €</span><span>@RequestStatus(q.Status)</span></div><MudDivider />
+                <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.Assignment" Size="Size.Large" /><h3>Aún no tienes solicitudes</h3><p>Cuando solicites un cambio de plan o una renovación, podrás consultar su estado aquí.</p></div>
             }
+            else
+            {
+                <div class="cg-subscription-requests">
+                    @foreach (var q in d.History.OrderByDescending(q => q.CreatedAt))
+                    {
+                        <article class="cg-subscription-history-card" @key="q.Id">
+                            <div class="cg-subscription-history-top">
+                                <div class="cg-subscription-history-copy">
+                                    <p class="cg-subscription-history-kind">@RequestKind(q)</p>
+                                    <h3>@PlanName(d.Plans, q.TargetPlanId)</h3>
+                                    @if (!string.IsNullOrWhiteSpace(q.FromPlanId) && q.FromPlanId != q.TargetPlanId)
+                                    {
+                                        <p class="cg-team-muted">Desde @PlanName(d.Plans, q.FromPlanId)</p>
+                                    }
+                                </div>
+                                <span class="cg-team-pill @RequestTone(q.Status)"><MudIcon Icon="@RequestIcon(q.Status)" Size="Size.Small" /> @RequestStatus(q.Status)</span>
+                            </div>
+                            <dl class="cg-subscription-history-details cg-subscription-request-details">
+                                <div><dt>Importe del plan / mes</dt><dd class="cg-subscription-history-amount">@Money(q.MonthlyPrice)</dd></div>
+                                <div><dt>Solicitada el</dt><dd>@HistoryDate(q.CreatedAt)</dd></div>
+                                <div><dt>Resolución</dt><dd>@(q.ResolvedAt is { } resolved ? HistoryDate(resolved) : q.Status == "PENDING" ? "Pendiente de revisión" : "Sin fecha registrada")</dd></div>
+                            </dl>
+                        </article>
+                    }
+                </div>
+            }
+            <p class="cg-subscription-history-footnote"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /> El importe corresponde al plan solicitado; una aprobación no es un recibo de pago.</p>
         </section>
     }
     <div class="d-flex gap-2 mt-4">
@@ -104,7 +171,7 @@
 @code {
     private sealed record Plan(string Id,string Name,int? MaxUsers,int? MaxTenants,int? MaxProducts,decimal MonthlyPrice);
     private sealed record Usage(string CompanyName,int Users,int PendingInvitations,int Products);
-    private sealed record Change(Guid Id,string TargetPlanId,string Status,decimal MonthlyPrice,DateTime CreatedAt,DateTime? ResolvedAt);
+    private sealed record Change(Guid Id,string TargetPlanId,string Status,decimal MonthlyPrice,DateTime CreatedAt,DateTime? ResolvedAt,string? FromPlanId = null);
     private sealed record SubscriptionEvent(string? PlanId,string? StatusId,DateTime? EndDate,bool IsActive,DateTime RecordedAt,string EventKind);
     private sealed record Overview(string? PlanId,string? Status,DateTime? EndDate,Plan[] Plans,Usage[] Usage,Change[] History,SubscriptionEvent[]? Events);
     private Overview? data; private Plan? selected;
@@ -132,5 +199,22 @@
     private async Task Logout(){try{await Session.LogoutAsync();}catch{}Nav.NavigateTo("/login");}
     private static string Limit(int? n)=>n is null?"No definido":n<=0?"Sin límite":n.ToString()!;
     private static string Status(string? status,DateTime? end)=>end<=DateTime.UtcNow?"Vencida":status switch {"trialing"=>"En prueba","active"=>"Activa","past_due"=>"En gracia","unpaid"=>"Impagada","canceled"=>"Cancelada",_=>"Sin estado"};
+    private static readonly System.Globalization.CultureInfo Spanish = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+    private static string Money(decimal amount) => amount.ToString("N2", Spanish) + " €";
+    private static string ShortDate(DateTime date) => date.ToString("dd/MM/yyyy", Spanish);
+    private static string HistoryDate(DateTime date) => date.ToString("dd/MM/yyyy · HH:mm", Spanish) + " UTC";
+    private static string PlanName(Plan[] plans, string? id) => plans.FirstOrDefault(p => p.Id == id)?.Name
+        ?? (id switch { "trial" => "Prueba", null or "" => "Sin plan", _ => id! });
+    private static string EventLabel(string kind) => kind switch { "baseline" => "Estado inicial registrado", "created" => "Alta de suscripción", "changed" => "Cambio confirmado", _ => "Estado registrado" };
+    private static string EventTone(SubscriptionEvent e) => !e.IsActive ? "cg-team-pill-ended" : e.StatusId switch
+    {
+        "active" => "cg-team-pill-good", "trialing" or "past_due" => "cg-team-pill-pending", _ => "cg-team-pill-ended"
+    };
+    private static string EventIcon(SubscriptionEvent e) => !e.IsActive ? Icons.Material.Filled.PauseCircle
+        : e.StatusId == "active" ? Icons.Material.Filled.CheckCircle
+        : e.StatusId is "trialing" or "past_due" ? Icons.Material.Filled.Schedule : Icons.Material.Filled.Info;
+    private static string RequestKind(Change q) => string.IsNullOrWhiteSpace(q.FromPlanId) ? "Solicitud de plan" : q.FromPlanId == q.TargetPlanId ? "Renovación" : "Cambio de plan";
+    private static string RequestTone(string status) => status switch { "APPROVED" => "cg-team-pill-good", "PENDING" => "cg-team-pill-pending", _ => "cg-team-pill-ended" };
+    private static string RequestIcon(string status) => status switch { "APPROVED" => Icons.Material.Filled.CheckCircle, "PENDING" => Icons.Material.Filled.Schedule, "REJECTED" => Icons.Material.Filled.Cancel, _ => Icons.Material.Filled.Info };
     private static string RequestStatus(string status)=>status switch {"PENDING"=>"Pendiente","APPROVED"=>"Aprobada","REJECTED"=>"Rechazada",_=>status};
 }
