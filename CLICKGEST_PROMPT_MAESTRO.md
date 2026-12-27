@@ -544,3 +544,9 @@ La referencia de éxito no es construir muchas pantallas: es convertir ClickGest
 - Alta y onboarding autoservicio sin códigos de invitación; las invitaciones se aceptan mediante enlace privado por correo. El código de verificación del email de alta es independiente.
 - El titular contractual del Customer (no todos los roles Owner ni operadores de plataforma) consulta plan, vencimiento, uso por empresa y solicitudes. Puede solicitar cambio o renovación conservando el plan actual hasta confirmación manual del operador SaaS. El operador registra el vencimiento y el resultado; se notifica por SMTP, sin pasarela de pago ni emisión fiscal.
 - La capacidad se valida en servidor, incluyendo las invitaciones pendientes. No se eliminan datos al reducir plan. Un titular con suscripción vencida, no suspendida ni cancelada, solo tiene acceso a facturación/suscripción y funciones de sesión y apariencia; los permisos comerciales permanecen bloqueados. Cambios requieren conexión; no se encolan pagos ni cambios de plan offline.
+
+### Home comercial (Fase 1)
+
+- La página pública presenta ClickGest como ERP B2B para distribución mayorista, con registro e inicio de sesión, módulos disponibles frente a planificados, sectores, arquitectura multiplataforma, catálogo de planes y preguntas frecuentes.
+- Vista comercial conceptual: no se anuncian funcionalidades futuras como implementadas ni se inventan métricas, clientes, testimonios o certificaciones. La facturación fiscal y la operación comercial offline conservan su alcance y fase.
+- El endpoint anónimo de solo lectura `GET /api/public/plans` muestra únicamente planes activos, precio mensual y límites comerciales. No devuelve datos de clientes/tenants, condiciones privadas ni accesos de plataforma. Sin conexión no muestra precios no verificados ni almacena respuestas API en la caché offline. La contratación sigue el flujo de registro y solicitud de cambio existente.

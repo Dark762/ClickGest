@@ -1,24 +1,227 @@
 @page "/"
+@inject AuthSession Session
+@using System.Globalization
 
-<MudContainer MaxWidth="MaxWidth.Large" Class="mt-10 mb-10">
-    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-8">
-        <MudText Typo="Typo.h5" Color="Color.Primary"><b>ClickGest</b></MudText>
-        <MudButton Href="/login" Variant="Variant.Outlined" Color="Color.Primary">Iniciar sesión</MudButton>
-    </MudStack>
-    <MudGrid Spacing="4">
-        <MudItem xs="12" md="8">
-            <MudText Typo="Typo.h2">Gestión para mayoristas y distribuidores</MudText>
-            <MudText Typo="Typo.body1" Class="mt-4 mb-6">Una plataforma B2B multiempresa para organizar la actividad comercial y logística de tu negocio. Actualmente disponible en desarrollo: registro, acceso y administración de equipos.</MudText>
-            <MudButton Href="/customers/create" Variant="Variant.Filled" Color="Color.Primary">Registrar empresa</MudButton>
-        </MudItem>
-        <MudItem xs="12" md="4">
-            <MudPaper Class="pa-5" Elevation="1"><MudText Typo="Typo.h6">En desarrollo</MudText>
-                <MudList T="string">
-                    <MudListItem T="string">Catálogo, tarifas y pedidos</MudListItem>
-                    <MudListItem T="string">Inventario, almacenes y lotes</MudListItem>
-                    <MudListItem T="string">Preparación, reparto y portal B2B</MudListItem>
-                </MudList>
-            </MudPaper>
-        </MudItem>
-    </MudGrid>
-</MudContainer>
+<PageTitle>ClickGest | ERP para mayoristas y distribuidores</PageTitle>
+
+<div class="cg-home">
+    <header class="cg-home-header">
+        <div class="cg-home-container cg-home-nav">
+            <a class="cg-home-brand" href="/" aria-label="ClickGest, inicio">
+                <span class="cg-home-mark" aria-hidden="true">CG</span><strong>ClickGest</strong>
+            </a>
+            <nav class="cg-home-nav-links" aria-label="Navegación principal">
+                <a href="#soluciones">Soluciones</a>
+                <a href="#sectores">Sectores</a>
+                <a href="#planes">Planes</a>
+                <a href="#preguntas">Preguntas frecuentes</a>
+            </nav>
+            <div class="cg-home-nav-actions">
+                <a class="cg-home-link" href="/login">Iniciar sesión</a>
+                <a class="cg-home-button cg-home-button-primary cg-home-nav-create" href="/customers/create">Crear cuenta <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <section class="cg-home-hero" aria-labelledby="cg-home-title">
+            <div class="cg-home-container cg-home-hero-grid">
+                <div class="cg-home-hero-copy">
+                    <div class="cg-home-hero-kicker"><span class="cg-home-dot"></span> ERP B2B para mayoristas y distribuidores</div>
+                    <h1 id="cg-home-title">Toda tu gestión mayorista, <span>en un solo lugar.</span></h1>
+                    <p class="cg-home-hero-description">Una plataforma pensada para conectar tu oficina, almacén y equipo de reparto. Empieza organizando tu empresa y crece con ClickGest.</p>
+                    <div class="cg-home-hero-actions">
+                        <a class="cg-home-button cg-home-button-white" href="/customers/create">Crear mi cuenta <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+                        <a class="cg-home-button cg-home-button-ghost" href="#soluciones">Conocer ClickGest</a>
+                    </div>
+                    <div class="cg-home-hero-status"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /><span><strong>Acceso anticipado:</strong> registro, equipo y suscripciones disponibles.</span></div>
+                </div>
+                <figure class="cg-home-figure">
+                    <div class="cg-home-preview">
+                        <div class="cg-home-preview-top"><div class="cg-home-preview-window" aria-hidden="true"><i></i><i></i><i></i></div><span>ClickGest / Mi empresa</span></div>
+                        <div class="cg-home-preview-body">
+                            <aside class="cg-home-preview-sidebar" aria-hidden="true">
+                                <span class="cg-home-preview-mark">CG</span>
+                                <span class="cg-home-preview-nav-active"><MudIcon Icon="@Icons.Material.Filled.Dashboard" Size="Size.Small" /></span>
+                                <span><MudIcon Icon="@Icons.Material.Filled.ShoppingCart" Size="Size.Small" /></span>
+                                <span><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" /></span>
+                                <span><MudIcon Icon="@Icons.Material.Filled.LocalShipping" Size="Size.Small" /></span>
+                                <span><MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Small" /></span>
+                            </aside>
+                            <div class="cg-home-preview-content">
+                                <div class="cg-home-preview-heading"><div><strong>Tu negocio, bajo control</strong><small>Panel de gestión</small></div><span class="cg-home-preview-avatar">CG</span></div>
+                                <div class="cg-home-preview-tiles">
+                                    <div><MudIcon Icon="@Icons.Material.Filled.ShoppingCart" /><strong>Pedidos</strong><span>Gestión comercial</span></div>
+                                    <div><MudIcon Icon="@Icons.Material.Filled.Inventory2" /><strong>Inventario</strong><span>Almacén y lotes</span></div>
+                                    <div><MudIcon Icon="@Icons.Material.Filled.LocalShipping" /><strong>Reparto</strong><span>Entregas y rutas</span></div>
+                                </div>
+                                <div class="cg-home-preview-panels">
+                                    <div class="cg-home-preview-chart"><strong>Actividad comercial</strong><div class="cg-home-preview-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><small>Visualización conceptual</small></div>
+                                    <div class="cg-home-preview-flow"><strong>Flujo de pedidos</strong><div><i></i> Pedido recibido</div><div><i></i> En preparación</div><div><i></i> Listo para reparto</div></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <figcaption><MudIcon Icon="@Icons.Material.Filled.Visibility" Size="Size.Small" /> Vista conceptual de módulos comerciales planificados.</figcaption>
+                </figure>
+            </div>
+        </section>
+
+        <div class="cg-home-container cg-home-benefits" aria-label="Características de la plataforma">
+            <div><span><MudIcon Icon="@Icons.Material.Filled.Business" /></span><div><strong>Multiempresa</strong><small>Acceso separado por empresa</small></div></div>
+            <div><span><MudIcon Icon="@Icons.Material.Filled.Security" /></span><div><strong>Usuarios y roles</strong><small>Permisos por equipo</small></div></div>
+            <div><span><MudIcon Icon="@Icons.Material.Filled.Devices" /></span><div><strong>Web, móvil y escritorio</strong><small>Arquitectura multiplataforma</small></div></div>
+        </div>
+
+        <section id="soluciones" class="cg-home-container cg-home-section" aria-labelledby="cg-home-solutions-title">
+            <div class="cg-home-section-head"><h2 id="cg-home-solutions-title">Diseñado para tu forma de trabajar</h2><p>Una sola plataforma para centralizar la operación mayorista, con una evolución por etapas.</p></div>
+            <div class="cg-home-module-grid">
+                @foreach (var module in Modules)
+                {
+                    <article class="cg-home-module">
+                        <div class="cg-home-module-top"><span class="cg-home-icon"><MudIcon Icon="@module.Icon" Size="Size.Large" /></span><span class="cg-home-state @(module.Available ? "cg-home-state-live" : "cg-home-state-planned")">@(module.Available ? "Disponible" : "Planificado")</span></div>
+                        <h3>@module.Name</h3><p>@module.Description</p>
+                    </article>
+                }
+            </div>
+        </section>
+
+        <section id="sectores" class="cg-home-sector-section" aria-labelledby="cg-home-sector-title">
+            <div class="cg-home-container cg-home-sector-grid">
+                <div class="cg-home-sector-intro"><h2 id="cg-home-sector-title">Pensado para negocios que distribuyen</h2><p>Centrado en las necesidades de empresas mayoristas, desde la gestión del producto hasta la entrega al cliente.</p><a class="cg-home-text-link" href="#planes">Ver planes <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a></div>
+                <div class="cg-home-sector-list">
+                    @foreach (var sector in Sectors)
+                    {
+                        <article><span class="cg-home-icon"><MudIcon Icon="@sector.Icon" /></span><div><h3>@sector.Name</h3><p>@sector.Description</p></div></article>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section class="cg-home-container cg-home-section cg-home-platform" aria-labelledby="cg-home-platform-title">
+            <div class="cg-home-platform-visual" aria-hidden="true">
+                <div class="cg-home-device-desktop"><div class="cg-home-device-bar"><i></i><i></i><i></i></div><div class="cg-home-device-inner"><span>CG</span><div><strong>ClickGest</strong><i></i><i></i><i></i></div></div></div>
+                <div class="cg-home-device-mobile"><i></i><span>CG</span><b></b><b></b><b></b></div>
+            </div>
+            <div><h2 id="cg-home-platform-title">Tu negocio, estés donde estés</h2><p>ClickGest está construido sobre una arquitectura compartida para web, móvil y escritorio. La experiencia se adapta al dispositivo y a las preferencias de apariencia.</p>
+                <ul class="cg-home-check-list"><li><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> Apariencia clara, oscura o del sistema.</li><li><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> Gestión de acceso por usuario y empresa.</li><li><MudIcon Icon="@Icons.Material.Filled.WifiOff" Size="Size.Small" /> Evolución offline-first prevista para la operativa comercial.</li></ul>
+                <p class="cg-home-small">El registro, la gestión de suscripciones y las acciones que requieren el servidor necesitan conexión. La operativa comercial sin conexión sigue en el roadmap.</p>
+            </div>
+        </section>
+
+        <section id="planes" class="cg-home-pricing-section" aria-labelledby="cg-home-plans-title">
+            <div class="cg-home-container cg-home-section">
+                <div class="cg-home-section-head"><h2 id="cg-home-plans-title">Un plan para cada tamaño de negocio</h2><p>Compara las capacidades por empresa y elige según tus necesidades. Los planes se gestionan desde tu cuenta.</p></div>
+                @if (loadingPlans)
+                {
+                    <div class="cg-home-plan-status" role="status"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /><p>Consultando planes disponibles…</p></div>
+                }
+                else if (plansUnavailable)
+                {
+                    <div class="cg-home-plan-status" role="status"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Large" /><h3>Planes no disponibles en este momento</h3><p>No hemos podido consultar el catálogo. Comprueba tu conexión y vuelve a intentarlo.</p><button class="cg-home-button cg-home-button-primary" type="button" @onclick="LoadPlans">Volver a consultar</button></div>
+                }
+                else if (plans.Length == 0)
+                {
+                    <div class="cg-home-plan-status"><h3>No hay planes publicados actualmente</h3><p>Vuelve más adelante para consultar las opciones disponibles.</p></div>
+                }
+                else
+                {
+                    <div class="cg-home-plan-grid">
+                        @foreach (var plan in plans)
+                        {
+                            <article class="cg-home-plan @(plan.Id == "basic" ? "cg-home-plan-featured" : "")">
+                                <div class="cg-home-plan-heading"><h3>@plan.Name</h3>@if (plan.Id == "basic") { <span class="cg-home-plan-recommended">Para empezar</span> }</div>
+                                <p class="cg-home-plan-description">@PlanDescription(plan.Id)</p>
+                                <div class="cg-home-price"><strong>@plan.MonthlyPrice.ToString("0.00", Spanish) €</strong><span>@(plan.Id == "trial" && plan.MonthlyPrice == 0 ? "periodo de prueba" : "/ mes")</span></div>
+                                <ul class="cg-home-check-list">
+                                    <li><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> @Limit(plan.MaxTenants, "empresa", "empresas")</li>
+                                    <li><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> @Limit(plan.MaxUsers, "usuario", "usuarios") por empresa</li>
+                                    <li><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> @Limit(plan.MaxProducts, "producto", "productos") por empresa</li>
+                                </ul>
+                                <a class="cg-home-button @(plan.Id == "basic" ? "cg-home-button-primary" : "cg-home-button-outline")" href="/customers/create">Crear cuenta <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+                            </article>
+                        }
+                    </div>
+                    <p class="cg-home-pricing-note">Los límites de productos corresponden a módulos planificados. Crear una cuenta no genera un cargo; los cambios a planes de pago requieren confirmación desde Mi suscripción.</p>
+                }
+            </div>
+        </section>
+
+        <section id="preguntas" class="cg-home-container cg-home-section cg-home-faq" aria-labelledby="cg-home-faq-title">
+            <div class="cg-home-section-head"><h2 id="cg-home-faq-title">Preguntas frecuentes</h2><p>Lo que necesitas saber antes de comenzar.</p></div>
+            <div class="cg-home-faq-list">
+                @foreach (var item in Questions)
+                {
+                    <details><summary>@item.Question <MudIcon Icon="@Icons.Material.Filled.ExpandMore" Size="Size.Small" /></summary><p>@item.Answer</p></details>
+                }
+            </div>
+        </section>
+
+        <section class="cg-home-container cg-home-final">
+            <div class="cg-home-final-panel"><div><h2>Empieza a organizar tu negocio con ClickGest.</h2><p>Crea una cuenta, configura tu empresa e invita a tu equipo.</p></div><a class="cg-home-button cg-home-button-white" href="/customers/create">Crear mi cuenta <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a></div>
+        </section>
+    </main>
+    <footer class="cg-home-footer"><div class="cg-home-container"><a class="cg-home-brand" href="/"><span class="cg-home-mark" aria-hidden="true">CG</span><strong>ClickGest</strong></a><span>Gestión para mayoristas y distribuidores.</span><a class="cg-home-text-link" href="/login">Iniciar sesión</a></div></footer>
+</div>
+
+@code {
+    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
+    private PublicSubscriptionPlan[] plans = [];
+    private bool loadingPlans = true, plansUnavailable;
+    private sealed record Module(string Name, string Description, string Icon, bool Available = false);
+    private sealed record Sector(string Name, string Description, string Icon);
+    private sealed record FaqItem(string Question, string Answer);
+    private static readonly Module[] Modules =
+    [
+        new("Equipo y empresas", "Configura tu empresa, invita a tu equipo y asigna los accesos según su trabajo.", Icons.Material.Filled.People, true),
+        new("Mi suscripción", "Consulta tu plan y su capacidad, solicita cambios y sigue su estado.", Icons.Material.Filled.CreditCard, true),
+        new("Catálogo y ventas", "Gestiona referencias, tarifas por cliente, promociones y pedidos comerciales.", Icons.Material.Filled.ShoppingCart),
+        new("Inventario y almacén", "Controla existencias, lotes, caducidades y preparación de pedidos.", Icons.Material.Filled.Inventory2),
+        new("Entregas y reparto", "Organiza rutas, albaranes, entregas y cobros en ruta.", Icons.Material.Filled.LocalShipping),
+        new("Portal B2B", "Ofrece a tus clientes un canal de consulta de catálogo y pedidos.", Icons.Material.Filled.Storefront)
+    ];
+    private static readonly Sector[] Sectors =
+    [
+        new("Alimentación y bebidas", "Rotación, lotes y caducidades.", Icons.Material.Filled.Restaurant),
+        new("Importadores", "Catálogos amplios y referencias de proveedores.", Icons.Material.Filled.Public),
+        new("Mayoristas y distribuidores", "Pedidos recurrentes, almacén y reparto.", Icons.Material.Filled.LocalShipping)
+    ];
+    private static readonly FaqItem[] Questions =
+    [
+        new("¿Qué puedo utilizar ahora?", "En esta fase puedes registrar una cuenta, verificar tu correo, configurar tu empresa, administrar el equipo y gestionar tu suscripción. Los módulos de ventas, almacén, reparto y portal B2B están planificados."),
+        new("¿Puedo gestionar varias empresas?", "Sí, el modelo de ClickGest es multiempresa. La cantidad de empresas y usuarios depende de los límites del plan contratado; cada acceso se valida por empresa."),
+        new("¿Cómo cambio de plan?", "El titular de la suscripción puede solicitar un cambio o renovación desde Mi suscripción. El plan se activa cuando el operador confirma el pago; todavía no hay cobros automáticos."),
+        new("¿Funciona sin conexión?", "El proyecto sigue una estrategia offline-first. La configuración de apariencia dispone de mecanismos locales; las operaciones de cuenta, suscripciones y las que requieren el servidor necesitan conexión. La operativa comercial offline está planificada."),
+        new("¿ClickGest emite facturas fiscales?", "No en la fase actual. La facturación fiscal es una iniciativa posterior; los albaranes comerciales y exportaciones a asesorías forman parte del alcance previsto.")
+    ];
+    protected override Task OnInitializedAsync() => LoadPlans();
+
+    private async Task LoadPlans()
+    {
+        loadingPlans = true;
+        plansUnavailable = false;
+        plans = [];
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            plans = await Session.GetPublicPlansAsync(timeout.Token);
+        }
+        catch (HttpRequestException) { plansUnavailable = true; }
+        catch (OperationCanceledException) { plansUnavailable = true; }
+        catch (System.Text.Json.JsonException) { plansUnavailable = true; }
+        catch (InvalidOperationException) { plansUnavailable = true; }
+        finally { loadingPlans = false; }
+    }
+
+    private static string Limit(int? value, string singular, string plural) =>
+        value is null ? $"{plural[0].ToString().ToUpperInvariant()}{plural[1..]}: por confirmar" :
+        value <= 0 ? $"{plural[0].ToString().ToUpperInvariant()}{plural[1..]} sin límite" :
+        $"{value} {(value == 1 ? singular : plural)}";
+    private static string PlanDescription(string id) => id switch
+    {
+        "trial" => "Descubre la plataforma y configura tu negocio.",
+        "basic" => "Para pequeños negocios mayoristas.",
+        "premium" => "Para equipos y empresas con mayor capacidad.",
+        _ => "Consulta las capacidades incluidas."
+    };
+}

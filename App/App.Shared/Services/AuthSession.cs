@@ -25,6 +25,7 @@ public sealed record InvitationProblem(string? Code)
 }
 public sealed class InvitationBlockedException(string message) : Exception(message) { }
 public sealed record InvitationPreview(string Email, string CompanyName, string RoleName, bool RequiresNewAccount, bool RequiresName);
+public sealed record PublicSubscriptionPlan(string Id, string Name, int? MaxUsers, int? MaxTenants, int? MaxProducts, decimal MonthlyPrice);
 public sealed record AuthUser(Guid Id, string Email, string FullName);
 public sealed record AuthTenant(Guid Id, string CommercialName, Guid RoleId, string RoleName, string[] Permissions);
 public sealed record AuthTenantOption(Guid Id, string CommercialName, Guid RoleId, string RoleName);
@@ -263,6 +264,13 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
         catch (HttpRequestException) { return false; }
         catch (OperationCanceledException) { return false; }
         catch (InvalidOperationException) { return false; }
+    }
+
+    // Anonymous read: never sends an access token or depends on a tenant session.
+    public async Task<PublicSubscriptionPlan[]> GetPublicPlansAsync(CancellationToken cancellationToken = default)
+    {
+        return await http.GetFromJsonAsync<PublicSubscriptionPlan[]>("api/public/plans", cancellationToken)
+            ?? throw new InvalidOperationException("No se pudo leer el catálogo de planes.");
     }
 
     public async Task<T> GetAsync<T>(string path)

@@ -76,6 +76,40 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     }
     private static void Authenticate(HttpClient c, LoginResponse r) => c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", r.AccessToken);
     [Fact]
+    public async Task PublicPlanCatalogExposesOnlyActivePlansWithoutTenantOrPlatformAccess()
+    {
+        await using var factory = Factory();
+        using var anonymous = factory.CreateClient();
+        await using var c = new NpgsqlConnection(db.ConnectionString);
+        await c.ExecuteAsync("""
+            INSERT INTO Management.subscription_plans(id,name,monthly_price,max_users,max_tenants,max_products,is_active)
+            VALUES('catalog-visible','Plan visible',27.50,3,2,600,true),('catalog-hidden','Plan oculto',1.50,1,1,1,false)
+            """);
+        try
+        {
+            using var response = await anonymous.GetAsync("/api/public/plans");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore == true);
+            using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var plans = json.RootElement.EnumerateArray().ToArray();
+            Assert.DoesNotContain(plans, x => x.GetProperty("id").GetString() == "catalog-hidden");
+            var visible = Assert.Single(plans, x => x.GetProperty("id").GetString() == "catalog-visible");
+            Assert.Equal(27.50m, visible.GetProperty("monthlyPrice").GetDecimal());
+            Assert.Equal(3, visible.GetProperty("maxUsers").GetInt32());
+            Assert.Equal(2, visible.GetProperty("maxTenants").GetInt32());
+            Assert.Equal(600, visible.GetProperty("maxProducts").GetInt32());
+            Assert.All(plans, x => Assert.Equal(6, x.EnumerateObject().Count()));
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/platform/plans")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/tenant/subscription")).StatusCode);
+            await c.ExecuteAsync("UPDATE Management.subscription_plans SET monthly_price=28.75 WHERE id='catalog-visible'");
+            using var updated = await anonymous.GetAsync("/api/public/plans");
+            using var latest = System.Text.Json.JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
+            Assert.Equal(28.75m, Assert.Single(latest.RootElement.EnumerateArray(), x => x.GetProperty("id").GetString() == "catalog-visible").GetProperty("monthlyPrice").GetDecimal());
+        }
+        finally { await c.ExecuteAsync("DELETE FROM Management.subscription_plans WHERE id IN ('catalog-visible','catalog-hidden')"); }
+    }
+
+    [Fact]
     public async Task BillingHolderCanRenewAfterExpiryButCannotAccessErpUntilManualApproval()
     {
         await using var factory=Factory();

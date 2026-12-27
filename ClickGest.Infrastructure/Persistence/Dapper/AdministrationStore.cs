@@ -156,6 +156,18 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         return rows.Select(row => new CustomerAdminDto(row.Id, row.FullName, row.ContactEmail, row.PlanId,
             row.StatusId, row.IsActive, UtcOffset(row.SubscriptionEndDate), UtcOffset(row.TrialEndDate))).ToList();
     }
+    // Public catalog only: no customer data, negotiated terms or platform administration.
+    public async Task<IReadOnlyList<BillingPlan>> GetPublicPlansAsync()
+    {
+        using var c = await factory.CreateConnectionAsync();
+        return (await c.QueryAsync<BillingPlan>("""
+            SELECT id AS Id, name AS Name, max_users AS MaxUsers, max_tenants AS MaxTenants,
+                   max_products AS MaxProducts, monthly_price AS MonthlyPrice
+            FROM Management.subscription_plans WHERE is_active IS TRUE
+            ORDER BY monthly_price, id
+            """)).ToList();
+    }
+
     public async Task<IReadOnlyList<PlanDto>> GetPlansAsync(Guid actor)
     {
         using var c = await factory.CreateConnectionAsync();
