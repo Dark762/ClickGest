@@ -164,7 +164,7 @@
             {
                 <section class="cg-team-panel" aria-labelledby="team-roles-heading">
                     <div class="cg-team-panel-head">
-                        <div><h2 id="team-roles-heading">Roles y permisos</h2><p>Elige perfiles estándar o adapta el acceso a tu negocio.</p></div>
+                        <div><h2 id="team-roles-heading">Roles y permisos</h2><p>Consulta los accesos actuales y elige el perfil adecuado para cada miembro.</p></div>
                         @if (CanManageRoles)
                         {
                             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Class="cg-team-primary" Disabled="@(busy || loading || !fresh)" OnClick="@(() => BeginRole())">Crear rol personalizado</MudButton>
@@ -174,16 +174,20 @@
                     {
                         <div class="cg-team-role-editor" aria-labelledby="team-create-heading">
                             <div class="cg-team-panel-head">
-                                <div><h2 id="team-create-heading">@(editingRoleId.HasValue ? "Editar rol personalizado" : "Crear rol personalizado")</h2><p>Solo puedes conceder permisos disponibles en ClickGest.</p></div>
+                                <div><h2 id="team-create-heading">@(editingRoleId.HasValue ? "Editar rol personalizado" : "Crear rol personalizado")</h2><p>Permisos administrativos disponibles en esta fase. Los permisos de otros módulos se incorporarán cuando estén operativos.</p></div>
                                 <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="CloseRoleEditor" Disabled="@busy">Cancelar</MudButton>
                             </div>
+                            @if (EditingLegacy)
+                            {
+                                <MudAlert Severity="Severity.Info">Este perfil conserva los permisos de consulta anteriores. Al guardar, puedes asignarle un nombre propio; no se convierte en Administrador estándar.</MudAlert>
+                            }
                             <div class="cg-team-role-fields">
                                 <MudTextField T="string" @bind-Value="roleName" Label="Nombre del rol" Placeholder="Ej. Responsable de equipo" Variant="Variant.Outlined" Immediate="true" MaxLength="50" Disabled="@(busy || loading)" />
                                 <MudTextField T="string" @bind-Value="roleDescription" Label="Descripción (opcional)" Variant="Variant.Outlined" Immediate="true" MaxLength="255" Disabled="@(busy || loading)" />
                             </div>
-                            <h3 class="cg-team-permission-heading">Permisos por área</h3>
+                            <h3 class="cg-team-permission-heading">Permisos administrativos · Delegables</h3>
                             <div class="cg-team-permission-grid">
-                                @foreach (var group in permissionOptions.GroupBy(p => p.Module))
+                                @foreach (var group in permissionOptions.Where(p => p.Assignable).GroupBy(p => p.Module))
                                 {
                                     <div class="cg-team-permission-group" @key="group.Key">
                                         <h4>@group.Key</h4>
@@ -192,12 +196,24 @@
                                             <div class="cg-team-permission" @key="permission.Code">
                                                 <MudCheckBox T="bool" Value="@selected.Contains(permission.Code)" ValueChanged="@((bool active) => Toggle(permission.Code, active))" Label="@permission.Label" Color="Color.Primary" Disabled="@(busy || loading || !permission.Assignable || !fresh)" />
                                                 <span>@permission.Description</span>
-                                                @if (!permission.Assignable) { <span class="cg-team-reserved"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /> Solo perfiles estándar</span> }
+
                                             </div>
                                         }
                                     </div>
                                 }
                             </div>
+                            @if (permissionOptions.Any(p => !p.Assignable))
+                            {
+                                <details class="cg-team-protected-permissions">
+                                    <summary><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /> Permisos reservados a Propietario y Administrador</summary>
+                                    <div class="cg-team-protected-list">
+                                        @foreach (var permission in permissionOptions.Where(p => !p.Assignable))
+                                        {
+                                            <div><strong>@permission.Module — @permission.Label</strong><p>@permission.Description</p></div>
+                                        }
+                                    </div>
+                                </details>
+                            }
                             <div class="cg-team-role-summary">
                                 <MudIcon Icon="@Icons.Material.Filled.VerifiedUser" Color="Color.Primary" />
                                 <div><strong>@selected.Count permisos seleccionados</strong><p>@(selected.Count == 0 ? "Acceso básico sin permisos administrativos." : "El rol solo concede estos permisos.")</p></div>
@@ -213,6 +229,7 @@
                         </div>
                     }
                     <h3 class="cg-team-role-section-title">Perfiles estándar</h3>
+                    <p class="cg-team-muted">Protegidos por ClickGest. Sus permisos no se editan.</p>
                     <div class="cg-team-role-grid">
                         @foreach (var role in roles.Where(r => r.TemplateCode is not null))
                         {
@@ -223,7 +240,7 @@
                                 </div>
                                 <h4>@RoleLabel(role.Name)</h4>
                                 <p>@role.Description</p>
-                                <div class="cg-team-role-meta">@(role.TemplateCode == "owner" ? "Control de la empresa" : $"{role.Permissions.Length} permisos · {(role.IsActive ? "Activo" : "Inactivo")}")</div>
+                                @RoleMeta(role)
                                 <div class="cg-team-actions">
                                     <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text" OnClick="@(() => ToggleRoleDetails(role.Id))">@(viewRoleId == role.Id ? "Ocultar permisos" : "Ver permisos")</MudButton>
                                     @if (CanManageRoles && role.TemplateCode != "owner" && role.IsActive)
@@ -233,13 +250,7 @@
                                 </div>
                                 @if (viewRoleId == role.Id)
                                 {
-                                    <div class="cg-team-role-detail">
-                                        @if (role.Permissions.Length == 0) { <p>Sin permisos administrativos.</p> }
-                                        @foreach (var permission in permissionOptions.Where(p => role.Permissions.Contains(p.Code)))
-                                        {
-                                            <div><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> @permission.Module — @permission.Label</div>
-                                        }
-                                    </div>
+                                    @PermissionDetails(role)
                                 }
                             </article>
                         }
@@ -255,9 +266,9 @@
                             @foreach (var role in roles.Where(r => r.TemplateCode is null))
                             {
                                 <article class="cg-team-role-card" @key="role.Id">
-                                    <div class="cg-team-role-card-top"><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" /></span><span class="cg-team-pill">@(role.IsActive ? "Personalizado" : "Inactivo")</span></div>
-                                    <h4>@RoleLabel(role.Name)</h4><p>@role.Description</p>
-                                    <div class="cg-team-role-meta">@role.Permissions.Length permisos</div>
+                                    <div class="cg-team-role-card-top"><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" /></span><span class="cg-team-pill">@(role.IsActive ? RoleDisplay.IsLegacyAdministrator(role.Name) ? "Anterior" : "Personalizado" : "Inactivo")</span></div>
+                                    <h4>@RoleLabel(role.Name)</h4><p>@RoleDescription(role)</p>
+                                    @RoleMeta(role)
                                     <div class="cg-team-actions">
                                         <MudButton Size="Size.Small" Color="Color.Primary" OnClick="@(() => ToggleRoleDetails(role.Id))">@(viewRoleId == role.Id ? "Ocultar permisos" : "Ver permisos")</MudButton>
                                         @if (CanManageRoles && role.IsActive)
@@ -268,13 +279,7 @@
                                     </div>
                                     @if (viewRoleId == role.Id)
                                     {
-                                        <div class="cg-team-role-detail">
-                                            @if (role.Permissions.Length == 0) { <p>Sin permisos administrativos.</p> }
-                                            @foreach (var permission in permissionOptions.Where(p => role.Permissions.Contains(p.Code)))
-                                            {
-                                                <div><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> @permission.Module — @permission.Label @if (!permission.Assignable) { <span>(perfil estándar)</span> }</div>
-                                            }
-                                        </div>
+                                        @PermissionDetails(role)
                                     }
                                 </article>
                             }
@@ -282,8 +287,9 @@
                     }
                     @if (futureRoles.Length > 0)
                     {
+                        <section class="cg-team-future-section" aria-label="Módulos planificados">
                         <h3 class="cg-team-role-section-title">Perfiles de próximos módulos</h3>
-                        <p class="cg-team-muted">Estarán disponibles cuando sus módulos y permisos estén implementados y habilitados para tu empresa.</p>
+                        <p class="cg-team-muted">Planificados. No conceden accesos ni se pueden asignar hasta que sus módulos estén implementados.</p>
                         <div class="cg-team-role-grid">
                             @foreach (var role in futureRoles)
                             {
@@ -293,6 +299,7 @@
                                 </article>
                             }
                         </div>
+                        </section>
                     }
                 </section>
             }
@@ -382,7 +389,7 @@
 </main>
 @code {
     private sealed record Member(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName, bool IsBillingHolder, bool IsEligibleForOwnership);
-    private sealed record Role(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string[] Permissions);
+    private sealed record Role(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string[] Permissions, int? MemberCount);
     private sealed record Invitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
     private sealed record PermissionOption(string Code, string Module, string Label, string Description, bool Assignable);
     private sealed record FutureRole(string Name, string Description);
@@ -415,6 +422,7 @@
     private bool CanManageRoles => IsManager && CanReadRoles && Session.Has("roles.manage");
     private bool CanManageUsers => IsManager && CanReadRoles && Session.Has("users.manage");
     private IEnumerable<Role> AssignableRoles => roles.Where(r => r.TemplateCode != "owner" && r.Name != "Owner" && r.IsActive && (IsOwner || r.TemplateCode != "administrator"));
+    private bool EditingLegacy => editingRoleId.HasValue && roles.Any(r => r.Id == editingRoleId && RoleDisplay.IsLegacyAdministrator(r.Name));
     private bool ValidRoleName => !string.IsNullOrWhiteSpace(roleName) && roleName.Trim().Length <= 50 && (roleDescription?.Trim().Length ?? 0) <= 255
         && !roleName.Trim().Equals("Owner", StringComparison.OrdinalIgnoreCase)
         && !roleName.Trim().Equals("Propietario", StringComparison.OrdinalIgnoreCase)
@@ -440,7 +448,38 @@
         CloseRoleEditor();
     }
     private static string RoleLabel(string? role) => RoleDisplay.Label(role);
-    private static string RoleOptionLabel(Role role) => $"{RoleLabel(role.Name)} · {(role.TemplateCode is null ? "Personalizado" : "Estándar")}";
+    private static string RoleOptionLabel(Role role) => $"{RoleLabel(role.Name)} · {(RoleDisplay.IsLegacyAdministrator(role.Name) ? "Anterior" : role.TemplateCode is null ? "Personalizado" : "Estándar")}";
+    private static string RoleDescription(Role role) => RoleDisplay.IsLegacyAdministrator(role.Name)
+        ? "Conserva el acceso de consulta de los administradores anteriores, sin los nuevos permisos de gestión."
+        : role.Description ?? "";
+    private bool HasEffectivePermission(Role role, PermissionOption permission) =>
+        role.IsActive && role.Permissions.Contains(permission.Code) &&
+        (permission.Assignable || role.TemplateCode is "owner" or "administrator");
+    private int EffectiveCount(Role role) => permissionOptions.Count(p => HasEffectivePermission(role,p));
+    private RenderFragment RoleMeta(Role role) => @<div class="cg-team-role-meta cg-team-role-stats">
+        <span><MudIcon Icon="@Icons.Material.Filled.VerifiedUser" Size="Size.Small" /> @EffectiveCount(role) permisos activos</span>
+        @if (CanReadUsers && role.MemberCount is int count)
+        {
+            <span><MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Small" /> @count @(count == 1 ? "usuario asignado" : "usuarios asignados")</span>
+        }
+        else if (CanReadUsers) { <span>Usuarios asignados: no disponible</span> }
+    </div>;
+    private RenderFragment PermissionDetails(Role role) => @<div class="cg-team-role-detail cg-team-effective-permissions">
+        <strong>Acceso efectivo</strong>
+        @if (!role.IsActive) { <p>Perfil inactivo: no permite iniciar sesión.</p> }
+        @foreach (var permission in permissionOptions)
+        {
+            var allowed=HasEffectivePermission(role,permission);
+            <div class="cg-team-effective-row @(allowed ? "cg-team-effective-allowed" : "cg-team-effective-denied")" @key="permission.Code">
+                <span>@permission.Module — @permission.Label</span>
+                <span><MudIcon Icon="@(allowed ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.RemoveCircleOutline)" Size="Size.Small" /> @(allowed ? "Permitido" : "No concedido")</span>
+            </div>
+        }
+        @if (role.IsActive && role.TemplateCode is "owner" or "administrator")
+        {
+            <p class="cg-team-effective-note">@(role.TemplateCode == "owner" ? "Puede nombrar y gestionar administradores y transferir la propiedad." : "No puede nombrar ni gestionar otros administradores ni transferir la propiedad.")</p>
+        }
+    </div>;
     private static string RoleIcon(Role role) => role.TemplateCode switch
     {
         "owner" => Icons.Material.Filled.Lock,
@@ -453,9 +492,9 @@
     private void BeginRole(Role? role = null, bool edit = false)
     {
         editingRoleId = edit ? role?.Id : null;
-        roleName = role is null ? "" : edit ? role.Name : $"Copia de {RoleLabel(role.Name)}";
+        roleName = role is null ? "" : edit ? RoleLabel(role.Name) : $"Copia de {RoleLabel(role.Name)}";
         if (roleName.Length > 50) roleName = roleName[..50];
-        roleDescription = role?.Description ?? "";
+        roleDescription = role is null ? "" : RoleDescription(role);
         selected.Clear();
         if (role is not null)
             selected.UnionWith(permissionOptions.Where(p => p.Assignable && role.Permissions.Contains(p.Code)).Select(p => p.Code));

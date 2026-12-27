@@ -21,7 +21,7 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     [HttpGet("invitations"), Authorize(Policy = PermissionCodes.UsersRead)]
     public async Task<IActionResult> Invitations() => Ok(await store.GetInvitationsAsync(tenant.TenantId));
     [HttpGet("role-catalog"), Authorize(Policy = PermissionCodes.RolesRead)]
-    public async Task<IActionResult> Roles() => Ok(await store.GetRoleCatalogAsync(tenant.TenantId));
+    public async Task<IActionResult> Roles() => Ok(await store.GetRoleCatalogAsync(tenant.TenantId, tenant.Permissions.Contains(PermissionCodes.UsersRead)));
 
     [HttpPut("roles/{id:guid}"), Authorize(Policy = PermissionCodes.RolesManage)]
     public async Task<IActionResult> UpdateRole(Guid id, CreateRoleRequest request)
