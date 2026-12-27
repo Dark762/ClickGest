@@ -82,7 +82,9 @@ public sealed class MyAccountStore(IDbConnectionFactory factory, IUnitOfWork uow
     public async Task<bool> UpdateCompanyAsync(Guid userId,Guid tenantId,CompanyDetailsUpdate request)
     {
         using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
-        var before=await c.QuerySingleOrDefaultAsync<CompanyDetails>(CompanyAccess+" FOR UPDATE OF t,c",new {userId,tenantId},tx);
+        // Lock the subscription customer first, then the tenant, consistently with catalog writes.
+        if(await c.QuerySingleOrDefaultAsync<CompanyDetails>(CompanyAccess+" FOR UPDATE OF c",new {userId,tenantId},tx) is null)return false;
+        var before=await c.QuerySingleOrDefaultAsync<CompanyDetails>(CompanyAccess+" FOR UPDATE OF t",new {userId,tenantId},tx);
         if(before is null)return false;
         await c.ExecuteAsync("""
             UPDATE Management.tenants SET commercial_name=@Name, legal_name=@LegalName,address=@Address,postal_code=@PostalCode,updated_at=now()

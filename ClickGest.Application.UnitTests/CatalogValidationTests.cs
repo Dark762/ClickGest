@@ -1,0 +1,23 @@
+using ClickGest.Application.Features.Catalog;
+using Xunit;
+
+namespace ClickGest.Application.UnitTests;
+
+public sealed class CatalogValidationTests
+{
+    [Fact]
+    public void NewProductRequiresIdentityUnitPriceAndTax()
+    {
+        var valid=new ProductInput("Aceite","ACE-1",null,"unit",3.50m,21);
+        Assert.True(CatalogValidation.Product(valid));
+        Assert.False(CatalogValidation.Product(valid with { Sku=" " }));
+        Assert.False(CatalogValidation.Product(valid with { UnitCode="unknown" }));
+        Assert.False(CatalogValidation.Product(valid with { BasePrice=-1m }));
+        Assert.False(CatalogValidation.Product(valid with { BasePrice=1.001m }));
+        Assert.False(CatalogValidation.Product(valid with { TaxPercentage=null }));
+        Assert.False(CatalogValidation.Product(valid with { TaxPercentage=101 }));
+        Assert.False(CatalogValidation.Product(valid with { CategoryId=Guid.Empty }));
+        Assert.False(CatalogValidation.Category(new(" ")));
+        Assert.True(CatalogValidation.Category(new(" Bebidas ")));
+    }
+}

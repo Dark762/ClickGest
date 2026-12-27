@@ -69,6 +69,14 @@
                     <div class="cg-dashboard-module-action"><span>Gestionar empresas</span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></div>
                 </a>
             }
+            @if (Session.Has("catalog.read") && !Session.IsPlatformSession)
+            {
+                <a class="cg-dashboard-module cg-dashboard-team" href="/catalog">
+                    <div class="cg-dashboard-module-top"><span class="cg-dashboard-module-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /></span></div>
+                    <h3>Catálogo</h3><p>Organiza productos, categorías y precios comerciales.</p>
+                    <div class="cg-dashboard-module-action"><span>Gestionar catálogo</span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></div>
+                </a>
+            }
             @if ((Session.Has("users.read") || Session.Has("roles.read")))
             {
                 <a class="cg-dashboard-module cg-dashboard-team" href="/admin/team">
@@ -115,7 +123,7 @@
                     </a>
                 </Authorized>
                 <NotAuthorized>
-                    @if (!Session.CanManageSubscription && !(Session.Has("users.read") || Session.Has("roles.read")))
+                    @if (!Session.CanManageSubscription && !(Session.Has("users.read") || Session.Has("roles.read") || Session.Has("catalog.read")))
                     {
                         <div class="cg-dashboard-module">
                             <h3>No hay módulos disponibles</h3>

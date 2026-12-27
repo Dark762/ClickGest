@@ -1,0 +1,33 @@
+namespace ClickGest.Application.Features.Catalog;
+
+public sealed record CategoryRow(Guid Id, string Name, bool IsActive, long Version);
+public sealed record ProductRow(Guid Id, string Name, string? Sku, Guid? CategoryId, string? CategoryName,
+    string? UnitCode, decimal BasePrice, int? TaxPercentage, bool IsActive, long Version);
+public sealed record CatalogPage(ProductRow[] Products, CategoryRow[] Categories, int Total, int Used, int? Limit);
+public sealed record CategoryInput(string? Name, bool IsActive = true, long Version = 0);
+public sealed record ProductInput(string? Name, string? Sku, Guid? CategoryId, string? UnitCode, decimal BasePrice,
+    int? TaxPercentage, bool IsActive = true, long Version = 0);
+public sealed record CatalogStateInput(bool IsActive, long Version);
+public enum CatalogIssue { None, NotFound, Conflict, Duplicate, InvalidCategory, CategoryInUse, Capacity, Unavailable, Invalid }
+public sealed record CatalogResult(CatalogIssue Issue, Guid? Id = null);
+
+public static class CatalogValidation
+{
+    public static readonly IReadOnlyList<string> Units = ["unit", "box", "pack", "kg", "l", "m"];
+    public static bool Category(CategoryInput input) => !string.IsNullOrWhiteSpace(input.Name) && input.Name.Trim().Length <= 100;
+    public static bool Product(ProductInput input) =>
+        !string.IsNullOrWhiteSpace(input.Name) && input.Name.Trim().Length <= 200 &&
+        !string.IsNullOrWhiteSpace(input.Sku) && input.Sku.Trim().Length <= 50 &&
+        input.UnitCode is not null && Units.Contains(input.UnitCode, StringComparer.Ordinal) &&
+        input.BasePrice >= 0 && input.BasePrice <= 9999999999999999.99m &&
+        decimal.Round(input.BasePrice,2) == input.BasePrice &&
+        input.TaxPercentage is >= 0 and <= 100 && input.CategoryId != Guid.Empty;
+}
+
+public interface ICatalogStore
+{
+    Task<CatalogPage> ListAsync(Guid tenantId, string search, string state, int offset, int limit);
+    Task<CatalogResult> SaveCategoryAsync(Guid tenantId, Guid actor, Guid? id, CategoryInput input);
+    Task<CatalogResult> SaveProductAsync(Guid tenantId, Guid actor, Guid? id, ProductInput input);
+    Task<CatalogResult> SetProductStateAsync(Guid tenantId, Guid actor, Guid id, CatalogStateInput input);
+}

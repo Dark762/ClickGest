@@ -369,11 +369,13 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
     public async Task<InviteAttempt> InviteAsync(Guid tenantId, Guid actor, InviteRequest request)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
+        // Customer first: catalog writes and subscription changes use the same order.
+        if (!await c.ExecuteScalarAsync<bool>(ManagerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return new(null, InvitationIssue.Invalid);
+        var max = await LockInvitationPlanAsync(c, tx, tenantId);
+        if (max is null) return new(null, InvitationIssue.SubscriptionUnavailable);
         await LockTenant(c, tx, tenantId);
         if (!await c.ExecuteScalarAsync<bool>(ManagerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return new(null, InvitationIssue.Invalid);
         var owner = await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx);
-        var max = await LockInvitationPlanAsync(c, tx, tenantId);
-        if (max is null) return new(null, InvitationIssue.SubscriptionUnavailable);
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         // Membership takes precedence over a historical or still-pending invitation.
         // Both checks are scoped to this tenant, under the customer lock.
@@ -444,16 +446,25 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
     public async Task<InvitationIssue> AcceptAsync(AcceptInviteRequest request, Guid? authenticatedUserId = null)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
+        var hash=Hash(request.Token);
+        var tenantId=await c.ExecuteScalarAsync<Guid?>("""
+            SELECT i.tenant_id FROM Security.user_invitations i
+            JOIN Security.roles r ON r.id=i.role_id AND r.tenant_id=i.tenant_id
+            WHERE i.token=@Hash AND i.status_id='PENDING' AND i.expires_at>now()
+              AND r.is_active AND r.name<>'Owner'
+            """,new { Hash=hash },tx);
+        if(tenantId is null) return InvitationIssue.Invalid;
+        // Resolve first, then acquire customer -> tenant -> invitation, and revalidate.
+        var max=await LockInvitationPlanAsync(c,tx,tenantId.Value);
+        if(max is null) return InvitationIssue.SubscriptionUnavailable;
+        await LockTenant(c,tx,tenantId.Value);
         var invite = await c.QuerySingleOrDefaultAsync<InviteRow>("""
             SELECT i.id AS Id,i.tenant_id AS TenantId,i.role_id AS RoleId,i.email AS Email,i.delivered_by_email AS DeliveredByEmail FROM Security.user_invitations i
             JOIN Security.roles r ON r.id=i.role_id AND r.tenant_id=i.tenant_id
-            WHERE i.token=@Hash AND i.status_id='PENDING' AND i.expires_at>now()
+            WHERE i.token=@Hash AND i.tenant_id=@TenantId AND i.status_id='PENDING' AND i.expires_at>now()
               AND r.is_active AND r.name<>'Owner' FOR UPDATE OF i
-            """, new { Hash = Hash(request.Token) }, tx);
+            """, new { Hash=hash,TenantId=tenantId.Value }, tx);
         if (invite is null || (authenticatedUserId.HasValue && !invite.DeliveredByEmail)) return InvitationIssue.Invalid;
-        // Serialize membership allocation per customer; the plan limit is enforced in the same transaction.
-        var max = await LockInvitationPlanAsync(c, tx, invite.TenantId);
-        if (max is null) return InvitationIssue.SubscriptionUnavailable;
         var existing = await c.QuerySingleOrDefaultAsync<InviteUser>("SELECT id AS Id,password_hash AS PasswordHash,is_active AS IsActive,full_name AS FullName FROM Security.users WHERE lower(btrim(email))=@Email FOR UPDATE", new { invite.Email }, tx);
         Guid userId;
         if (existing is not null)
