@@ -24,7 +24,7 @@ namespace ClickGest.API.Controllers
             _mediator = mediator;
         }
 
-        public sealed record LoginRequest(string Email, string Password, Guid? TenantId = null);
+        public sealed record LoginRequest(string Email, string Password, Guid? TenantId = null, bool CompanyAccess = false);
 
         public sealed record RefreshRequest(string RefreshToken);
 
@@ -42,7 +42,7 @@ namespace ClickGest.API.Controllers
                 request.Password,
                 request.TenantId,
                 HttpContext.Connection.RemoteIpAddress?.ToString(),
-                Request.Headers.UserAgent.ToString());
+                Request.Headers.UserAgent.ToString(), request.CompanyAccess);
 
             Result<LoginResponse> result = await _mediator.Send(command);
             if (result.IsFailure) return AuthFailure(result.Error);

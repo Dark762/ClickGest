@@ -57,6 +57,19 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
             }
         }
 
+        public async Task AuditPlatformSessionAsync(Guid userId, Guid sessionId, string action, IDbTransaction? transaction = null)
+        {
+            var connection = transaction?.Connection ?? await _connectionFactory.CreateConnectionAsync();
+            try
+            {
+                await connection.ExecuteAsync("""
+                    INSERT INTO Security.platform_audit(user_id, session_id, action)
+                    VALUES(@userId, @sessionId, @action)
+                    """, new { userId, sessionId, action }, transaction);
+            }
+            finally { if (transaction is null) connection.Dispose(); }
+        }
+
         public async Task<UserSession?> GetByRefreshTokenHashAsync(string refreshTokenHash)
         {
             using var connection = _connectionFactory.CreateConnection();

@@ -1,6 +1,7 @@
 @page "/admin/platform"
 @attribute [Authorize(Policy = PlatformAccessRequirement.PolicyName)]
 @inject AuthSession Session
+@inject NavigationManager Nav
 
 <PageTitle>Administración de plataforma | ClickGest</PageTitle>
 
@@ -18,6 +19,10 @@
         </div>
         <div class="cg-team-organization"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /><span>Solo operadores</span></div>
     </header>
+    <div class="d-flex flex-wrap gap-2 mt-3 justify-end">
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Business" Disabled="@switching" OnClick="EnterCompany">Acceder a una empresa</MudButton>
+        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Logout" Disabled="@switching" OnClick="ExitPlatform">Cerrar sesión</MudButton>
+    </div>
 
     @if (error is not null)
     {
@@ -190,6 +195,18 @@
 </main>
 
 @code {
+    private bool switching;
+    private Task EnterCompany() => Leave("/login/company");
+    private Task ExitPlatform() => Leave("/login");
+    private async Task Leave(string destination)
+    {
+        if (switching) return;
+        switching = true;
+        try { await Session.LogoutAsync(); }
+        catch { /* AuthSession always clears the local session. */ }
+        finally { Nav.NavigateTo(destination); }
+    }
+
     private sealed record Customer(Guid Id, string FullName, string ContactEmail, string? PlanId, string? StatusId, bool IsActive,
         DateTimeOffset? SubscriptionEndDate, DateTimeOffset? TrialEndDate);
     private sealed record Plan(string Id, string Name, int? MaxUsers, int? MaxTenants, decimal MonthlyPrice);

@@ -22,7 +22,7 @@ namespace ClickGest.Application.Features.Auth.Me
 
         public async Task<Result<MeResponse>> Handle(GetMeQuery request, CancellationToken cancellationToken)
         {
-            if (!_tenant.IsResolved)
+            if (!_tenant.IsResolved && !_tenant.IsPlatformSession)
             {
                 return Result<MeResponse>.Failure(TenantErrors.NotResolved);
             }
@@ -32,6 +32,10 @@ namespace ClickGest.Application.Features.Auth.Me
             {
                 return Result<MeResponse>.Failure(AuthErrors.InvalidCredentials);
             }
+
+            if (_tenant.IsPlatformSession)
+                return Result<MeResponse>.Success(new MeResponse(user.Id, user.Email, user.FullName,
+                    null, null, null, null, Array.Empty<string>(), _tenant.SessionId, IsPlatformSession: true));
 
             TenantMembership? membership =
                 await _uow.TenantUsers.GetMembershipAsync(_tenant.UserId, _tenant.TenantId);

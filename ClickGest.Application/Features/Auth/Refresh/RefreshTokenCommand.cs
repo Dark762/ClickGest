@@ -1,4 +1,5 @@
 using ClickGest.Application.Common;
+using ClickGest.Application.Features.Administration;
 using ClickGest.Domain.Constants;
 using ClickGest.Domain.Entities;
 using ClickGest.Domain.Errors;
@@ -25,6 +26,7 @@ namespace ClickGest.Application.Features.Auth.Refresh
         : IRequestHandler<RefreshTokenCommand, Result<LoginResponse>>
     {
         private readonly IUnitOfWork _uow;
+        private readonly IAdministrationStore _administration;
         private readonly ITokenService _tokens;
         private readonly TimeProvider _timeProvider;
         private readonly Microsoft.Extensions.Configuration.IConfiguration _configuration;
@@ -32,9 +34,10 @@ namespace ClickGest.Application.Features.Auth.Refresh
         public RefreshTokenCommandHandler(
             IUnitOfWork uow,
             ITokenService tokens,
-            TimeProvider timeProvider, Microsoft.Extensions.Configuration.IConfiguration configuration)
+            TimeProvider timeProvider, Microsoft.Extensions.Configuration.IConfiguration configuration, IAdministrationStore administration)
         {
             _uow = uow;
+            _administration = administration;
             _tokens = tokens;
             _timeProvider = timeProvider;
             _configuration = configuration;
@@ -76,8 +79,11 @@ namespace ClickGest.Application.Features.Auth.Refresh
                 return Result<LoginResponse>.Failure(AuthErrors.InvalidCredentials);
             }
 
+            if (existing.TenantId is null)
+                return await RefreshPlatformAsync(existing, user, now);
+
             TenantMembership? membership =
-                await _uow.TenantUsers.GetMembershipAsync(existing.UserId, existing.TenantId);
+                await _uow.TenantUsers.GetMembershipAsync(existing.UserId, existing.TenantId.Value);
 
             if (membership is null)
             {
@@ -180,6 +186,40 @@ namespace ClickGest.Application.Features.Auth.Refresh
                     membership.RoleName!,
                     permissions),
                 Array.Empty<TenantOption>()));
+        }
+
+        private async Task<Result<LoginResponse>> RefreshPlatformAsync(UserSession existing, UserCredentials user, DateTimeOffset now)
+        {
+            if (!user.EmailVerified || !await _administration.IsPlatformAdminAsync(user.Id))
+            {
+                await _uow.UserSessions.TryRevokeAsync(existing.Id, existing.UserId, now);
+                return Result<LoginResponse>.Failure(AuthErrors.InvalidRefreshToken);
+            }
+            var id = Guid.NewGuid();
+            var refresh = _tokens.CreateRefreshToken(now);
+            var access = _tokens.CreatePlatformAccessToken(id, user.Id, user.Email, user.FullName);
+            await _uow.BeginTransactionAsync();
+            try
+            {
+                if (!await _uow.UserSessions.TryRevokeAsync(existing.Id, user.Id, now, id, _uow.Transaction))
+                {
+                    await _uow.RollbackAsync();
+                    await _uow.UserSessions.RevokeAllActiveForUserAsync(user.Id, now);
+                    return Result<LoginResponse>.Failure(AuthErrors.InvalidRefreshToken);
+                }
+                await _uow.UserSessions.AddAsync(new UserSession
+                {
+                    Id = id, UserId = user.Id, TenantId = null, RefreshTokenHash = refresh.Hash,
+                    RefreshTokenExpiresAt = refresh.ExpiresAt, CreatedAt = now,
+                    IpAddress = existing.IpAddress, UserAgent = existing.UserAgent
+                }, _uow.Transaction);
+                await _uow.UserSessions.AuditPlatformSessionAsync(user.Id, id, "session-refresh", _uow.Transaction);
+                await _uow.CommitAsync();
+            }
+            catch { await _uow.RollbackAsync(); throw; }
+            return Result<LoginResponse>.Success(new LoginResponse(false, access.Value, access.ExpiresAt,
+                refresh.Value, refresh.ExpiresAt, new(user.Id, user.Email, user.FullName), null,
+                Array.Empty<TenantOption>(), IsPlatformSession: true));
         }
     }
 }

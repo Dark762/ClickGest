@@ -137,7 +137,7 @@ Distingue administración de la plataforma SaaS (global), administración de cad
 
 ### 5.3. Autenticación y autorización
 
-- Registro progresivo: solo correo y contraseña al inicio; verificación por correo obligatoria antes de crear la cuenta. El login identifica exclusivamente mediante correo y contraseña. Una cuenta verificada sin membresía tiene acceso limitado al perfil y la incorporación de negocio o invitación; sin JWT comercial ni rol hasta completar una membresía autorizada. Mantener logout, recuperación de contraseña, revocación y expiración de sesiones.
+- Registro progresivo: solo correo y contraseña al inicio; verificación por correo obligatoria antes de crear la cuenta. El login identifica exclusivamente mediante correo y contraseña. Una cuenta verificada sin membresía (salvo operador SaaS provisionado explícitamente) tiene acceso limitado al perfil y la incorporación de negocio o invitación; sin JWT comercial ni rol hasta completar una membresía autorizada. Mantener logout, recuperación de contraseña, revocación y expiración de sesiones.
 - Diseñar autenticación web y nativa conforme a protocolos/librerías mantenidos, con gestión segura de cookies o tokens según el host, protección CSRF cuando corresponda y almacenamiento seguro en dispositivo. No persistir credenciales/tokens de larga duración en texto plano.
 - Completar RBAC, permisos granulares, selección de tenant, administración de membresías e invitaciones con expiración y uso único.
 - Crear el rol propietario/administrador inicial explícitamente durante el onboarding y verificar límites de plan.
@@ -463,7 +463,7 @@ El código de este bloque queda entregado para revisión; la aplicación de migr
 
 #### Bloque 4 — Administración SaaS
 
-- [ ] Evaluar contexto del operador SaaS independiente del tenant comercial.
+- [x] Contexto del operador SaaS independiente del tenant comercial: sesión/JWT sin tenant, autorización en vivo mediante `Security.platform_admins`, revocación y auditoría global; entrada ERP explícita sujeta a membresía y suscripción. Pendiente aplicar migración 0011 y smoke en el entorno local.
 - [ ] Validar activación/suspensión, expiración, límites concurrentes, invitaciones y roles.
 
 #### Bloque 5 — Pruebas y calidad

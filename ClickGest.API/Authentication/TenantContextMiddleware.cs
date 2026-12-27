@@ -1,4 +1,5 @@
 using ClickGest.Application.Common;
+using ClickGest.Application.Features.Administration;
 using ClickGest.Domain.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -28,7 +29,7 @@ namespace ClickGest.API.Authentication
             TenantContext tenantContext,
             IUserSessionRepository sessions,
             ITenantUserRepository memberships,
-            IRoleRepository roles, IUserRepository users, IConfiguration configuration)
+            IRoleRepository roles, IUserRepository users, IConfiguration configuration, IAdministrationStore administration)
         {
             if (context.User.Identity?.IsAuthenticated != true)
             {
@@ -40,9 +41,11 @@ namespace ClickGest.API.Authentication
             string? tenantIdClaim = context.User.FindFirstValue("tenant_id");
             string? sessionIdClaim = context.User.FindFirstValue("jti");
             string? email = context.User.FindFirstValue("email");
+            var scope = context.User.FindFirstValue("session_scope");
+            bool platform = scope == "platform";
 
             if (!Guid.TryParse(sub, out Guid userId) ||
-                !Guid.TryParse(tenantIdClaim, out Guid tenantId) ||
+                (platform ? tenantIdClaim is not null : scope is not null || !Guid.TryParse(tenantIdClaim, out _)) ||
                 !Guid.TryParse(sessionIdClaim, out Guid sessionId))
             {
                 await RejectAsync(context, StatusCodes.Status401Unauthorized,
@@ -50,8 +53,9 @@ namespace ClickGest.API.Authentication
                 return;
             }
 
+            Guid? boundTenant = platform ? null : Guid.Parse(tenantIdClaim!);
             var session = await sessions.GetActiveByIdAsync(sessionId, userId);
-            if (session is null || session.TenantId != tenantId)
+            if (session is null || session.TenantId != boundTenant)
             {
                 _logger.LogInformation(
                     "Sesion revocada o inexistente. UserId: {UserId}, SessionId: {SessionId}",
@@ -63,7 +67,7 @@ namespace ClickGest.API.Authentication
                 return;
             }
 
-            if (configuration.GetValue<bool>("Authentication:RequireVerifiedEmail"))
+            if (platform || configuration.GetValue<bool>("Authentication:RequireVerifiedEmail"))
             {
                 var account = await users.GetCredentialsByIdAsync(userId);
                 if (account is null || !account.EmailVerified)
@@ -72,6 +76,21 @@ namespace ClickGest.API.Authentication
                     return;
                 }
             }
+            if (platform)
+            {
+                if (!await administration.IsPlatformAdminAsync(userId))
+                {
+                    // Revocation is permanent for this session, even if the user is provisioned again later.
+                    await sessions.TryRevokeAsync(sessionId, userId, DateTimeOffset.UtcNow);
+                    await RejectAsync(context, StatusCodes.Status401Unauthorized, "Acceso revocado", "La sesión de plataforma ya no está autorizada.");
+                    return;
+                }
+                tenantContext.ResolvePlatform(userId, sessionId, email ?? string.Empty);
+                await _next(context);
+                return;
+            }
+
+            var tenantId = boundTenant!.Value;
             var membership = await memberships.GetMembershipAsync(userId, tenantId);
             if (membership is null)
             {

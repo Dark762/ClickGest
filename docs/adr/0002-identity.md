@@ -49,3 +49,7 @@ Blazor WebAssembly y MAUI, sin introducir un proveedor externo obligatorio en el
   membresía revocada.
 - No hay migración de contraseñas porque aún no existen usuarios productivos; si los
   hubiera, se migrarían con un rehash controlado en el siguiente login.
+
+### Sesiones SaaS (Fase 1, migración 0011)
+
+Un operador con correo verificado y provisionado explícitamente en Security.platform_admins recibe una sesión sin tenant (JWT con session_scope=platform y sin tenant_id ni rol comercial). La API valida en cada petición el estado de la sesión y la autorización del operador; eliminar el administrador revoca sus sesiones SaaS. El modo empresa exige autenticación explícita, membresía, rol y suscripción vigente, incluso para operadores. Un JWT ERP no concede acceso a las rutas de plataforma. No se crean tenants ficticios ni suscripciones para operar el SaaS. La renovación rota el refresh token y conserva el ámbito; la auditoría de sesión SaaS no requiere customer_id.

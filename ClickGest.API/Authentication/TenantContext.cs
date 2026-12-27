@@ -9,6 +9,7 @@ namespace ClickGest.API.Authentication
     /// </summary>
     public sealed class TenantContext : ITenantContext
     {
+        public bool IsPlatformSession { get; private set; }
         public bool IsResolved { get; private set; }
         public Guid UserId { get; private set; }
         public Guid TenantId { get; private set; }
@@ -17,6 +18,14 @@ namespace ClickGest.API.Authentication
         public string RoleName { get; private set; } = string.Empty;
         public string Email { get; private set; } = string.Empty;
         public IReadOnlyCollection<string> Permissions { get; private set; } = Array.Empty<string>();
+
+        public void ResolvePlatform(Guid userId, Guid sessionId, string email)
+        {
+            UserId = userId;
+            SessionId = sessionId;
+            Email = email;
+            IsPlatformSession = true;
+        }
 
         public void Resolve(
             Guid userId,

@@ -14,11 +14,12 @@ public sealed class PlatformAccessHandler(AuthSession session) : AuthorizationHa
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, PlatformAccessRequirement requirement)
     {
         if (context.User.Identity?.IsAuthenticated != true ||
+            context.User.FindFirst("session_scope")?.Value != "platform" ||
             !Guid.TryParse(context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId) ||
-            session.User?.Id != userId || session.Tenant?.Id is not Guid tenantId)
+            session.User?.Id != userId || !session.IsPlatformSession || session.Tenant is not null)
             return;
 
-        if (await session.CheckPlatformAccessAsync(userId, tenantId))
+        if (await session.CheckPlatformAccessAsync(userId))
             context.Succeed(requirement);
     }
 }

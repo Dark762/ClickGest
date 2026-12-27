@@ -15,7 +15,7 @@
             <span class="cg-dashboard-avatar" aria-hidden="true">@Initials</span>
             <div class="cg-dashboard-account-name">
                 <strong>@(Session.User?.FullName ?? "Mi cuenta")</strong>
-                <span>@RoleDisplay.Label(Session.Tenant?.RoleName)</span>
+                <span>@(Session.IsPlatformSession ? "Administrador SaaS" : RoleDisplay.Label(Session.Tenant?.RoleName))</span>
             </div>
             <button type="button" class="cg-dashboard-logout" @onclick="Logout" disabled="@loggingOut">
                 <MudIcon Icon="@Icons.Material.Filled.Logout" Size="Size.Small" />
@@ -36,15 +36,15 @@
                 <span>Inicio</span>
             </div>
             <h1 id="cg-dashboard-title">@(FirstName is { Length: > 0 } ? $"¡Bienvenido, {FirstName}!" : "¡Bienvenido a ClickGest!")</h1>
-            <p>Gestiona tu empresa desde un solo lugar.</p>
+            <p>@(Session.IsPlatformSession ? "Administra ClickGest y sus suscripciones." : "Gestiona tu empresa desde un solo lugar.")</p>
         </div>
         <div class="cg-dashboard-company">
             <div class="cg-dashboard-company-icon" aria-hidden="true">
                 <MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" />
             </div>
             <div class="cg-dashboard-company-details">
-                <span>Empresa actual</span>
-                <strong>@(Session.Tenant?.CommercialName ?? "Mi empresa")</strong>
+                <span>@(Session.IsPlatformSession ? "Ámbito" : "Empresa actual")</span>
+                <strong>@(Session.IsPlatformSession ? "Plataforma SaaS" : Session.Tenant?.CommercialName ?? "Mi empresa")</strong>
             </div>
         </div>
     </section>

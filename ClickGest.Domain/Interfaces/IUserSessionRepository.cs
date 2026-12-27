@@ -7,6 +7,8 @@ namespace ClickGest.Domain.Interfaces
     {
         Task AddAsync(UserSession session, IDbTransaction? transaction = null);
 
+        Task AuditPlatformSessionAsync(Guid userId, Guid sessionId, string action, IDbTransaction? transaction = null);
+
         Task<UserSession?> GetByRefreshTokenHashAsync(string refreshTokenHash);
 
         Task<UserSession?> GetActiveByIdAsync(Guid sessionId, Guid userId);
