@@ -1,58 +1,243 @@
 @page "/invitations/accept"
 @inject AuthSession Session
-@inject NavigationManager Nav
-@inject Microsoft.JSInterop.IJSRuntime JS
-@using Microsoft.JSInterop
+@inject IJSRuntime JS
+
 <PageTitle>Aceptar invitación | ClickGest</PageTitle>
+
 <AuthShell>
-    <div class="cg-auth-form">
-        <MudText Typo="Typo.h4">Únete a tu equipo</MudText>
-        <MudText Typo="Typo.body2">Si ya tienes una cuenta de ClickGest, utiliza tu contraseña actual. Si es tu primera vez, completa tu nombre y crea una contraseña.</MudText>
-        @if (!receivedFromLink)
+    <section class="cg-invite" aria-labelledby="invite-title">
+        @if (accepted)
         {
-            <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="token" Label="Código de invitación" Immediate="true" />
+            <div class="cg-invite-success" role="status">
+                <span class="cg-invite-symbol cg-invite-symbol-success" aria-hidden="true">
+                    <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Large" />
+                </span>
+                <h2 id="invite-title">¡Ya formas parte del equipo!</h2>
+                <p class="cg-subtitle">Tu invitación se ha aceptado correctamente. Inicia sesión para acceder a tu empresa.</p>
+                <MudButton FullWidth="true" Href="/login" Color="Color.Primary" Variant="Variant.Filled"
+                           Size="Size.Large" EndIcon="@Icons.Material.Filled.ArrowForward" Class="cg-primary">
+                    Iniciar sesión
+                </MudButton>
+            </div>
         }
         else
         {
-            <MudAlert Severity="Severity.Info">Invitación recibida. Completa tus datos para continuar.</MudAlert>
+            <header class="cg-invite-header">
+                <span class="cg-invite-symbol" aria-hidden="true">
+                    <MudIcon Icon="@Icons.Material.Filled.PersonAdd" Size="Size.Large" />
+                </span>
+                <h2 id="invite-title">Únete a tu equipo</h2>
+                <p class="cg-subtitle">Acepta tu invitación y empieza a trabajar con tu empresa en ClickGest.</p>
+            </header>
+
+            @if (loadingLink)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+            }
+            else
+            {
+                <form class="cg-invite-form" @onsubmit="Accept" @onsubmit:preventDefault novalidate>
+                    @if (receivedFromLink)
+                    {
+                        <div class="cg-invite-status" role="status">
+                            <span class="cg-invite-status-icon" aria-hidden="true">
+                                <MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Small" />
+                            </span>
+                            <div>
+                                <strong>Enlace de invitación recibido</strong>
+                                <p>Completa el formulario para aceptar el acceso.</p>
+                            </div>
+                            <button type="button" class="cg-invite-text-button cg-invite-change-code" disabled="@busy" @onclick="UseAnotherCode">Cambiar</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="cg-invite-code-field">
+                            <MudTextField T="string" @bind-Value="token" Label="Código de invitación"
+                                          Placeholder="Código recibido en tu invitación" Immediate="true"
+                                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.VpnKey"
+                                          Variant="Variant.Outlined" Disabled="@busy" MaxLength="80"
+                                          Error="@(attempted && !ValidToken)" ErrorText="Introduce un código válido de 64 caracteres." />
+                            <p class="cg-invite-field-help">Si tienes el enlace del correo, puedes volver a abrirlo directamente. Si ha caducado, solicita otra invitación al administrador.</p>
+                        </div>
+                    }
+
+                    <fieldset class="cg-invite-choice">
+                        <legend>¿Ya tienes una cuenta de ClickGest?</legend>
+                        <div class="cg-invite-options">
+                            <button type="button" class="@ModeClass(true)" aria-pressed="@(newAccount ? "true" : "false")"
+                                    disabled="@busy" @onclick="@(() => SelectMode(true))">
+                                <span class="cg-invite-option-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.PersonAdd" Size="Size.Small" /></span>
+                                <span>Crear cuenta</span>
+                                @if (newAccount) { <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Class="cg-invite-option-check" /> }
+                            </button>
+                            <button type="button" class="@ModeClass(false)" aria-pressed="@(!newAccount ? "true" : "false")"
+                                    disabled="@busy" @onclick="@(() => SelectMode(false))">
+                                <span class="cg-invite-option-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.Login" Size="Size.Small" /></span>
+                                <span>Ya tengo cuenta</span>
+                                @if (!newAccount) { <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Class="cg-invite-option-check" /> }
+                            </button>
+                        </div>
+                    </fieldset>
+
+                    <div class="cg-invite-fields">
+                        @if (newAccount || completeProfile)
+                        {
+                            <MudTextField T="string" @bind-Value="name" Label="Nombre completo"
+                                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Person"
+                                          Variant="Variant.Outlined" MaxLength="100" Immediate="true" Disabled="@busy"
+                                          Error="@(attempted && !ValidName)" ErrorText="Introduce tu nombre completo." />
+                        }
+                        <MudTextField T="string" @bind-Value="enteredSecret" Label="@(newAccount ? "Crea tu contraseña" : "Contraseña de tu cuenta")"
+                                      InputType="@(showPassword ? InputType.Text : InputType.Password)" Variant="Variant.Outlined"
+                                      Adornment="Adornment.End" AdornmentIcon="@(showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                      OnAdornmentClick="@(() => showPassword = !showPassword)"
+                                      AdornmentAriaLabel="@(showPassword ? "Ocultar contraseña" : "Mostrar contraseña")"
+                                      Immediate="true" Disabled="@busy" Error="@(attempted && !ValidPassword)" ErrorText="@PasswordError" />
+                        @if (newAccount)
+                        {
+                            <MudTextField T="string" @bind-Value="confirmation" Label="Confirmar contraseña"
+                                          InputType="@(showConfirmation ? InputType.Text : InputType.Password)" Variant="Variant.Outlined"
+                                          Adornment="Adornment.End" AdornmentIcon="@(showConfirmation ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                          OnAdornmentClick="@(() => showConfirmation = !showConfirmation)"
+                                          AdornmentAriaLabel="@(showConfirmation ? "Ocultar confirmación" : "Mostrar confirmación")"
+                                          Immediate="true" Disabled="@busy"
+                                          Error="@((attempted || !string.IsNullOrEmpty(confirmation)) && !ValidConfirmation)"
+                                          ErrorText="@(string.IsNullOrEmpty(confirmation) ? "Confirma tu contraseña." : "Las contraseñas no coinciden.")" />
+                            <div class="cg-invite-password-hints">
+                                <span class="@HintClass(ValidPassword)">
+                                    <MudIcon Icon="@(ValidPassword ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Info)" Size="Size.Small" />
+                                    Mínimo 8 caracteres
+                                </span>
+                                @if (!string.IsNullOrEmpty(confirmation) && ValidConfirmation)
+                                {
+                                    <span class="cg-invite-hint cg-invite-hint-good"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /> Las contraseñas coinciden</span>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="cg-invite-existing-help">
+                                <button type="button" class="cg-invite-text-button" disabled="@busy" @onclick="ToggleProfile">
+                                    @(completeProfile ? "Ya tengo mi nombre registrado" : "Aún no he completado mi perfil")
+                                </button>
+                                <MudLink Href="/account/recovery">¿Olvidaste tu contraseña?</MudLink>
+                            </div>
+                        }
+                    </div>
+
+                    @if (error is not null)
+                    {
+                        <MudAlert Severity="Severity.Error" role="alert">@error</MudAlert>
+                    }
+                    <MudButton FullWidth="true" ButtonType="ButtonType.Submit" Disabled="@busy"
+                               Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-primary cg-invite-submit"
+                               EndIcon="@(busy ? null : Icons.Material.Filled.ArrowForward)">
+                        @if (busy)
+                        {
+                            <MudProgressCircular Indeterminate="true" Size="Size.Small" Class="mr-2" />
+                            <span>Aceptando invitación…</span>
+                        }
+                        else
+                        {
+                            @(newAccount ? "Crear cuenta y aceptar" : "Aceptar invitación")
+                        }
+                    </MudButton>
+                </form>
+            }
+            <footer class="cg-invite-footer">
+                <MudLink Href="/login"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Volver al inicio de sesión</MudLink>
+            </footer>
         }
-        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="name" Label="Nombre completo (solo nuevas cuentas)" MaxLength="100" />
-        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="enteredSecret" Label="Contraseña" InputType="InputType.Password" Immediate="true" />
-        <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="confirmation" Label="Confirmar contraseña" InputType="InputType.Password" Immediate="true"
-                      Error="@(!string.IsNullOrEmpty(confirmation) && confirmation != enteredSecret)" ErrorText="Las contraseñas no coinciden."/>
-        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy || !Valid)" OnClick="Accept">Aceptar invitación</MudButton>
-        @if(error is not null){<MudAlert Severity="Severity.Error">@error</MudAlert>}
-        <MudButton Href="/login">Volver a iniciar sesión</MudButton>
-    </div>
+    </section>
 </AuthShell>
+
 @code {
-    private string token="",enteredSecret="",confirmation="",name="";
-    private bool busy, receivedFromLink;
+    private string token = "", enteredSecret = "", confirmation = "", name = "";
+    private bool loadingLink = true, receivedFromLink, newAccount = true, completeProfile, attempted, busy, accepted, showPassword, showConfirmation;
     private string? error;
-    private bool Valid => !string.IsNullOrWhiteSpace(token) && token.Trim().Length == 64 && token.Trim().All(Uri.IsHexDigit) && enteredSecret is { Length: >= 8 } && enteredSecret == confirmation;
+
+    private bool ValidToken => !string.IsNullOrWhiteSpace(token) && token.Trim().Length == 64 && token.Trim().All(Uri.IsHexDigit);
+    private bool ValidName => !(newAccount || completeProfile) || (!string.IsNullOrWhiteSpace(name) && name.Trim().Length <= 100);
+    private bool ValidPassword => !string.IsNullOrWhiteSpace(enteredSecret) && enteredSecret.Length >= 8 && System.Text.Encoding.UTF8.GetByteCount(enteredSecret) <= 72;
+    private string PasswordError => string.IsNullOrEmpty(enteredSecret) ? "Introduce tu contraseña."
+        : System.Text.Encoding.UTF8.GetByteCount(enteredSecret) > 72 ? "La contraseña supera el tamaño máximo permitido." : "Utiliza al menos 8 caracteres.";
+    private bool ValidConfirmation => !newAccount || (!string.IsNullOrEmpty(confirmation) && string.Equals(enteredSecret, confirmation, StringComparison.Ordinal));
+
+    private string ModeClass(bool create) => newAccount == create ? "cg-invite-option cg-invite-option-active" : "cg-invite-option";
+    private static string HintClass(bool valid) => valid ? "cg-invite-hint cg-invite-hint-good" : "cg-invite-hint";
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
         try
         {
             var received = await JS.InvokeAsync<string?>("clickgestInvitation.takeToken");
-            if (!string.IsNullOrEmpty(received)) { token = received; receivedFromLink = true; StateHasChanged(); }
+            if (received is { Length: 64 } && received.All(Uri.IsHexDigit))
+            {
+                token = received;
+                receivedFromLink = true;
+            }
         }
-        catch (JSException) { /* Native or older web host: manual code entry remains available. */ }
+        catch (JSException) { /* Native or older web host: manual entry is available. */ }
         catch (InvalidOperationException) { }
+        finally
+        {
+            loadingLink = false;
+            StateHasChanged();
+        }
     }
+
+    private void SelectMode(bool create)
+    {
+        if (busy || newAccount == create) return;
+        newAccount = create;
+        completeProfile = false;
+        enteredSecret = confirmation = name = "";
+        showPassword = showConfirmation = attempted = false;
+        error = null;
+    }
+
+    private void ToggleProfile()
+    {
+        if (busy) return;
+        completeProfile = !completeProfile;
+        if (!completeProfile) name = "";
+        attempted = false;
+        error = null;
+    }
+
+    private void UseAnotherCode()
+    {
+        if (busy) return;
+        token = enteredSecret = confirmation = name = "";
+        receivedFromLink = attempted = showPassword = showConfirmation = false;
+        error = null;
+    }
+
     private async Task Accept()
     {
-        if (busy || !Valid) return;
-        busy=true; error=null;
+        if (busy || loadingLink || accepted) return;
+        attempted = true;
+        error = null;
+        if (!ValidToken || !ValidName || !ValidPassword || !ValidConfirmation) return;
+        busy = true;
         try
         {
-            await Session.AcceptInvitationAsync(token.Trim(),enteredSecret,name);
-            token=enteredSecret=confirmation="";
+            await Session.AcceptInvitationAsync(token.Trim(), enteredSecret, newAccount || completeProfile ? name.Trim() : null);
+            token = enteredSecret = confirmation = name = "";
+            showPassword = showConfirmation = false;
             try { await Session.LogoutAsync(); } catch { }
-            Nav.NavigateTo("/login");
+            accepted = true;
         }
-        catch { error="No se pudo aceptar la invitación. Comprueba el código, la contraseña y su vigencia."; }
-        finally { busy=false; }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con ClickGest. Comprueba tu conexión e inténtalo de nuevo.";
+        }
+        catch
+        {
+            error = "No se pudo aceptar la invitación. Comprueba la contraseña y el código. Si el enlace ya no es válido, solicita otro al administrador.";
+        }
+        finally { busy = false; }
     }
 }
