@@ -346,6 +346,72 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     }
 
     [Fact]
+    public async Task InvitationCapacityIsCheckedBeforeMailAndValidLinksCanBeRetried()
+    {
+        await using var factory = Factory();
+        using var anon = factory.CreateClient();
+        var ownerPassword = TestCredential();
+        await Register(anon, "INV-CAPACITY", "inv-capacity@example.com", ownerPassword);
+        using var owner = factory.CreateClient();
+        var login = await Login(anon, "inv-capacity@example.com", ownerPassword);
+        Authenticate(owner, login);
+        var catalog = await owner.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
+        var employee = Assert.Single(catalog!.Roles, r => r.TemplateCode == "employee");
+        const string endpoint = "/api/tenant/admin/invitations";
+        const string email = "capacity-recipient@example.com";
+        var body = new { Email = email, RoleId = employee.Id };
+        await using var c = new NpgsqlConnection(db.ConnectionString);
+        Assert.Equal("trial", await c.ExecuteScalarAsync<string>("SELECT plan_id FROM Management.customers WHERE contact_email='inv-capacity@example.com'"));
+
+        using var full = await owner.PostAsJsonAsync(endpoint, body);
+        Assert.Equal(HttpStatusCode.Conflict, full.StatusCode);
+        Assert.Contains("invitation_capacity_reached", await full.Content.ReadAsStringAsync());
+        Assert.False(mail.Messages.ContainsKey(email));
+        Assert.Equal(0, await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.user_invitations WHERE email=@email", new { email }));
+
+        await c.ExecuteAsync("UPDATE Management.customers SET plan_id='basic' WHERE contact_email='inv-capacity@example.com'");
+        // The last available seat is reserved atomically even if requests arrive together.
+        var bodies = new[] { body, new { Email = "capacity-other@example.com", RoleId = employee.Id } };
+        var results = await Task.WhenAll(bodies.Select(b => owner.PostAsJsonAsync(endpoint, b)));
+        Assert.Single(results, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
+        var winner = results[0].StatusCode == HttpStatusCode.Created ? 0 : 1;
+        var issued = (await results[winner].Content.ReadFromJsonAsync<InvitationSent>())!;
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"{endpoint}/{issued.Id}")).StatusCode);
+        foreach (var result in results) result.Dispose();
+
+        // Cancellation releases the reservation and permits another invitation.
+        Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync(endpoint, body)).StatusCode);
+        var code = mail.Messages[email].Code;
+        var token = new { Token = code };
+        Assert.True((await Preview(anon, code)).RequiresNewAccount);
+
+        // A plan change after delivery does not invalidate or consume the token.
+        await c.ExecuteAsync("UPDATE Management.customers SET plan_id='trial' WHERE contact_email='inv-capacity@example.com'");
+        using var blocked = await anon.PostAsJsonAsync(endpoint + "/preview", token);
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+        Assert.True(blocked.Headers.CacheControl?.NoStore == true);
+        var problem = await blocked.Content.ReadAsStringAsync();
+        Assert.Contains("invitation_capacity_reached", problem);
+        Assert.DoesNotContain(email, problem);
+        Assert.DoesNotContain(code, problem);
+        var acceptance = new Acceptance(code, TestCredential(), "Capacity recipient");
+        Assert.Equal(HttpStatusCode.Conflict, (await anon.PostAsJsonAsync(endpoint + "/accept", acceptance)).StatusCode);
+        Assert.Equal(0, await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.users WHERE email=@email", new { email }));
+        Assert.Equal("PENDING", await c.ExecuteScalarAsync<string>("SELECT status_id FROM Security.user_invitations WHERE email=@email ORDER BY created_at DESC LIMIT 1", new { email }));
+
+        await c.ExecuteAsync("UPDATE Management.customers SET plan_id='basic',trial_end_date=now()-interval '1 minute' WHERE contact_email='inv-capacity@example.com'");
+        using var inactive = await anon.PostAsJsonAsync(endpoint + "/preview", token);
+        Assert.Equal(HttpStatusCode.Conflict, inactive.StatusCode);
+        Assert.Contains("invitation_subscription_unavailable", await inactive.Content.ReadAsStringAsync());
+        await c.ExecuteAsync("UPDATE Management.customers SET trial_end_date=now()+interval '1 day' WHERE contact_email='inv-capacity@example.com'");
+
+        Assert.True((await Preview(anon, code)).RequiresNewAccount);
+        Assert.Equal(HttpStatusCode.NoContent, (await anon.PostAsJsonAsync(endpoint + "/accept", acceptance)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.PostAsJsonAsync(endpoint + "/preview", token)).StatusCode);
+    }
+
+    [Fact]
     public async Task DuplicateOnboardingDoesNotLeaveOrphans()
     {
         await using var factory = Factory();

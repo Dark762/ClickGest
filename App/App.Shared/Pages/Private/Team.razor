@@ -1,4 +1,5 @@
 @page "/admin/team"
+@using System.Net.Http.Json
 @attribute [Authorize]
 @inject AuthSession Session
 
@@ -562,6 +563,12 @@
         try
         {
             using var response = await Session.SendAsync(HttpMethod.Post, "api/tenant/admin/invitations", new { Email = email.Trim(), RoleId = inviteRoleId!.Value });
+            if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+            {
+                var problem = await response.Content.ReadFromJsonAsync<InvitationProblem>();
+                error = (problem ?? new InvitationProblem(null)).SenderMessage;
+                return;
+            }
             if (response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable)
             {
                 await Load();
