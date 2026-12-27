@@ -40,6 +40,7 @@
     function paint() {
         document.documentElement.dataset.cgTheme = state.mode === 'system' ? (media.matches ? 'dark' : 'light') : state.mode;
         document.querySelectorAll('[data-cg-mode]').forEach(el => { el.value = state.mode; });
+        document.querySelectorAll('[data-cg-theme-option]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.cgThemeOption === state.mode)));
     }
     async function activate(key) {
         if (scope !== key || !memory.has(key)) {
@@ -51,6 +52,15 @@
         paint(); return { ...state };
     }
     globalThis.clickgestAppearance = {
+        // Informational hints only; no raw UA, fingerprint or location is transmitted.
+        device: () => {
+            const ua = navigator.userAgent || '';
+            const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1) ? 'iOS' :
+                /Windows/i.test(ua) ? 'Windows' : /Macintosh|Mac OS/i.test(ua) ? 'macOS' : /Linux/i.test(ua) ? 'Linux' : null;
+            const browser = /Edg(?:A|iOS)?\//i.test(ua) ? 'Edge' : /OPR\/|Opera/i.test(ua) ? 'Opera' :
+                /Firefox\/|FxiOS\//i.test(ua) ? 'Firefox' : /Chrome\/|CriOS\//i.test(ua) ? 'Chrome' : /Safari\//i.test(ua) ? 'Safari' : null;
+            return { os, browser };
+        },
         activate: key => queue(() => activate(key)),
         snapshot: key => queue(async () => { if (scope !== key) await activate(key); paint(); return { ...state, dark: document.documentElement.dataset.cgTheme === 'dark' }; }),
         accept: (key, stamp, mode) => queue(async () => {
@@ -58,14 +68,20 @@
             state = { mode, pending: false, stamp }; await write(key, state); await write(key.split(':')[0] + ':guest', {mode, pending:false, stamp:''}); paint();
         })
     };
-    document.addEventListener('change', event => {
-        if (!event.target.matches('[data-cg-mode]') || !valid(event.target.value)) return;
-        const mode = event.target.value;
+    function choose(mode) {
+        if (!valid(mode)) return;
         queue(async () => {
             state = { mode, pending: !scope.endsWith(':guest'), stamp: globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random() };
             paint(); await write(scope, state);
             if (!scope.endsWith(':guest')) await write(scope.split(':')[0] + ':guest', {mode, pending:false, stamp:''});
         });
+    }
+    document.addEventListener('change', event => {
+        if (event.target.matches('[data-cg-mode]')) choose(event.target.value);
+    });
+    document.addEventListener('click', event => {
+        const option = event.target.closest('[data-cg-theme-option]');
+        if (option) choose(option.dataset.cgThemeOption);
     });
     const connection = () => {
         document.documentElement.dataset.cgNetwork = navigator.onLine ? 'online' : 'offline';

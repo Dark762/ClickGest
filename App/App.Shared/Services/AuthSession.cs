@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using Microsoft.JSInterop;
 
 namespace App.Shared.Services;
 
@@ -57,10 +58,11 @@ public interface IWebSessionBinding
     Task EstablishAsync(AuthSessionSnapshot state);
     void Invalidate(AuthSessionSnapshot state);
 }
-public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessionBinding? web = null)
+public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessionBinding? web = null, AppearancePlatform? platform = null, IJSRuntime? js = null)
     : AuthenticationStateProvider, IHostEnvironmentAuthenticationStateProvider
 {
-    private sealed record LoginPayload(string Email, string Password, Guid? TenantId, bool CompanyAccess);
+    private sealed record LoginPayload(string Email, string Password, Guid? TenantId, bool CompanyAccess, string? ClientPlatform, string? ClientOs, string? ClientBrowser);
+    private sealed record ClientDevice(string? Os, string? Browser);
     private sealed record InvitePayload(string Token, string Password, string? FullName);
     private static readonly AuthenticationState Anonymous = new(new ClaimsPrincipal(new ClaimsIdentity()));
     private AuthSessionSnapshot state = new();
@@ -189,7 +191,16 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
         var gate = await LockSessionAsync();
         try
         {
-            using var response = await http.PostAsJsonAsync("api/auth/login", new LoginPayload(email, password, tenantId, companyAccess));
+            ClientDevice? device = null;
+            if (platform?.Name == "web" && js is not null)
+            {
+                try { device = await js.InvokeAsync<ClientDevice>("clickgestAppearance.device"); }
+                catch (JSException) { }
+                catch (InvalidOperationException) { }
+                catch (OperationCanceledException) { }
+            }
+            using var response = await http.PostAsJsonAsync("api/auth/login", new LoginPayload(email, password, tenantId, companyAccess,
+                platform?.Name, device?.Os ?? platform?.OperatingSystem, device?.Browser));
             if (!response.IsSuccessStatusCode) throw new InvalidOperationException("No se pudo iniciar sesión. Comprueba tus datos y el acceso a la empresa.");
             var reply = await response.Content.ReadFromJsonAsync<AuthReply>() ?? throw new InvalidOperationException("Respuesta no válida.");
             if (reply.RequiresOnboarding)

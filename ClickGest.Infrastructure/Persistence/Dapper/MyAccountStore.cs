@@ -36,17 +36,33 @@ public sealed class MyAccountStore(IDbConnectionFactory factory, IUnitOfWork uow
     {
         using var c = await factory.CreateConnectionAsync();
         return (await c.QueryAsync<MySession>("""
-            SELECT id AS Id,created_at AS CreatedAt,refresh_token_expires_at AS ExpiresAt,(id=@current) AS Current
+            SELECT COALESCE(session_family_id,id) AS Id,created_at AS CreatedAt,refresh_token_expires_at AS ExpiresAt,(id=@current) AS Current,
+                client_platform AS ClientPlatform,client_os AS ClientOs,client_browser AS ClientBrowser,session_started_at AS StartedAt
             FROM Security.user_sessions WHERE user_id=@userId AND revoked_at IS NULL AND refresh_token_expires_at>now()
-            ORDER BY created_at DESC LIMIT 100
+            ORDER BY (id=@current) DESC, created_at DESC
             """, new { userId, current })).ToArray();
     }
     public async Task<bool> RevokeSessionAsync(Guid userId, Guid id)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
-        if (await c.ExecuteAsync("UPDATE Security.user_sessions SET revoked_at=now() WHERE id=@id AND user_id=@userId AND revoked_at IS NULL", new { id, userId }, tx) != 1) return false;
+        await c.ExecuteAsync(SessionLock, new { userId }, tx);
+        if (await c.ExecuteAsync("UPDATE Security.user_sessions SET revoked_at=now(),closed_by_user=true WHERE COALESCE(session_family_id,id)=@id AND user_id=@userId AND revoked_at IS NULL", new { id, userId }, tx) == 0) return false;
         await c.ExecuteAsync("INSERT INTO Security.account_events(user_id,action) VALUES(@userId,'session_revoked')", new { userId }, tx);
         tx.Commit(); return true;
+    }
+    private const string SessionLock = "SELECT pg_advisory_xact_lock(hashtextextended(CAST(@userId AS text), 1415))";
+    public async Task<int> RevokeOtherSessionsAsync(Guid userId, Guid current)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        await c.ExecuteAsync(SessionLock,new {userId},tx);
+        var family=await c.QuerySingleOrDefaultAsync<Guid?>("SELECT COALESCE(session_family_id,id) FROM Security.user_sessions WHERE id=@current AND user_id=@userId",new {userId,current},tx);
+        if(family is null) return 0;
+        var count=await c.ExecuteAsync("""
+            UPDATE Security.user_sessions SET revoked_at=now(),closed_by_user=true
+            WHERE user_id=@userId AND COALESCE(session_family_id,id)<>@family AND revoked_at IS NULL
+            """,new {userId,family},tx);
+        if(count>0) await c.ExecuteAsync("INSERT INTO Security.account_events(user_id,action) VALUES(@userId,'other_sessions_revoked')",new {userId},tx);
+        tx.Commit();return count;
     }
     private const string CompanyAccess = """
         SELECT t.id AS Id,t.commercial_name AS Name,t.legal_name AS LegalName,t.address AS Address,

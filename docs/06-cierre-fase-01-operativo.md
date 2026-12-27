@@ -11,7 +11,7 @@
    una base existente:
    `pwsh -File scripts/postgres-backup.ps1 -Action restore -File C:\backups\clickgest.dump -RestoreDatabase clickgest_restore_fase01`
 4. Apunta la conexión de API a esa copia y ejecuta `dotnet run --project ClickGest.API -- --cg-migrate`.
-   Repite: debe informar 0 nuevas migraciones. Verifica Security.schema_migrations (0001–0014).
+   Repite: debe informar 0 nuevas migraciones. Verifica Security.schema_migrations (0001–0015).
    Si hay discrepancias, detenerse, no resetear la base. Solo aplica luego a tu BD real
    tras validar la copia y confirmar que el backup se puede restaurar.
 5. Arranca AppHost. Confirma los resultados con el checklist.
@@ -26,7 +26,6 @@
 | 2 | Cuenta A no ve sesiones o empresas de cuenta B; acceso SaaS exclusivo | Pendiente |
 | 2 | Trial y Basic no crean segunda empresa; Premium permite hasta 5; reintento no duplica | Pendiente |
 | 2 | Cambiar empresa, pulsar F5 y verificar roles, preferencias e invitaciones por tenant | Pendiente |
-| 2 | Mis empresas: grupos propio/invitado, cuota por suscripción, selección sin cambiar contexto, modales y pestañas, transferencia guiada, detalle móvil y modo oscuro | Pendiente |
 | 2 | Transferencia de propiedad: contraseña de ambas partes, código SMTP, cancelación, caducidad, aislamiento y revocación de sesiones | Pendiente |
 | 2 | Administrador: gestionar equipo y configuración sin transferir propiedad, asignar administradores ni acceder al SaaS | Pendiente |
 | 2 | Tras transferir, verificar que el titular conserva su suscripción y el nuevo propietario no recibe acceso a otras empresas | Pendiente |
@@ -50,3 +49,5 @@ El reinicio del servidor web invalida su registro en memoria: reautenticación d
 No se declara producción ni liberación fiscal. Pruebas MAUI y garantías de restauración
 requieren evidencia real, no solo compilación. No usar la ejecución de CI anterior para
 marcar el checklist del commit nuevo.
+
+- Mi cuenta: comprobar pestañas, edición, cambio de contraseña, identificación de nuevos accesos y revocación masiva conservando el acceso actual; comprobar que una renovación conserva el dispositivo y que la preferencia visual se sincroniza por plataforma. Los accesos anteriores pueden figurar sin identificar.

@@ -22,7 +22,9 @@ public static class MauiProgram
         builder.Services.AddMudServices();
         builder.Services.AddSingleton(new AppearancePlatform(
             DeviceInfo.Idiom == DeviceIdiom.Desktop || DeviceInfo.Platform == DevicePlatform.WinUI ||
-            DeviceInfo.Platform == DevicePlatform.MacCatalyst ? "desktop" : "mobile"));
+            DeviceInfo.Platform == DevicePlatform.MacCatalyst ? "desktop" : "mobile",
+            DeviceInfo.Platform == DevicePlatform.WinUI ? "Windows" : DeviceInfo.Platform == DevicePlatform.MacCatalyst ? "macOS" :
+            DeviceInfo.Platform == DevicePlatform.Android ? "Android" : DeviceInfo.Platform == DevicePlatform.iOS ? "iOS" : null));
 
         // Aspire injects ApiBaseUrl with the API endpoint when the app is launched from
         // the AppHost. Standalone runs fall back to the API launch profile port. The
@@ -36,7 +38,7 @@ public static class MauiProgram
         builder.Services.AddCascadingAuthenticationState();
         builder.Services.AddScoped<ISessionStore, App.Mobile.MauiSessionStore>();
         builder.Services.AddHttpClient("ClickGest", client => client.BaseAddress = new Uri(apiBaseUrl));
-        builder.Services.AddScoped(sp => new AuthSession(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ClickGest"), sp.GetRequiredService<ISessionStore>()));
+        builder.Services.AddScoped(sp => new AuthSession(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ClickGest"), sp.GetRequiredService<ISessionStore>(), platform: sp.GetRequiredService<AppearancePlatform>()));
         builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<AuthSession>());
 
 #if DEBUG
