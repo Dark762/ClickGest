@@ -11,7 +11,7 @@
    una base existente:
    `pwsh -File scripts/postgres-backup.ps1 -Action restore -File C:\backups\clickgest.dump -RestoreDatabase clickgest_restore_fase01`
 4. Apunta la conexión de API a esa copia y ejecuta `dotnet run --project ClickGest.API -- --cg-migrate`.
-   Repite: debe informar 0 nuevas migraciones. Verifica Security.schema_migrations (0001–0013).
+   Repite: debe informar 0 nuevas migraciones. Verifica Security.schema_migrations (0001–0014).
    Si hay discrepancias, detenerse, no resetear la base. Solo aplica luego a tu BD real
    tras validar la copia y confirmar que el backup se puede restaurar.
 5. Arranca AppHost. Confirma los resultados con el checklist.
@@ -26,6 +26,9 @@
 | 2 | Cuenta A no ve sesiones o empresas de cuenta B; acceso SaaS exclusivo | Pendiente |
 | 2 | Trial y Basic no crean segunda empresa; Premium permite hasta 5; reintento no duplica | Pendiente |
 | 2 | Cambiar empresa, pulsar F5 y verificar roles, preferencias e invitaciones por tenant | Pendiente |
+| 2 | Transferencia de propiedad: contraseña de ambas partes, código SMTP, cancelación, caducidad, aislamiento y revocación de sesiones | Pendiente |
+| 2 | Administrador: gestionar equipo y configuración sin transferir propiedad, asignar administradores ni acceder al SaaS | Pendiente |
+| 2 | Tras transferir, verificar que el titular conserva su suscripción y el nuevo propietario no recibe acceso a otras empresas | Pendiente |
 | 3 | Solicitar cambio, aprobar manualmente, renovación, expiración, suspensión, downgrade | Pendiente |
 | 3 | Historial confirmado, alerta de próximo vencimiento, métricas globales | Pendiente |
 | 4 | Desconexión durante apariencia, reconexión y sincronización; API no disponible con Internet | Pendiente |

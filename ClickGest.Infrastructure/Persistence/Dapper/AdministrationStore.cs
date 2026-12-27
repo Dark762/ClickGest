@@ -20,6 +20,9 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         ON r.id=tu.role_id AND r.tenant_id=tu.tenant_id JOIN Security.users u ON u.id=tu.user_id
         WHERE tu.tenant_id=@TenantId AND tu.user_id=@Actor AND r.name='Owner' AND r.is_active AND u.is_active)
         """;
+    private static readonly string ManagerCheck = OwnerCheck.Replace("r.name='Owner'", "(r.name='Owner' OR r.template_code='administrator')");
+    private static Task<Guid?> LockTenant(IDbConnection c, IDbTransaction tx, Guid tenantId) =>
+        c.ExecuteScalarAsync<Guid?>("SELECT id FROM Management.tenants WHERE id=@TenantId FOR UPDATE", new { TenantId=tenantId }, tx);
     private static async Task Audit(IDbConnection c, IDbTransaction tx, Guid tenantId, Guid actor, string action, string entity, Guid id) =>
         await c.ExecuteAsync("""
             INSERT INTO Security.audit_logs(tenant_id,user_id,action_id,entity_name,entity_id)
@@ -32,7 +35,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         JOIN Security.roles r ON r.id=tu.role_id AND r.tenant_id=t.id
         JOIN Security.users u ON u.id=tu.user_id
         WHERE t.id=@TenantId AND c.billing_user_id=@Actor AND c.is_active AND u.is_active
-          AND u.email_verified_at IS NOT NULL AND r.name='Owner' AND r.is_active
+          AND u.email_verified_at IS NOT NULL AND r.is_active
         """;
     private const string BillingRequests = """
         SELECT q.id AS Id,q.target_plan_id AS TargetPlanId,q.status AS Status,q.monthly_price AS MonthlyPrice,
@@ -234,8 +237,11 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
     {
         using var c = await factory.CreateConnectionAsync();
         return (await c.QueryAsync<MemberDto>("""
-            SELECT u.id AS UserId,u.email,u.full_name,tu.role_id,r.name AS RoleName
+            SELECT u.id AS UserId,u.email,u.full_name,tu.role_id,r.name AS RoleName,
+                   COALESCE(c.billing_user_id=u.id,false) AS IsBillingHolder,
+                   COALESCE(u.is_active AND u.email_verified_at IS NOT NULL AND r.is_active AND r.name<>'Owner',false) AS IsEligibleForOwnership
             FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id
+            JOIN Management.tenants t ON t.id=tu.tenant_id JOIN Management.customers c ON c.id=t.customer_id
             LEFT JOIN Security.roles r ON r.id=tu.role_id AND r.tenant_id=tu.tenant_id
             WHERE tu.tenant_id=@TenantId ORDER BY u.email LIMIT 100
             """, new { TenantId = tenantId })).ToList();
@@ -295,7 +301,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         if (!RoleCatalog.IsValid(request)) return false;
         // Serialize edits/creation within the tenant, including case-insensitive duplicate checks.
         await c.ExecuteScalarAsync<Guid?>("SELECT id FROM Management.tenants WHERE id=@TenantId FOR UPDATE", new { TenantId = tenantId }, tx);
-        if (!await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return false;
+        if (!await c.ExecuteScalarAsync<bool>(ManagerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return false;
         if (await c.ExecuteScalarAsync<bool>("""
             SELECT EXISTS(SELECT 1 FROM Security.roles WHERE tenant_id=@TenantId
                 AND lower(btrim(name))=lower(@Name) AND (CAST(@RoleId AS uuid) IS NULL OR id<>@RoleId))
@@ -362,7 +368,9 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
     public async Task<InviteAttempt> InviteAsync(Guid tenantId, Guid actor, InviteRequest request)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
-        if (!await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return new(null, InvitationIssue.Invalid);
+        await LockTenant(c, tx, tenantId);
+        if (!await c.ExecuteScalarAsync<bool>(ManagerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return new(null, InvitationIssue.Invalid);
+        var owner = await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx);
         var max = await LockInvitationPlanAsync(c, tx, tenantId);
         if (max is null) return new(null, InvitationIssue.SubscriptionUnavailable);
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
@@ -376,7 +384,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
             SELECT EXISTS(SELECT 1 FROM Security.user_invitations i WHERE i.tenant_id=@TenantId
                  AND lower(btrim(i.email))=@Email AND i.status_id='PENDING' AND i.expires_at>now())
             """, new { TenantId = tenantId, Email = normalizedEmail }, tx)) return new(null, InvitationIssue.AlreadyPending);
-        var roleValid = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.roles WHERE id=@RoleId AND tenant_id=@TenantId AND is_active AND name<>'Owner')", new { request.RoleId, TenantId = tenantId }, tx);
+        var roleValid = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.roles WHERE id=@RoleId AND tenant_id=@TenantId AND is_active AND name<>'Owner' AND (@Owner OR template_code IS DISTINCT FROM 'administrator'))", new { request.RoleId, TenantId = tenantId, Owner = owner }, tx);
         if (!roleValid) return new(null, InvitationIssue.Invalid);
         // A pending, unexpired invitation reserves a seat until acceptance, cancellation or expiry.
         if (max.Value > 0)
@@ -484,14 +492,17 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
     public async Task<bool> AssignRoleAsync(Guid tenantId, Guid actor, Guid userId, Guid roleId)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
-        if (!await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return false;
+        await LockTenant(c, tx, tenantId);
+        if (!await c.ExecuteScalarAsync<bool>(ManagerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return false;
+        var owner = await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx);
         var n = await c.ExecuteAsync("""
             UPDATE Security.tenant_users tu SET role_id=@RoleId
             FROM Security.roles old,Security.roles next
             WHERE tu.tenant_id=@TenantId AND tu.user_id=@UserId AND old.id=tu.role_id
               AND old.tenant_id=tu.tenant_id AND old.name<>'Owner' AND next.id=@RoleId
               AND next.tenant_id=tu.tenant_id AND next.is_active AND next.name<>'Owner' AND tu.role_id<>@RoleId
-            """, new { TenantId = tenantId, UserId = userId, RoleId = roleId }, tx);
+              AND (@Owner OR (old.template_code IS DISTINCT FROM 'administrator' AND next.template_code IS DISTINCT FROM 'administrator'))
+            """, new { TenantId = tenantId, UserId = userId, RoleId = roleId, Owner = owner }, tx);
         if (n == 0) return false;
         await c.ExecuteAsync("UPDATE Security.user_sessions SET revoked_at=now() WHERE tenant_id=@TenantId AND user_id=@UserId AND revoked_at IS NULL", new { TenantId = tenantId, UserId = userId }, tx);
         await Audit(c, tx, tenantId, actor, AuditActions.Update, "TenantUser", userId); tx.Commit(); return true;
@@ -499,21 +510,121 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
     public async Task<bool> RemoveMemberAsync(Guid tenantId, Guid actor, Guid userId)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
-        if (!await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return false;
+        await LockTenant(c, tx, tenantId);
+        if (!await c.ExecuteScalarAsync<bool>(ManagerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return false;
+        var owner = await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx);
         var n = await c.ExecuteAsync("""
             DELETE FROM Security.tenant_users tu USING Security.roles r
             WHERE tu.tenant_id=@TenantId AND tu.user_id=@UserId AND r.id=tu.role_id AND r.tenant_id=tu.tenant_id AND r.name<>'Owner'
-            """, new { TenantId = tenantId, UserId = userId }, tx);
+              AND (@Owner OR r.template_code IS DISTINCT FROM 'administrator')
+              AND NOT EXISTS(SELECT 1 FROM Management.tenants t JOIN Management.customers c ON c.id=t.customer_id WHERE t.id=tu.tenant_id AND c.billing_user_id=tu.user_id)
+            """, new { TenantId = tenantId, UserId = userId, Owner = owner }, tx);
         if (n == 0) return false;
         await c.ExecuteAsync("UPDATE Security.user_sessions SET revoked_at=now() WHERE tenant_id=@TenantId AND user_id=@UserId AND revoked_at IS NULL", new { TenantId = tenantId, UserId = userId }, tx);
+        await c.ExecuteAsync("UPDATE Security.ownership_transfers SET status='CANCELED',resolved_at=now() WHERE tenant_id=@TenantId AND recipient_id=@UserId AND status='PENDING'", new { TenantId=tenantId, UserId=userId }, tx);
         await Audit(c, tx, tenantId, actor, AuditActions.Delete, "TenantUser", userId); tx.Commit(); return true;
     }
     public async Task<bool> CancelInviteAsync(Guid tenantId, Guid actor, Guid inviteId)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();
-        if (!await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return false;
-        var n = await c.ExecuteAsync("UPDATE Security.user_invitations SET status_id='CANCELED' WHERE id=@Id AND tenant_id=@TenantId AND status_id='PENDING'", new { Id = inviteId, TenantId = tenantId }, tx);
+        await LockTenant(c, tx, tenantId);
+        if (!await c.ExecuteScalarAsync<bool>(ManagerCheck, new { TenantId = tenantId, Actor = actor }, tx)) return false;
+        var owner = await c.ExecuteScalarAsync<bool>(OwnerCheck, new { TenantId = tenantId, Actor = actor }, tx);
+        var n = await c.ExecuteAsync("UPDATE Security.user_invitations i SET status_id='CANCELED' FROM Security.roles r WHERE i.id=@Id AND i.tenant_id=@TenantId AND i.status_id='PENDING' AND r.id=i.role_id AND r.tenant_id=i.tenant_id AND (@Owner OR r.template_code IS DISTINCT FROM 'administrator')", new { Id = inviteId, TenantId = tenantId, Owner = owner }, tx);
         if (n == 0) return false;
         await Audit(c, tx, tenantId, actor, AuditActions.Update, "Invitation", inviteId); tx.Commit(); return true;
+    }
+
+    private const string EligibleMember = """
+        SELECT u.email FROM Security.tenant_users m JOIN Security.users u ON u.id=m.user_id
+        JOIN Security.roles r ON r.id=m.role_id AND r.tenant_id=m.tenant_id
+        WHERE m.tenant_id=@TenantId AND m.user_id=@Recipient AND u.is_active AND u.email_verified_at IS NOT NULL
+          AND r.is_active AND r.name<>'Owner'
+        """;
+
+    public async Task<OwnershipPending?> GetOwnershipAsync(Guid tenantId, Guid actor)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return await c.QuerySingleOrDefaultAsync<OwnershipPending>("""
+            SELECT q.id AS Id,o.full_name AS OwnerName,u.full_name AS RecipientName,q.expires_at AS ExpiresAt,
+                   (q.recipient_id=@Actor) AS CanAccept,(q.owner_id=@Actor OR q.recipient_id=@Actor) AS CanCancel
+            FROM Security.ownership_transfers q
+            JOIN Security.users o ON o.id=q.owner_id JOIN Security.users u ON u.id=q.recipient_id
+            WHERE q.tenant_id=@TenantId AND q.status='PENDING' AND q.expires_at>now() AND @Actor IN (q.owner_id,q.recipient_id)
+            """,new { TenantId=tenantId, Actor=actor });
+    }
+    private static Task<int> OwnerCount(IDbConnection c, IDbTransaction tx, Guid tenantId) =>
+        c.ExecuteScalarAsync<int>("""
+            SELECT count(*)::int FROM Security.tenant_users m JOIN Security.roles r ON r.id=m.role_id AND r.tenant_id=m.tenant_id
+            WHERE m.tenant_id=@TenantId AND r.name='Owner'
+            """,new { TenantId=tenantId },tx);
+
+    private async Task<bool> VerifyOwnershipPassword(IDbConnection c, IDbTransaction tx, Guid actor, string password)
+    {
+        var hash=await c.ExecuteScalarAsync<string?>("SELECT password_hash FROM Security.users WHERE id=@Actor AND is_active AND email_verified_at IS NOT NULL FOR UPDATE",new { Actor=actor },tx);
+        return hash is not null && passwords.Verify(password,hash);
+    }
+    public async Task<OwnershipDelivery?> RequestOwnershipAsync(Guid tenantId, Guid actor, OwnershipRequest request)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        await LockTenant(c,tx,tenantId);
+        if(actor==request.UserId || !await c.ExecuteScalarAsync<bool>(OwnerCheck,new { TenantId=tenantId, Actor=actor },tx)
+           || await OwnerCount(c,tx,tenantId)!=1 || !await VerifyOwnershipPassword(c,tx,actor,request.Password)) return null;
+        var email=await c.ExecuteScalarAsync<string?>(EligibleMember,new { TenantId=tenantId, Recipient=request.UserId },tx);
+        if(email is null)return null;
+        var id=Guid.NewGuid();var token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        await c.ExecuteAsync("""
+            UPDATE Security.ownership_transfers SET status='CANCELED',resolved_at=now() WHERE tenant_id=@TenantId AND status='PENDING';
+            INSERT INTO Security.ownership_transfers(id,tenant_id,owner_id,recipient_id,token_hash,expires_at)
+            VALUES(@Id,@TenantId,@Actor,@Recipient,@Hash,now()+interval '24 hours')
+            """,new { Id=id,TenantId=tenantId,Actor=actor,Recipient=request.UserId,Hash=Hash(token) },tx);
+        await Audit(c,tx,tenantId,actor,AuditActions.Create,"OwnershipTransfer",id);
+        tx.Commit();return new(id,email,token);
+    }
+
+    private sealed record TransferRow(Guid Id,Guid OwnerId);
+    public async Task<bool> AcceptOwnershipAsync(Guid tenantId, Guid actor, OwnershipAcceptance request)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        await LockTenant(c,tx,tenantId);
+        var transfer=await c.QuerySingleOrDefaultAsync<TransferRow>("""
+            SELECT id AS Id,owner_id AS OwnerId FROM Security.ownership_transfers
+            WHERE tenant_id=@TenantId AND recipient_id=@Actor AND token_hash=@Hash AND status='PENDING' AND expires_at>now()
+            FOR UPDATE
+            """,new { TenantId=tenantId,Actor=actor,Hash=Hash(request.Token) },tx);
+        if(transfer is null || await OwnerCount(c,tx,tenantId)!=1 ||
+           !await c.ExecuteScalarAsync<bool>(OwnerCheck,new { TenantId=tenantId,Actor=transfer.OwnerId },tx) ||
+           !await VerifyOwnershipPassword(c,tx,actor,request.Password) ||
+           await c.ExecuteScalarAsync<string?>(EligibleMember,new { TenantId=tenantId,Recipient=actor },tx) is null)return false;
+        var ownerRole=await c.ExecuteScalarAsync<Guid?>("SELECT id FROM Security.roles WHERE tenant_id=@TenantId AND name='Owner' AND is_active",new { TenantId=tenantId },tx);
+        var adminRole=await c.ExecuteScalarAsync<Guid?>("SELECT id FROM Security.roles WHERE tenant_id=@TenantId AND template_code='administrator' AND is_active",new { TenantId=tenantId },tx);
+        if(ownerRole is null||adminRole is null)return false;
+        // Both membership changes and session revocations commit atomically. Billing holder is untouched.
+        var changed=await c.ExecuteAsync("""
+            UPDATE Security.tenant_users SET role_id=CASE WHEN user_id=@Actor THEN @OwnerRole ELSE @AdminRole END
+            WHERE tenant_id=@TenantId AND user_id IN (@Actor,@OldOwner)
+            """,new { TenantId=tenantId,Actor=actor,OldOwner=transfer.OwnerId,OwnerRole=ownerRole,AdminRole=adminRole },tx);
+        if(changed!=2)return false;
+        await c.ExecuteAsync("""
+            UPDATE Security.ownership_transfers SET status='ACCEPTED',resolved_at=now() WHERE id=@Id;
+            UPDATE Security.user_sessions SET revoked_at=now() WHERE tenant_id=@TenantId AND user_id IN (@Actor,@OldOwner) AND revoked_at IS NULL;
+            INSERT INTO Security.audit_logs(tenant_id,user_id,action_id,entity_name,entity_id,old_values,new_values)
+            VALUES(@TenantId,@Actor,@Action,'OwnershipTransfer',@Id,CAST(@Before AS jsonb),CAST(@After AS jsonb))
+            """,new { transfer.Id,TenantId=tenantId,Actor=actor,OldOwner=transfer.OwnerId,Action=AuditActions.Update,
+                Before=JsonSerializer.Serialize(new { OwnerId=transfer.OwnerId }),After=JsonSerializer.Serialize(new { OwnerId=actor }) },tx);
+        tx.Commit();return true;
+    }
+
+    public async Task<bool> CancelOwnershipAsync(Guid tenantId, Guid actor, Guid id)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        await LockTenant(c,tx,tenantId);
+        var changed=await c.ExecuteAsync("""
+            UPDATE Security.ownership_transfers SET status='CANCELED',resolved_at=now()
+            WHERE id=@Id AND tenant_id=@TenantId AND status='PENDING' AND @Actor IN (owner_id,recipient_id)
+            """,new { Id=id,TenantId=tenantId,Actor=actor },tx);
+        if(changed!=1)return false;
+        await Audit(c,tx,tenantId,actor,AuditActions.Update,"OwnershipTransfer",id);
+        tx.Commit();return true;
     }
 }

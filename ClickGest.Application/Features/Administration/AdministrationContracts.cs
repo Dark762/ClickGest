@@ -1,6 +1,6 @@
 namespace ClickGest.Application.Features.Administration;
 
-public sealed record MemberDto(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName);
+public sealed record MemberDto(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName, bool IsBillingHolder, bool IsEligibleForOwnership);
 public sealed record InvitationDto(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
 public enum InvitationIssue { None, Invalid, SubscriptionUnavailable, CapacityReached, AlreadyMember, AlreadyPending }
 public sealed record InviteAttempt(InviteResult? Invitation, InvitationIssue Issue);
@@ -36,8 +36,17 @@ public sealed record BillingResolution(string Email, string PlanName);
 
 public sealed record PlatformMetrics(int Customers,int EnabledCustomers,int SuspendedCustomers,int TrialCustomers,int Companies,int Users,int ActiveSubscriptions,int PendingRequests,decimal EstimatedMonthly);
 
+public sealed record OwnershipRequest(Guid UserId, string Password);
+public sealed record OwnershipAcceptance(string Token, string Password);
+public sealed record OwnershipDelivery(Guid Id, string Email, string Token);
+public sealed record OwnershipPending(Guid Id, string OwnerName, string RecipientName, DateTime ExpiresAt, bool CanAccept, bool CanCancel);
+
 public interface IAdministrationStore
 {
+    Task<OwnershipPending?> GetOwnershipAsync(Guid tenantId, Guid actor);
+    Task<OwnershipDelivery?> RequestOwnershipAsync(Guid tenantId, Guid actor, OwnershipRequest request);
+    Task<bool> AcceptOwnershipAsync(Guid tenantId, Guid actor, OwnershipAcceptance request);
+    Task<bool> CancelOwnershipAsync(Guid tenantId, Guid actor, Guid id);
     Task<bool> IsBillingHolderAsync(Guid tenantId, Guid userId, bool restricted = false);
     Task<BillingOverview?> GetBillingAsync(Guid tenantId, Guid actor);
     Task<bool> RequestPlanAsync(Guid tenantId, Guid actor, string planId);

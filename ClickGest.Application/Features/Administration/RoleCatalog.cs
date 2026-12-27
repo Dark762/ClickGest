@@ -9,17 +9,17 @@ public static class RoleCatalog
     public static IReadOnlyList<RolePermissionDto> Permissions { get; } =
     [
         new(PermissionCodes.RolesRead, "Roles", "Consultar", "Ver los perfiles de acceso de la empresa.", true),
-        new(PermissionCodes.RolesManage, "Roles", "Gestionar", "Crear y modificar roles. Reservado al propietario.", false),
+        new(PermissionCodes.RolesManage, "Roles", "Gestionar", "Crear y modificar roles. Disponible en los perfiles estándar Propietario y Administrador.", false),
         new(PermissionCodes.UsersRead, "Equipo", "Consultar", "Consultar miembros e invitaciones de la empresa.", true),
-        new(PermissionCodes.UsersManage, "Equipo", "Gestionar", "Invitar, asignar roles y revocar accesos. Reservado al propietario.", false),
-        new(PermissionCodes.TenantManage, "Empresa", "Gestionar", "Configuración administrativa. Reservado al propietario.", false)
+        new(PermissionCodes.UsersManage, "Equipo", "Gestionar", "Invitar, asignar roles y revocar accesos. Disponible en los perfiles estándar Propietario y Administrador.", false),
+        new(PermissionCodes.TenantManage, "Empresa", "Gestionar", "Configuración administrativa. Disponible en los perfiles estándar Propietario y Administrador.", false)
     ];
     public static IReadOnlyList<FutureRoleDto> FutureRoles { get; } =
     [
         new("Comercial", "Clientes, presupuestos y ventas."),
         new("Almacén", "Productos, inventario y movimientos."),
         new("Compras", "Proveedores y pedidos de compra."),
-        new("Contabilidad", "Facturación y gestión financiera."),
+        new("Contabilidad", "Control económico y exportaciones; facturación fiscal en fases posteriores."),
         new("Cajero", "Cobros y operaciones de caja.")
     ];
     public static bool IsValid(CreateRoleRequest request) =>
