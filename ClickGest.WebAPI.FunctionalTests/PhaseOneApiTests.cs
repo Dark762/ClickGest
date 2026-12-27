@@ -20,7 +20,7 @@ namespace ClickGest.WebAPI.FunctionalTests;
 public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<IsolatedPostgres>
 {
     private sealed record Tenant(Guid Id, Guid RoleId);
-    private sealed record LoginResponse(string? AccessToken, string? RefreshToken, Tenant? Tenant, bool RequiresOnboarding = false, string? OnboardingToken = null);
+    private sealed record LoginResponse(string? AccessToken, string? RefreshToken, Tenant? Tenant, bool RequiresOnboarding = false, string? OnboardingToken = null, bool IsPlatformSession = false);
     private sealed record Business(string Name, string DocumentTypeId, string DocumentNumber, string CountryId = "ES");
     private sealed class CapturedMail : IAccountTokenDelivery
     {
@@ -34,7 +34,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         }
     }
     private readonly CapturedMail mail = new();
-    private sealed record LoginRequest(string Email, string Password, Guid? TenantId = null);
+    private sealed record LoginRequest(string Email, string Password, Guid? TenantId = null, bool CompanyAccess = false);
     private static string TestCredential() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16)) + "!a";
     private WebApplicationFactory<Program> Factory()
     {
@@ -128,18 +128,76 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         await using var c = new NpgsqlConnection(db.ConnectionString);
         Assert.False(await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.platform_admins a JOIN Security.users u ON u.id=a.user_id WHERE u.email=@email)", new { email }));
         await c.ExecuteAsync("INSERT INTO Security.platform_admins(user_id) SELECT id FROM Security.users WHERE email=@email", new { email });
-        using (var access = await owner.GetAsync(endpoint))
+        // Provisioning does not elevate an existing tenant-scoped session.
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(endpoint)).StatusCode);
+        using var platform = factory.CreateClient();
+        using var login = await anonymous.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, credential));
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var reply = await login.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.True(reply!.IsPlatformSession);
+        Assert.Null(reply.Tenant);
+        Authenticate(platform, reply);
+        using (var access = await platform.GetAsync(endpoint))
         {
             Assert.Equal(HttpStatusCode.NoContent, access.StatusCode);
             Assert.True(access.Headers.CacheControl?.NoStore == true);
         }
-        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/api/platform/customers")).StatusCode);
-
-        // A live session does not retain platform access after operator revocation.
+        Assert.Equal(HttpStatusCode.OK, (await platform.GetAsync("/api/platform/customers")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await platform.GetAsync("/api/tenant/admin/members")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await platform.GetAsync("/api/tenant/roles")).StatusCode);
+        // The admin can explicitly choose ERP mode, but is then subject to tenant subscription.
+        using var companyLogin = await anonymous.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, credential, CompanyAccess: true));
+        var company = await companyLogin.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(company!.Tenant);
+        Assert.False(company.IsPlatformSession);
+        await c.ExecuteAsync("UPDATE Management.customers SET status_id='canceled' WHERE contact_email=@email", new { email });
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/tenant/admin/members")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await platform.GetAsync("/api/platform/customers")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anonymous.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, credential, CompanyAccess: true))).StatusCode);
+        // Tenantless preferences and rotation are also independent of subscription.
+        Assert.Equal(HttpStatusCode.NoContent, (await platform.PutAsJsonAsync("/api/me/appearance/web", new { Mode = "dark" })).StatusCode);
+        Assert.Contains("dark", await platform.GetStringAsync("/api/me/appearance/web"));
+        Assert.Equal(HttpStatusCode.OK, (await platform.GetAsync("/api/auth/me")).StatusCode);
+        using var rotated = await anonymous.PostAsJsonAsync("/api/auth/refresh", new { reply.RefreshToken });
+        Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
+        var refreshed = (await rotated.Content.ReadFromJsonAsync<LoginResponse>())!;
+        Assert.True(refreshed.IsPlatformSession);
+        Assert.Null(refreshed.Tenant);
+        Authenticate(platform, refreshed);
+        Assert.Equal(HttpStatusCode.OK, (await platform.GetAsync("/api/platform/customers")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await platform.PostAsync("/api/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await platform.GetAsync(endpoint)).StatusCode);
+        // New login still works after expiration and revocation immediately kills the platform session.
+        var fresh = (await (await anonymous.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, credential))).Content.ReadFromJsonAsync<LoginResponse>())!;
+        Authenticate(platform, fresh);
         await c.ExecuteAsync("DELETE FROM Security.platform_admins WHERE user_id=(SELECT id FROM Security.users WHERE email=@email)", new { email });
-        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(endpoint)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/platform/customers")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/api/tenant/admin/members")).StatusCode);
+        await c.ExecuteAsync("INSERT INTO Security.platform_admins(user_id) SELECT id FROM Security.users WHERE email=@email", new { email });
+        Assert.Equal(HttpStatusCode.Unauthorized, (await platform.GetAsync(endpoint)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/auth/refresh", new { fresh.RefreshToken })).StatusCode);
+        Assert.True(await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.platform_audit a JOIN Security.users u ON u.id=a.user_id WHERE u.email=@email AND a.action='session-login' AND a.customer_id IS NULL AND a.session_id IS NOT NULL)", new { email }));
+    }
+
+    [Fact]
+    public async Task PlatformOperatorWithoutAnyTenantCanAuthenticate()
+    {
+        await using var factory = Factory();
+        using var anonymous = factory.CreateClient();
+        var email = "tenantless-operator@example.com";
+        var credential = TestCredential();
+        await VerifiedAccount(anonymous, email, credential);
+        await using var c = new NpgsqlConnection(db.ConnectionString);
+        await c.ExecuteAsync("INSERT INTO Security.platform_admins(user_id) SELECT id FROM Security.users WHERE email=@email", new { email });
+        using var response = await anonymous.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, credential));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var reply = (await response.Content.ReadFromJsonAsync<LoginResponse>())!;
+        Assert.True(reply.IsPlatformSession);
+        Assert.False(reply.RequiresOnboarding);
+        Assert.Null(reply.Tenant);
+        using var admin = factory.CreateClient();
+        Authenticate(admin, reply);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/platform/customers")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync("/api/tenant/admin/members")).StatusCode);
+        Assert.Equal(0, await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id WHERE u.email=@email", new { email }));
     }
 
     [Fact]

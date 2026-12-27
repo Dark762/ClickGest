@@ -1,4 +1,5 @@
 using ClickGest.Application.Common;
+using ClickGest.Application.Features.Administration;
 using ClickGest.Domain.Constants;
 using ClickGest.Domain.Entities;
 using ClickGest.Domain.Errors;
@@ -17,7 +18,8 @@ namespace ClickGest.Application.Features.Auth.Login
         string Password,
         Guid? TenantId = null,
         string? IpAddress = null,
-        string? UserAgent = null) : IRequest<Result<LoginResponse>>;
+        string? UserAgent = null,
+        bool CompanyAccess = false) : IRequest<Result<LoginResponse>>;
 
     public sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
     {
@@ -38,6 +40,7 @@ namespace ClickGest.Application.Features.Auth.Login
             BCrypt.Net.BCrypt.HashPassword("ClickGest.Dummy.Password", 12);
 
         private readonly IUnitOfWork _uow;
+        private readonly IAdministrationStore _administration;
         private readonly IPasswordHasher _hasher;
         private readonly ITokenService _tokens;
         private readonly TimeProvider _timeProvider;
@@ -48,9 +51,10 @@ namespace ClickGest.Application.Features.Auth.Login
             IUnitOfWork uow,
             IPasswordHasher hasher,
             ITokenService tokens,
-            TimeProvider timeProvider, Microsoft.Extensions.Logging.ILogger<LoginCommandHandler> logger, Microsoft.Extensions.Configuration.IConfiguration configuration)
+            TimeProvider timeProvider, Microsoft.Extensions.Logging.ILogger<LoginCommandHandler> logger, Microsoft.Extensions.Configuration.IConfiguration configuration, IAdministrationStore administration)
         {
             _uow = uow;
+            _administration = administration;
             _hasher = hasher;
             _tokens = tokens;
             _timeProvider = timeProvider;
@@ -73,6 +77,12 @@ namespace ClickGest.Application.Features.Auth.Login
                 Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(_logger, "Authentication failed");
                 return Result<LoginResponse>.Failure(AuthErrors.InvalidCredentials);
             }
+
+            // Explicit tenant selection or company mode always follows normal ERP checks.
+            // Only a verified, provisioned platform operator may receive a tenantless session.
+            if (!request.CompanyAccess && request.TenantId is null && user.EmailVerified &&
+                await _administration.IsPlatformAdminAsync(user.Id))
+                return await CreatePlatformSessionAsync(user, request);
 
             IReadOnlyList<TenantMembership> memberships =
                 await _uow.TenantUsers.GetMembershipsByUserIdAsync(user.Id);
@@ -187,6 +197,30 @@ namespace ClickGest.Application.Features.Auth.Login
                 userSummary,
                 new TenantSummary(selected.TenantId, selected.TenantName, roleId, selected.RoleName!, permissions),
                 Array.Empty<TenantOption>()));
+        }
+
+        private async Task<Result<LoginResponse>> CreatePlatformSessionAsync(UserCredentials user, LoginCommand request)
+        {
+            var now = _timeProvider.GetUtcNow();
+            var id = Guid.NewGuid();
+            var refresh = _tokens.CreateRefreshToken(now);
+            var access = _tokens.CreatePlatformAccessToken(id, user.Id, user.Email, user.FullName);
+            await _uow.BeginTransactionAsync();
+            try
+            {
+                await _uow.UserSessions.AddAsync(new UserSession
+                {
+                    Id = id, UserId = user.Id, TenantId = null, RefreshTokenHash = refresh.Hash,
+                    RefreshTokenExpiresAt = refresh.ExpiresAt, CreatedAt = now,
+                    IpAddress = Truncate(request.IpAddress, 64), UserAgent = Truncate(request.UserAgent, 512)
+                }, _uow.Transaction);
+                await _uow.UserSessions.AuditPlatformSessionAsync(user.Id, id, "session-login", _uow.Transaction);
+                await _uow.CommitAsync();
+            }
+            catch { await _uow.RollbackAsync(); throw; }
+            return Result<LoginResponse>.Success(new LoginResponse(false, access.Value, access.ExpiresAt,
+                refresh.Value, refresh.ExpiresAt, new(user.Id, user.Email, user.FullName), null,
+                Array.Empty<TenantOption>(), IsPlatformSession: true));
         }
 
         private static string? Truncate(string? value, int maxLength) =>

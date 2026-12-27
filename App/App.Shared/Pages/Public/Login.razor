@@ -1,9 +1,10 @@
 @page "/login"
+@page "/login/company"
 @inject AuthSession Session
 @inject NavigationManager Navigation
 
 <AuthShell>
-    <h2>Bienvenido a ClickGest</h2>
+    <h2>@(CompanyAccess ? "Accede a tu empresa" : "Bienvenido a ClickGest")</h2>
     <p class="cg-subtitle">Introduce tus credenciales para acceder.</p>
     <MudForm @ref="form">
         <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" Variant="Variant.Outlined" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Email" Required="true" Disabled="@busy" />
@@ -25,6 +26,7 @@
     <div class="cg-secondary"><MudLink Href="/invitations/accept">Aceptar invitación</MudLink><MudLink Href="/account/verification">Verificar correo</MudLink></div>
 </AuthShell>
 @code {
+    private bool CompanyAccess => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0] == "login/company";
     private MudForm? form;
     private string email="",enteredSecret="";
     private Guid? tenant;
@@ -38,9 +40,9 @@
         busy=true;error=null;
         try
         {
-            var reply=await Session.LoginAsync(email,enteredSecret,tenant);
+            var reply=await Session.LoginAsync(email,enteredSecret,tenant,CompanyAccess);
             if(reply.RequiresTenantSelection){options=reply.AvailableTenants;return;}
-            enteredSecret="";Navigation.NavigateTo(reply.RequiresOnboarding?"/onboarding":"/main");
+            enteredSecret="";Navigation.NavigateTo(reply.RequiresOnboarding?"/onboarding":reply.IsPlatformSession?"/admin/platform":"/main");
         }
         catch (HttpRequestException) { error="Sin conexión con el servidor. Vuelve a intentarlo cuando se restablezca.";enteredSecret=""; }
         catch { error="No se pudo iniciar sesión. Comprueba tus datos.";enteredSecret="";tenant=null;options=[]; }

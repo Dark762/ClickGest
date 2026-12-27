@@ -8,6 +8,8 @@ namespace ClickGest.Application.Common
     public interface ITenantContext
     {
         bool IsResolved { get; }
+        // A platform session has identity but no tenant or tenant permissions.
+        bool IsPlatformSession { get; }
         Guid UserId { get; }
         Guid TenantId { get; }
         Guid SessionId { get; }

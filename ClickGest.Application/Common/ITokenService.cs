@@ -15,6 +15,8 @@ namespace ClickGest.Application.Common
             Guid roleId,
             string roleName);
 
+        AccessToken CreatePlatformAccessToken(Guid sessionId, Guid userId, string email, string fullName);
+
         RefreshTokenSecret CreateRefreshToken(DateTimeOffset now);
 
         string HashRefreshToken(string token);

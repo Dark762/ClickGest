@@ -27,7 +27,7 @@ public sealed record AuthUser(Guid Id, string Email, string FullName);
 public sealed record AuthTenant(Guid Id, string CommercialName, Guid RoleId, string RoleName, string[] Permissions);
 public sealed record AuthTenantOption(Guid Id, string CommercialName, Guid RoleId, string RoleName);
 public sealed record AuthReply(bool RequiresTenantSelection, string? AccessToken, DateTimeOffset? AccessTokenExpiresAt,
-    string? RefreshToken, DateTimeOffset? RefreshTokenExpiresAt, AuthUser User, AuthTenant? Tenant, AuthTenantOption[] AvailableTenants, bool RequiresOnboarding = false, string? OnboardingToken = null);
+    string? RefreshToken, DateTimeOffset? RefreshTokenExpiresAt, AuthUser User, AuthTenant? Tenant, AuthTenantOption[] AvailableTenants, bool RequiresOnboarding = false, string? OnboardingToken = null, bool IsPlatformSession = false);
 
 public interface ISessionStore
 {
@@ -57,7 +57,7 @@ public interface IWebSessionBinding
 public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessionBinding? web = null)
     : AuthenticationStateProvider, IHostEnvironmentAuthenticationStateProvider
 {
-    private sealed record LoginPayload(string Email, string Password, Guid? TenantId);
+    private sealed record LoginPayload(string Email, string Password, Guid? TenantId, bool CompanyAccess);
     private sealed record InvitePayload(string Token, string Password, string? FullName);
     private static readonly AuthenticationState Anonymous = new(new ClaimsPrincipal(new ClaimsIdentity()));
     private AuthSessionSnapshot state = new();
@@ -92,14 +92,20 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
     private string? onboardingToken;
     public bool HasOnboarding => !string.IsNullOrEmpty(onboardingToken);
     private bool initialized;
+    public bool IsPlatformSession => current?.IsPlatformSession == true;
     public AuthTenant? Tenant => current?.Tenant;
     public AuthUser? User => current?.User;
     public bool Has(string permission) => current?.Tenant?.Permissions.Contains(permission, StringComparer.Ordinal) == true;
     private AuthenticationState State()
     {
-        if (!initialized || current?.Tenant is not { } tenant) return Anonymous;
-        var claims = new List<Claim> { new(ClaimTypes.Name, current.User.FullName), new(ClaimTypes.NameIdentifier, current.User.Id.ToString()), new(ClaimTypes.Role, tenant.RoleName) };
-        claims.AddRange(tenant.Permissions.Select(p => new Claim("permission", p)));
+        if (!initialized || current is null || (!current.IsPlatformSession && current.Tenant is null)) return Anonymous;
+        var claims = new List<Claim> { new(ClaimTypes.Name, current.User.FullName), new(ClaimTypes.NameIdentifier, current.User.Id.ToString()) };
+        if (current.IsPlatformSession) claims.Add(new Claim("session_scope", "platform"));
+        else if (current.Tenant is { } tenant)
+        {
+            claims.Add(new Claim(ClaimTypes.Role, tenant.RoleName));
+            claims.AddRange(tenant.Permissions.Select(p => new Claim("permission", p)));
+        }
         return new(new ClaimsPrincipal(new ClaimsIdentity(claims, "ClickGest", ClaimTypes.Name, ClaimTypes.Role)));
     }
     public override async Task<AuthenticationState> GetAuthenticationStateAsync()
@@ -144,7 +150,7 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
     }
     private async Task SetLocked(AuthReply reply, bool notify = true)
     {
-        if (reply.Tenant is null || string.IsNullOrEmpty(reply.AccessToken) || string.IsNullOrEmpty(reply.RefreshToken)) throw new InvalidOperationException("Sesión no válida.");
+        if ((reply.IsPlatformSession == (reply.Tenant is not null)) || string.IsNullOrEmpty(reply.AccessToken) || string.IsNullOrEmpty(reply.RefreshToken)) throw new InvalidOperationException("Sesión no válida.");
         await store.WriteAsync(reply.RefreshToken);
         onboardingToken = null; current = reply; initialized = true;
         if (notify) NotifyAuthenticationStateChanged(Task.FromResult(State()));
@@ -163,12 +169,12 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
         var reply = await response.Content.ReadFromJsonAsync<AuthReply>() ?? throw new InvalidOperationException();
         await SetLocked(reply); return true;
     }
-    public async Task<AuthReply> LoginAsync(string email, string password, Guid? tenantId)
+    public async Task<AuthReply> LoginAsync(string email, string password, Guid? tenantId, bool companyAccess = false)
     {
         var gate = await LockSessionAsync();
         try
         {
-            using var response = await http.PostAsJsonAsync("api/auth/login", new LoginPayload(email, password, tenantId));
+            using var response = await http.PostAsJsonAsync("api/auth/login", new LoginPayload(email, password, tenantId, companyAccess));
             if (!response.IsSuccessStatusCode) throw new InvalidOperationException("No se pudo iniciar sesión. Comprueba tus datos y el acceso a la empresa.");
             var reply = await response.Content.ReadFromJsonAsync<AuthReply>() ?? throw new InvalidOperationException("Respuesta no válida.");
             if (reply.RequiresOnboarding)
@@ -207,7 +213,7 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
         }
         finally { gate.Release(); }
     }
-    public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null, Guid? expectedUserId = null, Guid? expectedTenantId = null)
+    public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null, Guid? expectedUserId = null, Guid? expectedTenantId = null, bool? expectedPlatformSession = null)
     {
         var gate = await LockSessionAsync();
         try
@@ -215,7 +221,8 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
             await RestoreLocked();
             if (web is not null && !initialized) throw new HttpRequestException("No se pudo restaurar la sesión.");
             if ((expectedUserId.HasValue && current?.User.Id != expectedUserId) ||
-                (expectedTenantId.HasValue && current?.Tenant?.Id != expectedTenantId))
+                (expectedTenantId.HasValue && current?.Tenant?.Id != expectedTenantId) ||
+                (expectedPlatformSession.HasValue && current?.IsPlatformSession != expectedPlatformSession))
                 throw new InvalidOperationException("La identidad de la sesión cambió.");
             if (current?.AccessTokenExpiresAt <= DateTimeOffset.UtcNow.AddSeconds(40) && current?.RefreshToken is { } refresh) await RefreshLocked(refresh);
             if (current?.AccessToken is not { } access) throw new InvalidOperationException("Inicia sesión de nuevo.");
@@ -229,15 +236,15 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
     }
     // A tenant role (including Owner) never implies platform access.
     // Do not persist or infer this capability from tenant permissions.
-    public async Task<bool> CheckPlatformAccessAsync(Guid userId, Guid tenantId)
+    public async Task<bool> CheckPlatformAccessAsync(Guid userId)
     {
-        if (User?.Id != userId || Tenant?.Id != tenantId) return false;
+        if (User?.Id != userId || !IsPlatformSession || Tenant is not null) return false;
         try
         {
             using var response = await SendAsync(HttpMethod.Get, "api/platform/access",
-                expectedUserId: userId, expectedTenantId: tenantId);
+                expectedUserId: userId, expectedPlatformSession: true);
             return response.StatusCode == HttpStatusCode.NoContent
-                && User?.Id == userId && Tenant?.Id == tenantId;
+                && User?.Id == userId && IsPlatformSession && Tenant is null;
         }
         catch (HttpRequestException) { return false; }
         catch (OperationCanceledException) { return false; }

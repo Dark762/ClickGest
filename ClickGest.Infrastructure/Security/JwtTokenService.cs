@@ -30,6 +30,23 @@ namespace ClickGest.Infrastructure.Security
             Guid roleId,
             string roleName)
         {
+            return CreateToken(new Dictionary<string, object>
+            {
+                ["sub"] = userId.ToString(), ["email"] = email, ["name"] = fullName,
+                ["tenant_id"] = tenantId.ToString(), ["role_id"] = roleId.ToString(),
+                ["role"] = roleName, ["jti"] = sessionId.ToString()
+            });
+        }
+
+        public AccessToken CreatePlatformAccessToken(Guid sessionId, Guid userId, string email, string fullName) =>
+            CreateToken(new Dictionary<string, object>
+            {
+                ["sub"] = userId.ToString(), ["email"] = email, ["name"] = fullName,
+                ["session_scope"] = "platform", ["jti"] = sessionId.ToString()
+            });
+
+        private AccessToken CreateToken(Dictionary<string, object> claims)
+        {
             DateTimeOffset now = _timeProvider.GetUtcNow();
             DateTimeOffset expiresAt = now.AddMinutes(_options.AccessTokenMinutes);
 
@@ -41,16 +58,7 @@ namespace ClickGest.Infrastructure.Security
                 NotBefore = now.UtcDateTime,
                 Expires = expiresAt.UtcDateTime,
                 SigningCredentials = new SigningCredentials(_signingKey, SecurityAlgorithms.HmacSha256),
-                Claims = new Dictionary<string, object>
-                {
-                    ["sub"] = userId.ToString(),
-                    ["email"] = email,
-                    ["name"] = fullName,
-                    ["tenant_id"] = tenantId.ToString(),
-                    ["role_id"] = roleId.ToString(),
-                    ["role"] = roleName,
-                    ["jti"] = sessionId.ToString()
-                }
+                Claims = claims
             };
 
             string token = _handler.CreateToken(descriptor);

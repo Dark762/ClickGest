@@ -61,16 +61,28 @@ public sealed class PlatformUiAuthorizationTests
         Assert.False(await Allowed(principal));
         Assert.True(session.Has("users.read"));
         api.AccessStatus = HttpStatusCode.NoContent;
+        Assert.False(await Allowed(principal));
+        Assert.Equal(0, api.AccessRequests);
+
+        var platformReply = reply with { Tenant = null, IsPlatformSession = true };
+        using var platformApi = new ApiStub(platformReply) { AccessStatus = HttpStatusCode.NoContent };
+        using var platformHttp = new HttpClient(platformApi) { BaseAddress = new Uri("https://clickgest.test/") };
+        session = new AuthSession(platformHttp, new VolatileSessionStore());
+        await session.LoginAsync(user.Email, "fixture-only", null);
+        principal = (await session.GetAuthenticationStateAsync()).User;
+        handler = new PlatformAccessHandler(session);
+        Assert.False(session.Has("users.read"));
+        Assert.Null(session.Tenant);
         Assert.True(await Allowed(principal));
-        api.AccessStatus = HttpStatusCode.Forbidden;
+        platformApi.AccessStatus = HttpStatusCode.Forbidden;
         Assert.False(await Allowed(principal));
-        api.AccessStatus = HttpStatusCode.NoContent;
-        api.Offline = true;
+        platformApi.AccessStatus = HttpStatusCode.NoContent;
+        platformApi.Offline = true;
         Assert.False(await Allowed(principal));
-        api.Offline = false;
-        int previous = api.AccessRequests;
+        platformApi.Offline = false;
+        int previous = platformApi.AccessRequests;
         await session.LogoutAsync();
         Assert.False(await Allowed(principal));
-        Assert.Equal(previous, api.AccessRequests);
+        Assert.Equal(previous, platformApi.AccessRequests);
     }
 }

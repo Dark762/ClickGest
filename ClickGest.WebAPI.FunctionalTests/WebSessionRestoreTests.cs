@@ -85,6 +85,24 @@ public sealed class WebSessionRestoreTests
     }
 
     [Fact]
+    public async Task ReloadRestoresTenantlessPlatformSession()
+    {
+        var reply = Reply() with { Tenant = null, IsPlatformSession = true };
+        var binding = new Binding();
+        using var api = new Api(reply);
+        using var http = new HttpClient(api) { BaseAddress = new Uri("https://clickgest.test/") };
+        await Circuit(http, binding).LoginAsync(reply.User.Email, "fixture-only", null);
+        var reloaded = Circuit(http, binding);
+        Assert.True((await reloaded.GetAuthenticationStateAsync()).User.Identity!.IsAuthenticated);
+        Assert.True(reloaded.IsPlatformSession);
+        Assert.Null(reloaded.Tenant);
+        Assert.False(reloaded.Has("users.read"));
+        Assert.Equal(1, api.Restores);
+        await reloaded.LogoutAsync();
+        Assert.Null(binding.Snapshot);
+    }
+
+    [Fact]
     public async Task TabsShareRotationAndLogoutInvalidatesExistingAndNewCircuits()
     {
         var reply = Reply();

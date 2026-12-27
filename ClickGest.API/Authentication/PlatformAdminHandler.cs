@@ -10,7 +10,7 @@ public sealed class PlatformAdminHandler(ITenantContext tenant, IAdministrationS
 {
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, PlatformAdminRequirement requirement)
     {
-        if (tenant.IsResolved && await store.IsPlatformAdminAsync(tenant.UserId))
+        if (tenant.IsPlatformSession && await store.IsPlatformAdminAsync(tenant.UserId))
             context.Succeed(requirement);
     }
 }

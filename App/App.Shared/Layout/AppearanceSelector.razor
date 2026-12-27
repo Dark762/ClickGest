@@ -52,8 +52,9 @@
         await Session.GetAuthenticationStateAsync();
         var user = Session.User?.Id;
         var tenant = Session.Tenant?.Id;
+        var platformSession = Session.IsPlatformSession;
         // Guest preferences only affect the appearance before authentication.
-        var key = user.HasValue && tenant.HasValue
+        var key = user.HasValue && platformSession ? $"{Platform.Name}:saas:{user}" : user.HasValue && tenant.HasValue
             ? $"{Platform.Name}:{tenant}:{user}" : $"{Platform.Name}:guest";
         if (scope != key)
         {
@@ -70,25 +71,25 @@
             previousDark = local.Dark;
             await DarkChanged.InvokeAsync(local.Dark);
         }
-        if (!user.HasValue || !tenant.HasValue) return;
+        if (!user.HasValue || (!tenant.HasValue && !platformSession)) return;
         if (loaded && !local.Pending) return;
         try
         {
             var path = $"api/me/appearance/{Platform.Name}";
             if (local.Pending)
             {
-                using var saved = await Session.SendAsync(HttpMethod.Put, path, new { local.Mode }, user, tenant);
+                using var saved = await Session.SendAsync(HttpMethod.Put, path, new { local.Mode }, user, tenant, platformSession);
                 saved.EnsureSuccessStatusCode();
                 await JS.InvokeVoidAsync("clickgestAppearance.accept", key, local.Stamp, local.Mode);
             }
             else
             {
-                using var response = await Session.SendAsync(HttpMethod.Get, path, null, user, tenant);
+                using var response = await Session.SendAsync(HttpMethod.Get, path, null, user, tenant, platformSession);
                 response.EnsureSuccessStatusCode();
                 var remote = await response.Content.ReadFromJsonAsync<ServerAppearance>();
                 if (remote?.Mode is null)
                 {
-                    using var saved = await Session.SendAsync(HttpMethod.Put, path, new { local.Mode }, user, tenant);
+                    using var saved = await Session.SendAsync(HttpMethod.Put, path, new { local.Mode }, user, tenant, platformSession);
                     saved.EnsureSuccessStatusCode();
                 }
                 await JS.InvokeVoidAsync("clickgestAppearance.accept", key, local.Stamp, remote?.Mode ?? local.Mode);

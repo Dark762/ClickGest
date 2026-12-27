@@ -1,4 +1,5 @@
 using ClickGest.Application.Common;
+using ClickGest.Application.Features.Administration;
 using ClickGest.Application.Features.Auth.Login;
 using ClickGest.Application.Features.Auth.Refresh;
 using ClickGest.Application.Features.Tenants.Queries;
@@ -18,6 +19,7 @@ namespace ClickGest.Application.UnitTests;
 
 public sealed class AuthHandlerTests
 {
+    private readonly Mock<IAdministrationStore> administration = new();
     private readonly Mock<IUnitOfWork> uow = new();
     private readonly Mock<IUserRepository> users = new();
     private readonly Mock<ITenantUserRepository> memberships = new();
@@ -40,7 +42,7 @@ public sealed class AuthHandlerTests
     {
         users.Setup(u => u.GetCredentialsByEmailAsync("unknown@example.com")).ReturnsAsync((UserCredentials?)null);
         hasher.Setup(h => h.Verify(It.IsAny<string>(), It.IsAny<string>())).Returns(false);
-        var handler = new LoginCommandHandler(uow.Object, hasher.Object, tokens.Object, TimeProvider.System, NullLogger<LoginCommandHandler>.Instance, config);
+        var handler = new LoginCommandHandler(uow.Object, hasher.Object, tokens.Object, TimeProvider.System, NullLogger<LoginCommandHandler>.Instance, config, administration.Object);
         var result = await handler.Handle(new LoginCommand("unknown@example.com", "fixture"), CancellationToken.None);
         Assert.Equal(AuthErrors.InvalidCredentials.Code, result.Error.Code);
         hasher.Verify(h => h.Verify(It.IsAny<string>(), It.IsAny<string>()), Times.Once);
@@ -67,7 +69,7 @@ public sealed class AuthHandlerTests
         tokens.Setup(t => t.HashRefreshToken(It.IsAny<string>())).Returns("fixture");
         sessions.Setup(s => s.GetByRefreshTokenHashAsync("fixture")).ReturnsAsync(new UserSession { Id = Guid.NewGuid(), UserId = user, RevokedAt = DateTimeOffset.UtcNow });
         sessions.Setup(s => s.RevokeAllActiveForUserAsync(user, It.IsAny<DateTimeOffset>(), null)).ReturnsAsync(1);
-        var handler = new RefreshTokenCommandHandler(uow.Object, tokens.Object, TimeProvider.System, config);
+        var handler = new RefreshTokenCommandHandler(uow.Object, tokens.Object, TimeProvider.System, config, administration.Object);
         var result = await handler.Handle(new RefreshTokenCommand("reused"), CancellationToken.None);
         Assert.Equal(AuthErrors.InvalidRefreshToken.Code, result.Error.Code);
         sessions.Verify(s => s.RevokeAllActiveForUserAsync(user, It.IsAny<DateTimeOffset>(), null), Times.Once);

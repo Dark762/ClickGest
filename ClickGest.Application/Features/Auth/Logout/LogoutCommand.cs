@@ -29,7 +29,7 @@ namespace ClickGest.Application.Features.Auth.Logout
 
         public async Task<Result<bool>> Handle(LogoutCommand request, CancellationToken cancellationToken)
         {
-            if (!_tenant.IsResolved)
+            if (!_tenant.IsResolved && !_tenant.IsPlatformSession)
             {
                 return Result<bool>.Failure(TenantErrors.NotResolved);
             }
@@ -46,7 +46,9 @@ namespace ClickGest.Application.Features.Auth.Logout
                     null,
                     _uow.Transaction);
 
-                if (revoked)
+                if (revoked && _tenant.IsPlatformSession)
+                    await _uow.UserSessions.AuditPlatformSessionAsync(_tenant.UserId, _tenant.SessionId, "session-logout", _uow.Transaction);
+                else if (revoked)
                 {
                     var audit = AuditLog.Create(
                         _tenant.TenantId,

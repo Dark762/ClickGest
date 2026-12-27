@@ -9,7 +9,7 @@ namespace ClickGest.Domain.Entities
     {
         public Guid Id { get; set; }
         public Guid UserId { get; set; }
-        public Guid TenantId { get; set; }
+        public Guid? TenantId { get; set; }
         public string RefreshTokenHash { get; set; } = string.Empty;
         public DateTimeOffset RefreshTokenExpiresAt { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
