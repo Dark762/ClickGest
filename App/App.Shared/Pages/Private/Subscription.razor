@@ -24,12 +24,31 @@
                 <div class="cg-platform-stat"><div><span>Vencimiento</span><strong>@(d.EndDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</strong></div></div>
                 <div class="cg-platform-stat"><div><span>Empresas</span><strong>@d.Usage.Length / @Limit(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.MaxTenants)</strong></div></div>
             </div>
-            <h3 class="mt-4">Uso por empresa</h3>
-            @foreach(var u in d.Usage)
+            <h3 class="cg-subscription-usage-title">Uso por empresa</h3>
+            @if (stale)
             {
-                <div class="d-flex flex-wrap justify-space-between gap-3 pa-3"><strong>@u.CompanyName</strong><span>@u.Users usuarios + @u.PendingInvitations invitaciones pendientes · Límite: @Limit(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.MaxUsers)</span><span>@u.Products productos · Límite: @Limit(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.MaxProducts)</span></div>
-                <MudDivider />
+                <p class="cg-team-muted">Último uso consultado. Actualiza para comprobar las plazas disponibles.</p>
             }
+            @if (d.Usage.Length==0)
+            {
+                <p class="cg-team-muted">Todavía no tienes empresas asociadas.</p>
+            }
+            <div class="cg-subscription-companies">
+                @foreach(var u in d.Usage)
+                {
+                    var currentPlan = d.Plans.FirstOrDefault(p=>p.Id==d.PlanId);
+                    <article class="cg-subscription-company">
+                        <div class="cg-subscription-company-name">
+                            <MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Small" />
+                            <h4>@u.CompanyName</h4>
+                        </div>
+                        <div class="cg-subscription-capacities">
+                            <SubscriptionCapacity IsUsers="true" Registered="@u.Users" Reserved="@u.PendingInvitations" Limit="@(currentPlan?.MaxUsers)" />
+                            <SubscriptionCapacity Registered="@u.Products" Limit="@(currentPlan?.MaxProducts)" />
+                        </div>
+                    </article>
+                }
+            </div>
         </section>
         <section class="cg-team-panel mt-4">
             <h2>Planes disponibles</h2>
