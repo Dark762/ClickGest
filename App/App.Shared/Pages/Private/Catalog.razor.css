@@ -1,0 +1,30 @@
+.cg-catalog-summary{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:14px;margin:22px 0}
+.cg-catalog-summary>div,.cg-catalog-panel{background:var(--cg-surface);border:1px solid var(--cg-border);border-radius:16px;padding:20px;box-shadow:0 6px 20px rgba(27,24,78,.05)}
+.cg-catalog-summary>div{display:flex;align-items:center;gap:12px;color:var(--cg-muted)}
+.cg-catalog-summary strong{display:block;color:var(--cg-text);font-size:1.6rem;line-height:1.25}
+.cg-catalog-summary .cg-catalog-capacity{display:flex;flex-direction:column;align-items:stretch;gap:4px}
+.cg-catalog-capacity strong{font-size:1.12rem}.cg-catalog-capacity progress{width:100%;height:8px;accent-color:var(--cg-primary)}
+.cg-catalog-tabs{display:flex;border-bottom:1px solid var(--cg-border);margin:18px 0;gap:8px}
+.cg-catalog-tabs button{display:flex;align-items:center;gap:7px;background:none;border:0;color:var(--cg-muted);padding:12px 16px;border-bottom:3px solid transparent;cursor:pointer}
+.cg-catalog-tabs button.active{border-bottom-color:var(--cg-primary);color:var(--cg-link);font-weight:700}
+.cg-catalog-panel{margin-bottom:18px;color:var(--cg-text)}.cg-catalog-panel h2{font-size:1.3rem;font-weight:700;margin:0 0 6px}
+.cg-catalog-heading{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap;margin-bottom:16px}
+.cg-catalog-muted{color:var(--cg-muted);margin:6px 0 12px;font-size:.86rem}
+.cg-catalog-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cg-catalog-form,.cg-catalog-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.cg-catalog-filters{display:flex;flex-wrap:wrap;align-items:flex-end}.cg-catalog-filters label:first-child{flex:1;min-width:180px}
+.cg-catalog-form label,.cg-catalog-filters label{display:flex;flex-direction:column;gap:5px;font-size:.88rem;font-weight:600}
+.cg-catalog-form input,.cg-catalog-form select,.cg-catalog-filters input,.cg-catalog-filters select{color:var(--cg-text);background:var(--cg-surface);border:1px solid var(--cg-border);border-radius:9px;padding:11px;width:100%;font:inherit;min-height:44px}
+.cg-catalog-primary,.cg-catalog-secondary{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:9px 14px;border:1px solid var(--cg-border);border-radius:9px;background:var(--cg-surface);color:var(--cg-text);font:inherit;font-weight:600;cursor:pointer;min-height:42px}
+.cg-catalog-primary{background:var(--cg-primary);color:#fff;border-color:var(--cg-primary)}.cg-catalog button:disabled{opacity:.5;cursor:not-allowed}
+.cg-catalog button:focus-visible,.cg-catalog input:focus-visible,.cg-catalog select:focus-visible{outline:2px solid var(--cg-primary);outline-offset:2px}
+.cg-catalog-table{overflow-x:auto;border:1px solid var(--cg-border);border-radius:10px}
+.cg-catalog-table table{border-collapse:collapse;width:100%;text-align:left;font-size:.88rem}
+.cg-catalog-table th,.cg-catalog-table td{padding:12px;vertical-align:middle;border-bottom:1px solid var(--cg-border);white-space:nowrap}
+.cg-catalog-table th{background:var(--cg-bg);color:var(--cg-muted);font-size:.8rem}
+.cg-catalog-table tr:last-child td{border-bottom:0}.cg-catalog-table td strong,.cg-catalog-table td small{display:block;white-space:normal;overflow-wrap:anywhere;min-width:100px;max-width:250px}
+.cg-catalog-table td small{color:var(--cg-muted)}.cg-catalog-status{display:inline-block;padding:4px 8px;border-radius:20px;background:var(--cg-bg);font-size:.76rem;color:var(--cg-muted);font-weight:600}
+.cg-catalog-status.enabled{background:var(--cg-team-good-bg);color:var(--cg-team-good)}
+.cg-catalog-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:50px 15px;background:var(--cg-bg);border-radius:12px;color:var(--cg-muted)}
+.cg-catalog-empty strong{color:var(--cg-text)}.cg-catalog-pagination{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;color:var(--cg-muted);font-size:.85rem}
+@media(max-width:680px){.cg-catalog-summary,.cg-catalog-form{grid-template-columns:1fr}.cg-catalog-panel{padding:14px}.cg-catalog-heading,.cg-catalog-pagination{align-items:flex-start;flex-direction:column}.cg-catalog-filters label{flex:1;min-width:130px}}

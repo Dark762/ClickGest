@@ -831,4 +831,82 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
             else Assert.Equal(row.EntityId, json.RootElement.GetProperty("Id").GetGuid());
         }
     }
+
+    [Fact]
+    public async Task CatalogIsTenantScopedVersionedAndEnforcesCapacity()
+    {
+        await using var factory=Factory();using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"CATALOG-A","catalog-a@example.com",credential);
+        await Register(anon,"CATALOG-B","catalog-b@example.com",credential);
+        using var owner=factory.CreateClient();using var other=factory.CreateClient();
+        var a=await Login(anon,"catalog-a@example.com",credential);
+        var b=await Login(anon,"catalog-b@example.com",credential);
+        Authenticate(owner,a);Authenticate(other,b);
+        const string root="/api/tenant/catalog";
+        using(var unauth=await anon.GetAsync(root)) Assert.Equal(HttpStatusCode.Unauthorized,unauth.StatusCode);
+        var roleCatalog=await owner.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
+        Assert.Contains("catalog.manage",Assert.Single(roleCatalog!.Roles,x=>x.TemplateCode=="owner").Permissions);
+        Assert.Contains("catalog.read",Assert.Single(roleCatalog.Roles,x=>x.TemplateCode=="administrator").Permissions);
+        Assert.DoesNotContain("catalog.read",Assert.Single(roleCatalog.Roles,x=>x.TemplateCode=="employee").Permissions);
+        using var catResponse=await owner.PostAsJsonAsync(root+"/categories",new {Name="Bebidas"});
+        Assert.Equal(HttpStatusCode.Created,catResponse.StatusCode);
+        var cat=(await catResponse.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        using var duplicateCategory=await owner.PostAsJsonAsync(root+"/categories",new {Name=" bebidas "});
+        Assert.Equal(HttpStatusCode.Conflict,duplicateCategory.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await other.PutAsJsonAsync(root+"/categories/"+cat,new {Name="Ajena",IsActive=true,Version=1L})).StatusCode);
+
+        object Product(string sku,Guid? categoryId=null,long version=0,bool active=true)=>new {Name="Agua",Sku=sku,CategoryId=categoryId,UnitCode="unit",BasePrice=1.25m,TaxPercentage=10,IsActive=active,Version=version};
+        Assert.Equal(HttpStatusCode.BadRequest,(await other.PostAsJsonAsync(root+"/products",Product("A-01",cat))).StatusCode);
+        using var created=await owner.PostAsJsonAsync(root+"/products",Product(" A-01 ",cat));
+        Assert.Equal(HttpStatusCode.Created,created.StatusCode);
+        var product=(await created.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/products",Product("a-01",cat))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,(await other.PostAsJsonAsync(root+"/products",Product("A-01"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await other.PutAsJsonAsync(root+"/products/"+product,Product("x",version:1))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync(root+"/categories/"+cat,new {Name="Bebidas",IsActive=false,Version=1L})).StatusCode);
+        using var read=await owner.GetAsync(root+"?search=a-01&state=active");
+        Assert.Equal(HttpStatusCode.OK,read.StatusCode);
+        Assert.True(read.Headers.CacheControl?.NoStore==true);
+        var page=await read.Content.ReadFromJsonAsync<CatalogTestPage>(); Assert.NotNull(page);
+        Assert.Equal(1,page.Used);Assert.Equal(1,page.Total);
+        Assert.Equal(product,Assert.Single(page.Products).Id);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+product,Product("A-01",cat,1))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync(root+"/products/"+product,Product("A-01",cat,1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+product+"/state",new {IsActive=false,Version=2L})).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/categories/"+cat,new {Name="Bebidas",IsActive=false,Version=1L})).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PutAsJsonAsync(root+"/products/"+product+"/state",new {IsActive=true,Version=3L})).StatusCode);
+        // Cap the effective plan to one remaining slot (archived product still counts).
+        // A temporary plan avoids changing seeded plan limits shared by other tests.
+        var plan="cat-"+Guid.NewGuid().ToString("N")[..12];
+        await using(var c=new NpgsqlConnection(db.ConnectionString))
+        {
+            await c.ExecuteAsync("""
+                INSERT INTO Management.subscription_plans(id,name,max_users,max_tenants,max_products,monthly_price)
+                VALUES(@plan,'Catalog test',5,1,2,0);
+                UPDATE Management.customers SET plan_id=@plan WHERE id=(SELECT customer_id FROM Management.tenants WHERE id=@tenant);
+                """,new {plan,tenant=a.Tenant!.Id});
+        }
+        var attempts=await Task.WhenAll(owner.PostAsJsonAsync(root+"/products",Product("second-1")),owner.PostAsJsonAsync(root+"/products",Product("second-2")));
+        Assert.Single(attempts,x=>x.StatusCode==HttpStatusCode.Created);
+        Assert.Single(attempts,x=>x.StatusCode==HttpStatusCode.Conflict);
+        foreach(var response in attempts) response.Dispose();
+        var capped=await owner.GetFromJsonAsync<CatalogTestPage>(root);Assert.Equal(2,capped!.Used);Assert.Equal(2,capped.Limit);
+        // Membership in the same tenant with a non-catalog role cannot read/write the API.
+        var employee=Assert.Single(roleCatalog.Roles,x=>x.TemplateCode=="employee");
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync("/api/tenant/admin/invitations",new {Email="catalog-b@example.com",RoleId=employee.Id})).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await other.PostAsJsonAsync("/api/tenant/admin/invitations/accept-session",new {Token=mail.Messages["catalog-b@example.com"].Code})).StatusCode);
+        using var login=await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("catalog-b@example.com",credential,a.Tenant!.Id,true));
+        Assert.Equal(HttpStatusCode.OK,login.StatusCode);
+        using var employeeClient=factory.CreateClient();Authenticate(employeeClient,(await login.Content.ReadFromJsonAsync<LoginResponse>())!);
+        Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.GetAsync(root)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.PostAsJsonAsync(root+"/products",Product("forbidden"))).StatusCode);
+        await using var dbCheck=new NpgsqlConnection(db.ConnectionString);
+        Assert.Equal(1,await dbCheck.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.audit_logs WHERE tenant_id=@tenant AND entity_id=@product AND action_id='CREATE'",new {tenant=a.Tenant.Id,product}));
+    }
+
+    private sealed record CatalogCreated(Guid Id);
+    private sealed record CatalogTestProduct(Guid Id);
+    private sealed record CatalogTestPage(CatalogTestProduct[] Products,int Total,int Used,int? Limit);
+
 }

@@ -522,7 +522,16 @@
     private void Toggle(string permission, bool active)
     {
         if (!permissionOptions.Any(p => p.Assignable && p.Code == permission)) return;
-        if (active) selected.Add(permission); else selected.Remove(permission);
+        if (active)
+        {
+            selected.Add(permission);
+            if (permission == "catalog.manage" && permissionOptions.Any(p => p.Code == "catalog.read" && p.Assignable)) selected.Add("catalog.read");
+        }
+        else
+        {
+            selected.Remove(permission);
+            if (permission == "catalog.read") selected.Remove("catalog.manage");
+        }
     }
     private void ClearMemberAction()
     {

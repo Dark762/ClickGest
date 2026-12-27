@@ -32,3 +32,14 @@ La capacidad de productos es por empresa y proviene del plan efectivo, no de val
 
 ## Migración
 Usar numeración siguiente libre tras comprobar journal (0001–0015 en referencia). No editar migraciones aplicadas. Preflight sobre copia y backup/restore; migraciones compatibles y reproducibles sobre base vacía y existente, pruebas de duplicados y referencias cruzadas. Registrar cualquier decisión de regularización. No se ha inspeccionado la base local real en esta revisión.
+
+## Migración 0016 — primer corte
+Añade unit_code nullable (legado sin unidad conocida), catalog_version bigint, índices únicos normalizados de SKU no vacío y categoría por tenant. Si existen colisiones históricas, el preflight aborta la transacción y conserva las filas. Consultas de diagnóstico (ejecutar sobre copia, no eliminar automáticamente):
+```sql
+SELECT tenant_id, lower(btrim(sku)) AS normalized_sku, count(*)
+FROM Management.products WHERE nullif(btrim(sku),'') IS NOT NULL
+GROUP BY tenant_id, lower(btrim(sku)) HAVING count(*)>1;
+SELECT tenant_id, lower(btrim(name)) AS normalized_name, count(*)
+FROM Management.categories GROUP BY tenant_id, lower(btrim(name)) HAVING count(*)>1;
+```
+SKU y unidad obligatorios para nuevas altas y edición, identificación legado visible como pendiente. No cambia precisión ni valores de base_price; nuevas altas definen precio neto comercial, en EUR, con hasta dos decimales, no fiscal. Validar semántica de precios existentes antes de venta. Mantiene tax_percentage existente sin inventar perfiles fiscales; nuevos datos requieren porcentaje entero entre 0 y 100. No modifica current_stock. No se aplica DDL a la base del propietario desde GitHub.

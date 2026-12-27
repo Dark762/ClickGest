@@ -12,7 +12,9 @@ public static class RoleCatalog
         new(PermissionCodes.RolesManage, "Roles", "Gestionar", "Crear y modificar roles. Disponible en los perfiles estándar Propietario y Administrador.", false),
         new(PermissionCodes.UsersRead, "Equipo", "Consultar", "Consultar miembros e invitaciones de la empresa.", true),
         new(PermissionCodes.UsersManage, "Equipo", "Gestionar", "Invitar, asignar roles y revocar accesos. Disponible en los perfiles estándar Propietario y Administrador.", false),
-        new(PermissionCodes.TenantManage, "Empresa", "Gestionar", "Configuración administrativa. Disponible en los perfiles estándar Propietario y Administrador.", false)
+        new(PermissionCodes.TenantManage, "Empresa", "Gestionar", "Configuración administrativa. Disponible en los perfiles estándar Propietario y Administrador.", false),
+        new(PermissionCodes.CatalogRead, "Catálogo", "Consultar", "Ver productos, categorías y precios comerciales.", true),
+        new(PermissionCodes.CatalogManage, "Catálogo", "Gestionar", "Crear, actualizar y archivar productos y categorías. Requiere también consultar catálogo.", true)
     ];
     public static IReadOnlyList<FutureRoleDto> FutureRoles { get; } =
     [
@@ -29,5 +31,6 @@ public static class RoleCatalog
         !request.Name.Trim().StartsWith("CG:", StringComparison.OrdinalIgnoreCase) &&
         (request.Description?.Trim().Length ?? 0) <= 255 &&
         request.Permissions is not null &&
+        (!request.Permissions.Contains(PermissionCodes.CatalogManage) || request.Permissions.Contains(PermissionCodes.CatalogRead)) &&
         request.Permissions.All(code => Permissions.Any(p => p.Assignable && p.Code == code));
 }

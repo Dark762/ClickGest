@@ -1,0 +1,233 @@
+@page "/catalog"
+@attribute [Authorize]
+@implements IDisposable
+@inject AuthSession Session
+
+<PageTitle>Catálogo | ClickGest</PageTitle>
+
+<main class="cg-team cg-catalog">
+    <nav class="cg-team-breadcrumb" aria-label="Ruta de navegación">
+        <a href="/main"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Inicio</a>
+        <span aria-hidden="true">/</span><span>Catálogo</span>
+    </nav>
+    <header class="cg-team-hero">
+        <div class="cg-team-hero-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /></div>
+        <div class="cg-team-hero-copy"><h1>Catálogo</h1><p>Organiza tus productos, categorías y precios comerciales.</p></div>
+        @if (Session.Tenant is { } tenant)
+        {
+            <div class="cg-team-organization"><MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Small" /><span>@tenant.CommercialName</span></div>
+        }
+    </header>
+
+    @if (!CanRead || !SameIdentity)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mt-4">No tienes acceso al catálogo de esta empresa. Vuelve al inicio para seleccionarla.</MudAlert>
+    }
+    else
+    {
+        @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert> }
+        @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
+        @if (busy) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" /> }
+        @if (data is { } usage)
+        {
+            <section class="cg-catalog-summary" aria-label="Uso del catálogo">
+                <div><MudIcon Icon="@Icons.Material.Filled.Inventory2" /><span>Productos registrados<strong>@usage.Used</strong></span></div>
+                <div><MudIcon Icon="@Icons.Material.Filled.Category" /><span>Categorías activas<strong>@usage.Categories.Count(c => c.IsActive)</strong></span></div>
+                <div class="cg-catalog-capacity"><span>Capacidad del plan<strong>@CapacityLabel</strong></span>
+                    @if (usage.Limit is > 0) { <progress value="@Math.Min(usage.Used,usage.Limit.Value)" max="@usage.Limit.Value" aria-label="Cupo de productos utilizado"></progress> }
+                    <small>Los productos archivados también ocupan una plaza.</small>
+                </div>
+            </section>
+        }
+        <div class="cg-catalog-tabs" role="group" aria-label="Área del catálogo">
+            <button type="button" class="@(tab=="products"?"active":"")" @onclick='() => ChangeTab("products")' disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" /> Productos</button>
+            <button type="button" class="@(tab=="categories"?"active":"")" @onclick='() => ChangeTab("categories")' disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Category" Size="Size.Small" /> Categorías</button>
+        </div>
+
+        @if (productEditor && CanManage)
+        {
+            <section class="cg-catalog-panel" aria-label="Formulario de producto">
+                <div class="cg-catalog-heading"><h2>@(productId is null?"Nuevo producto":"Editar producto")</h2><button class="cg-catalog-secondary" type="button" @onclick="CloseEditor" disabled="@busy">Cancelar</button></div>
+                <form @onsubmit="SaveProduct" @onsubmit:preventDefault>
+                    <div class="cg-catalog-form">
+                        <label>Nombre del producto<input @bind="name" required maxlength="200" placeholder="Ej. Aceite de oliva 1 L" /></label>
+                        <label>Referencia (SKU)<input @bind="sku" required maxlength="50" placeholder="Ej. ACE-001" /></label>
+                        <label>Categoría<select @bind="category"><option value="">Sin categoría</option>@foreach(var c in data?.Categories??[]) { <option value="@c.Id" disabled="@(!c.IsActive && productActive)">@c.Name @(!c.IsActive?"(archivada)":"")</option> }</select></label>
+                        <label>Unidad base<select @bind="unit" required><option value="">Selecciona una unidad</option>@foreach(var u in Units) { <option value="@u.Code">@u.Label</option> }</select></label>
+                        <label>Precio comercial (EUR, sin impuestos)<input type="number" min="0" max="9999999999999999.99" step="0.01" @bind="price" required /></label>
+                        <label>Tipo de impuesto (%)<input type="number" min="0" max="100" step="1" @bind="tax" required /></label>
+                    </div>
+                    <p class="cg-catalog-muted">El stock se gestionará desde inventario, no desde este formulario.</p>
+                    <button class="cg-catalog-primary" type="submit" disabled="@busy">Guardar producto</button>
+                </form>
+            </section>
+        }
+        @if (categoryEditor && CanManage)
+        {
+            <section class="cg-catalog-panel" aria-label="Formulario de categoría">
+                <div class="cg-catalog-heading"><h2>@(categoryId is null?"Nueva categoría":"Editar categoría")</h2><button type="button" class="cg-catalog-secondary" @onclick="CloseEditor" disabled="@busy">Cancelar</button></div>
+                <form @onsubmit="SaveCategory" @onsubmit:preventDefault>
+                    <div class="cg-catalog-form"><label>Nombre de la categoría<input required maxlength="100" @bind="categoryName" placeholder="Ej. Bebidas" /></label></div>
+                    <button class="cg-catalog-primary" type="submit" disabled="@busy">Guardar categoría</button>
+                </form>
+            </section>
+        }
+        @if (pendingProduct is { } product && CanManage)
+        {
+            <section class="cg-catalog-panel" role="alert">
+                <h2>@(product.IsActive?"Archivar producto":"Reactivar producto")</h2><p>@product.Name · @(product.IsActive?"Se conservará su historial y seguirá ocupando una plaza.":"Volverá a aparecer entre los productos activos.")</p>
+                <div class="cg-catalog-actions"><button type="button" class="cg-catalog-primary" @onclick="ChangeProductState" disabled="@busy">Confirmar</button><button type="button" class="cg-catalog-secondary" @onclick="CloseEditor" disabled="@busy">Cancelar</button></div>
+            </section>
+        }
+        @if (pendingCategory is { } cat && CanManage)
+        {
+            <section class="cg-catalog-panel" role="alert">
+                <h2>@(cat.IsActive?"Archivar categoría":"Reactivar categoría")</h2><p>@cat.Name · @(cat.IsActive?"No debe contener productos activos.":"Podrás seleccionarla al editar productos.")</p>
+                <div class="cg-catalog-actions"><button type="button" class="cg-catalog-primary" @onclick="ChangeCategoryState" disabled="@busy">Confirmar</button><button type="button" class="cg-catalog-secondary" @onclick="CloseEditor" disabled="@busy">Cancelar</button></div>
+            </section>
+        }
+
+        <section class="cg-catalog-panel">
+            <div class="cg-catalog-heading">
+                <div><h2>@(tab=="products"?"Productos":"Categorías")</h2>
+                    <p class="cg-catalog-muted">@(tab=="products"?"Consulta y organiza las referencias de tu empresa.":"Agrupa productos para encontrarlos fácilmente.")</p></div>
+                <div class="cg-catalog-actions">
+                    <button class="cg-catalog-secondary" type="button" @onclick="Reload" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" /> Actualizar</button>
+                    @if (CanManage && data is not null)
+                    {
+                        @if(tab=="products") { <button class="cg-catalog-primary" type="button" @onclick="NewProduct" disabled="@(busy||!CanAdd)"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> Nuevo producto</button> }
+                        else { <button class="cg-catalog-primary" type="button" @onclick="NewCategory" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> Nueva categoría</button> }
+                    }
+                </div>
+            </div>
+            @if (data is null && !busy)
+            {
+                <p>No hay datos confirmados. Actualiza cuando recuperes la conexión.</p>
+            }
+            else if(data is { } listing)
+            {
+                @if(tab=="products")
+                {
+                    <form class="cg-catalog-filters" @onsubmit="Search" @onsubmit:preventDefault>
+                        <label>Buscar<input @bind="search" maxlength="200" placeholder="Nombre o SKU" /></label>
+                        <label>Estado<select @bind="state"><option value="all">Todos</option><option value="active">Activos</option><option value="archived">Archivados</option></select></label>
+                        <button class="cg-catalog-secondary" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" /> Buscar</button>
+                    </form>
+                    @if(listing.Products.Length==0)
+                    {
+                        <div class="cg-catalog-empty"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /><strong>No hay productos para mostrar</strong><span>@(listing.Used==0?"Crea tu primer producto cuando tengas conexión.":"Prueba con otros filtros.")</span></div>
+                    }
+                    else
+                    {
+                        <div class="cg-catalog-table"><table><thead><tr><th>Producto / SKU</th><th>Categoría</th><th>Unidad</th><th>Precio sin impuestos</th><th>Impuesto</th><th>Estado</th>@if(CanManage){<th>Acciones</th>}</tr></thead><tbody>
+                            @foreach(var p in listing.Products)
+                            {
+                                <tr @key="p.Id"><td><strong>@p.Name</strong><small>@(string.IsNullOrWhiteSpace(p.Sku)?"SKU pendiente":p.Sku)</small></td><td>@(p.CategoryName??"Sin categoría")</td><td>@UnitLabel(p.UnitCode)</td><td>@p.BasePrice.ToString("N2") €</td><td>@(p.TaxPercentage is int rate?$"{rate}%":"Pendiente")</td><td><span class="cg-catalog-status @(p.IsActive?"enabled":"")">@(p.IsActive?"Activo":"Archivado")</span></td>
+                                @if(CanManage){<td><div class="cg-catalog-actions"><button type="button" class="cg-catalog-secondary" @onclick="() => EditProduct(p)" disabled="@busy">Editar</button><button type="button" class="cg-catalog-secondary" @onclick="() => AskProduct(p)" disabled="@busy">@(p.IsActive?"Archivar":"Reactivar")</button></div></td>}</tr>
+                            }
+                        </tbody></table></div>
+                    }
+                    <div class="cg-catalog-pagination"><span>@(listing.Total==0?0:offset+1)–@Math.Min(offset+PageSize,listing.Total) de @listing.Total</span><div class="cg-catalog-actions"><button class="cg-catalog-secondary" type="button" @onclick="Previous" disabled="@(busy||offset==0)">Anterior</button><button class="cg-catalog-secondary" type="button" @onclick="Next" disabled="@(busy||offset+PageSize>=listing.Total)">Siguiente</button></div></div>
+                }
+                else
+                {
+                    @if(listing.Categories.Length==0) { <div class="cg-catalog-empty"><MudIcon Icon="@Icons.Material.Filled.Category" Size="Size.Large" /><strong>Aún no hay categorías</strong><span>Crea una para organizar tu catálogo.</span></div> }
+                    else { <div class="cg-catalog-table"><table><thead><tr><th>Categoría</th><th>Estado</th>@if(CanManage){<th>Acciones</th>}</tr></thead><tbody>
+                        @foreach(var c in listing.Categories)
+                        {
+                            <tr @key="c.Id"><td><strong>@c.Name</strong></td><td><span class="cg-catalog-status @(c.IsActive?"enabled":"")">@(c.IsActive?"Activa":"Archivada")</span></td>
+                            @if(CanManage){<td><div class="cg-catalog-actions"><button type="button" class="cg-catalog-secondary" @onclick="() => EditCategory(c)" disabled="@busy">Editar</button><button type="button" class="cg-catalog-secondary" @onclick="() => AskCategory(c)" disabled="@busy">@(c.IsActive?"Archivar":"Reactivar")</button></div></td>}</tr>
+                        }
+                    </tbody></table></div> }
+                }
+            }
+        </section>
+    }
+</main>
+
+@code {
+    private sealed record CategoryRow(Guid Id,string Name,bool IsActive,long Version);
+    private sealed record ProductRow(Guid Id,string Name,string? Sku,Guid? CategoryId,string? CategoryName,string? UnitCode,decimal BasePrice,int? TaxPercentage,bool IsActive,long Version);
+    private sealed record CatalogPage(ProductRow[] Products,CategoryRow[] Categories,int Total,int Used,int? Limit);
+    private sealed record Problem(string? Title);
+    private static readonly (string Code,string Label)[] Units=[("unit","Unidad"),("box","Caja"),("pack","Paquete"),("kg","Kilogramo"),("l","Litro"),("m","Metro")];
+    private const int PageSize=25;
+    private Guid userId,tenantId;
+    private CatalogPage? data;
+    private string? error,notice;
+    private string tab="products",search="",state="all",name="",sku="",category="",unit="",categoryName="";
+    private string appliedSearch="",appliedState="all";
+    private decimal price;
+    private int? tax;
+    private int offset;
+    private long version;
+    private Guid? productId,categoryId;
+    private bool productActive=true,categoryActive=true,productEditor,categoryEditor,busy,disposed;
+    private ProductRow? pendingProduct;
+    private CategoryRow? pendingCategory;
+    private bool CanRead => !Session.IsPlatformSession && !Session.IsBillingOnly && Session.Has("catalog.read");
+    private bool CanManage => CanRead && Session.Has("catalog.manage");
+    private bool SameIdentity => !disposed && userId!=Guid.Empty && tenantId!=Guid.Empty && Session.User?.Id==userId && Session.Tenant?.Id==tenantId;
+    private bool CanAdd => data?.Limit is int cap && (cap==0 || data.Used<cap);
+    private string CapacityLabel => data?.Limit switch { 0=>"Sin límite", int cap=>$"{data.Used} de {cap} · {Math.Max(0,cap-data.Used)} disponibles",_=>"No disponible" };
+    private static string UnitLabel(string? code) => Units.FirstOrDefault(x=>x.Code==code).Label??"Pendiente";
+    protected override async Task OnInitializedAsync()
+    {
+        userId=Session.User?.Id??Guid.Empty;tenantId=Session.Tenant?.Id??Guid.Empty;
+        Session.AuthenticationStateChanged+=SessionChanged;
+        await Reload();
+    }
+    private void SessionChanged(Task<AuthenticationState> stateChange) => _ = InvokeAsync(() => { if(!SameIdentity||!CanRead){data=null;CloseEditor();} else if(!CanManage) CloseEditor(); StateHasChanged(); });
+    public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;data=null;CloseEditor();}
+    private void CloseEditor(){productEditor=categoryEditor=false;pendingProduct=null;pendingCategory=null;}
+    private void ChangeTab(string value){tab=value;CloseEditor();notice=error=null;}
+    private async Task Search(){appliedSearch=search.Trim();appliedState=state;offset=0;await Reload();}
+    private async Task Previous(){offset=Math.Max(0,offset-PageSize);await Reload();}
+    private async Task Next(){offset+=PageSize;await Reload();}
+    private async Task Reload()
+    {
+        if(busy||!CanRead||!SameIdentity)return;
+        busy=true;error=null;data=null;CloseEditor();
+        try
+        {
+            using var response=await Session.SendAsync(HttpMethod.Get,$"api/tenant/catalog?search={Uri.EscapeDataString(appliedSearch)}&state={appliedState}&offset={offset}&limit={PageSize}",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+            response.EnsureSuccessStatusCode();
+            var result=await response.Content.ReadFromJsonAsync<CatalogPage>();
+            if(SameIdentity&&CanRead)data=result;
+        }
+        catch { if(SameIdentity)error="No se pudo consultar el catálogo. Comprueba tu conexión y tus permisos. No se muestran datos sin confirmar."; }
+        finally {busy=false;}
+    }
+    private void NewProduct(){CloseEditor();error=notice=null;productId=null;name=sku=category=unit="";price=0;tax=null;version=0;productActive=true;productEditor=true;}
+    private void EditProduct(ProductRow p){CloseEditor();error=notice=null;productId=p.Id;name=p.Name;sku=p.Sku??"";category=p.CategoryId?.ToString()??"";unit=p.UnitCode??"";price=p.BasePrice;tax=p.TaxPercentage;version=p.Version;productActive=p.IsActive;productEditor=true;}
+    private void NewCategory(){CloseEditor();error=notice=null;categoryId=null;categoryName="";version=0;categoryActive=true;categoryEditor=true;}
+    private void EditCategory(CategoryRow c){CloseEditor();error=notice=null;categoryId=c.Id;categoryName=c.Name;version=c.Version;categoryActive=c.IsActive;categoryEditor=true;}
+    private void AskProduct(ProductRow p){CloseEditor();error=notice=null;pendingProduct=p;}
+    private void AskCategory(CategoryRow c){CloseEditor();error=notice=null;pendingCategory=c;}
+    private Task SaveProduct()=>Save(productId is null?HttpMethod.Post:HttpMethod.Put,productId is null?"api/tenant/catalog/products":$"api/tenant/catalog/products/{productId}",new {Name=name,Sku=sku,CategoryId=Guid.TryParse(category,out var id)?(Guid?)id:null,UnitCode=unit,BasePrice=price,TaxPercentage=tax,IsActive=productActive,Version=version});
+    private Task SaveCategory()=>Save(categoryId is null?HttpMethod.Post:HttpMethod.Put,categoryId is null?"api/tenant/catalog/categories":$"api/tenant/catalog/categories/{categoryId}",new {Name=categoryName,IsActive=categoryActive,Version=version});
+    private Task ChangeProductState()=>pendingProduct is { } p?Save(HttpMethod.Put,$"api/tenant/catalog/products/{p.Id}/state",new {IsActive=!p.IsActive,p.Version}):Task.CompletedTask;
+    private Task ChangeCategoryState()=>pendingCategory is { } c?Save(HttpMethod.Put,$"api/tenant/catalog/categories/{c.Id}",new {c.Name,IsActive=!c.IsActive,c.Version}):Task.CompletedTask;
+    private async Task Save(HttpMethod method,string path,object body)
+    {
+        if(busy||data is null||!CanManage||!SameIdentity)return;
+        busy=true;error=notice=null;
+        bool saved=false;
+        try
+        {
+            using var response=await Session.SendAsync(method,path,body,expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+            if(!SameIdentity||!CanRead){data=null;CloseEditor();return;}
+            if(response.IsSuccessStatusCode){saved=true;CloseEditor();}
+            else
+            {
+                string? title=null;try{title=(await response.Content.ReadFromJsonAsync<Problem>())?.Title;}catch{}
+                if(response.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized)
+                { data=null;CloseEditor();error="El acceso al catálogo ya no está disponible."; }
+                else error=title??"No se pudo guardar. Comprueba los campos o actualiza el catálogo.";
+            }
+        }
+        catch {data=null;CloseEditor();if(SameIdentity)error="No se pudo confirmar la operación. Actualiza el catálogo antes de volver a intentarlo."; }
+        finally{busy=false;}
+        if(saved&&SameIdentity){await Reload();if(data is not null)notice="Cambios guardados correctamente.";else notice="La operación se confirmó, pero falta actualizar el catálogo.";}
+    }
+}
