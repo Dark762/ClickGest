@@ -31,6 +31,7 @@
 | 2 | Tras transferir, verificar que el titular conserva su suscripción y el nuevo propietario no recibe acceso a otras empresas | Pendiente |
 | 3 | Solicitar cambio, aprobar manualmente, renovación, expiración, suspensión, downgrade | Pendiente |
 | 3 | Historial confirmado, alerta de próximo vencimiento, métricas globales | Pendiente |
+| 3 | Historiales de suscripción y solicitudes: verificar diseño claro/oscuro, vista estrecha, estados, vencimientos, resolución, estado vacío y desconexión | Pendiente |
 | 4 | Desconexión durante apariencia, reconexión y sincronización; API no disponible con Internet | Pendiente |
 | 4 | Windows/Android y Apple en sus hosts reales: tema, SecureStorage, conexión, logout | Pendiente |
 | 4 | Ejecutar contenedores con configuración de staging y health checks | Pendiente |
