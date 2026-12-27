@@ -2,6 +2,10 @@ using ClickGest.Shared.Extensions;
 using App.Shared.Services;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor.Services;
+using App.Web.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddSharedSettings("Web");
@@ -15,14 +19,34 @@ builder.Services.AddRazorComponents()
 builder.Services.AddMudServices();
 builder.Services.AddSingleton(new AppearancePlatform("web"));
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options => { options.LoginPath = "/login"; options.Cookie.HttpOnly = true; options.Cookie.SecurePolicy = CookieSecurePolicy.Always; });
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/login";
+        options.Cookie.Name = "__Host-ClickGest.Session";
+        options.Cookie.Path = "/";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.SlidingExpiration = false;
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            var registry = context.HttpContext.RequestServices.GetRequiredService<WebSessionRegistry>();
+            if (registry.Resolve(context.Principal) is null)
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
+    });
 builder.Services.AddAuthorization(options => options.AddPolicy(PlatformAccessRequirement.PolicyName, policy =>
     policy.RequireAuthenticatedUser().AddRequirements(new PlatformAccessRequirement())));
 builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, PlatformAccessHandler>();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<ISessionStore, VolatileSessionStore>();
+builder.Services.AddSingleton<WebSessionRegistry>();
+builder.Services.AddScoped<IWebSessionBinding, WebSessionBinding>();
 builder.Services.AddHttpClient("ClickGest", c => c.BaseAddress = new Uri(builder.Configuration["ApiBaseUrl"] ?? "http://api"));
-builder.Services.AddScoped(sp => new AuthSession(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ClickGest"), sp.GetRequiredService<ISessionStore>()));
+builder.Services.AddScoped(sp => new AuthSession(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ClickGest"), sp.GetRequiredService<ISessionStore>(), sp.GetRequiredService<IWebSessionBinding>()));
 builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<AuthSession>());
 builder.Services.AddHttpClient<App.Shared.Services.CustomerApiClient>(client =>
     client.BaseAddress = new Uri("http://api"));
@@ -47,11 +71,37 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 
+// The grant is random, single-use, short-lived, and generated only after API login.
+app.MapPost("/session/establish", async (HttpContext context, WebSessionGrant request, WebSessionRegistry registry) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    if (!context.Request.IsHttps ||
+        context.Request.Headers["X-ClickGest-Session"] != "1" ||
+        !Uri.TryCreate(context.Request.Headers.Origin.ToString(), UriKind.Absolute, out var origin) ||
+        !string.Equals(origin.Scheme, context.Request.Scheme, StringComparison.OrdinalIgnoreCase) ||
+        !string.Equals(origin.Authority, context.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
+        return Results.BadRequest();
+
+    var entry = registry.ConsumeGrant(request.Grant);
+    if (entry is null) return Results.Unauthorized();
+    var identity = new ClaimsIdentity(new[]
+    {
+        new Claim(ClaimTypes.NameIdentifier, entry.UserId.ToString()),
+        new Claim(WebSessionRegistry.SessionClaim, entry.Id)
+    }, CookieAuthenticationDefaults.AuthenticationScheme);
+    await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),
+        new AuthenticationProperties { IsPersistent = false, ExpiresUtc = entry.ExpiresAt, AllowRefresh = false });
+    return Results.NoContent();
+}).AllowAnonymous();
+
 app.MapRazorComponents<App.Web.Components.Host>()
     .AddInteractiveServerRenderMode()
     .AddInteractiveWebAssemblyRenderMode()
     .AddAdditionalAssemblies(
         typeof(App.Shared._Imports).Assembly,
-        typeof(App.Web.Client._Imports).Assembly);
+        typeof(App.Web.Client._Imports).Assembly)
+    // Only the non-prerendered shell is public. AuthorizeRouteView and the API
+    // enforce the user/tenant/permission policy inside the interactive circuit.
+    .AllowAnonymous();
 
 app.Run();
