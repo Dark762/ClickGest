@@ -1,5 +1,7 @@
 # Base de datos PostgreSQL
 
+Los scripts se mantienen en [ClickGest.Infrastructure/Scripts/Postgres](../../ClickGest.Infrastructure/Scripts/Postgres); esta guía centraliza sus instrucciones. Ejecutar los comandos desde la raíz del repositorio.
+
 ## `DB.SQL`
 
 `DB.SQL` es un **bootstrap destructivo** para bases de datos desechables de desarrollo:
@@ -8,12 +10,7 @@ producción.
 
 ## `Migrations/`
 
-Las migraciones incrementales son idempotentes y no destructivas. Se aplican en orden
-con `psql` o con la herramienta que adopte el equipo:
-
-```powershell
-psql "$env:CLICKGEST_CONNECTION" -f ClickGest.Infrastructure/Scripts/Postgres/Migrations/0001_roles_tenant_name_unique.sql
-```
+Los archivos incrementales están en [Migrations/](../../ClickGest.Infrastructure/Scripts/Postgres/Migrations). Para bases existentes, utilizar exclusivamente el ejecutor formal descrito al final de esta guía, después de comprobar el backup en una copia. No saltar el registro de versiones y checksums ejecutando manualmente archivos SQL.
 
 Migraciones disponibles:
 
@@ -21,8 +18,7 @@ Migraciones disponibles:
 | --- | --- | --- |
 | 0001 | Índice único `Security.roles (tenant_id, name)` | `DROP INDEX IF EXISTS Security.ux_roles_tenant_name;` |
 
-Pendiente: incorporar una herramienta formal de migraciones (por ejemplo, DbUp o
-Flyway) y una tabla de versiones antes de la Fase 2.
+El ejecutor formal ya está incorporado; ver [ADR 0004](../adr/0004-migraciones.md).
 
 ### Migraciones siguientes
 
@@ -64,6 +60,8 @@ Aplicar después de 0008. Añade solicitudes de registro (correo, hash temporal 
 
 Aplicar después de 0009 antes de desplegar la API. Añade el origen de plantilla y provisiona Administrador (consulta del equipo), Consulta (catálogo de roles) y Empleado (sin privilegios administrativos) en todos los tenants actuales y nuevos. Conserva roles personalizados, propietarios, asignaciones y permisos históricos. El prefijo interno `CG:` queda reservado; si excepcionalmente existe una colisión histórica de nombre, la migración falla atómicamente: revisar el rol en una copia antes de renombrarlo, nunca promoverlo automáticamente. Los perfiles de módulos no implementados quedan pendientes. Las nuevas invitaciones entregan el token únicamente por SMTP; las anteriores no se consideran prueba de correo verificado. Configurar Mail:PublicWebUrl (HTTPS), Mail:Host y remitente. El backend limita la delegación a permisos implementados y reserva la administración sensible al propietario.
 
+El perfil Administrador de 0010 evoluciona con 0014; la descripción anterior documenta el estado de aquella migración.
+
 ### 0011 — Sesiones independientes de plataforma
 
 Aplicar después de 0010 antes de desplegar la API. Permite sesiones sin tenant exclusivamente para operadores provisionados en Security.platform_admins, añade auditoría de sesión SaaS sin cliente asociado y preferencias de apariencia por operador y dispositivo. Conserva todas las sesiones y relaciones existentes. No concede permisos ni modifica suscripciones. Para revertir, primero revocar/eliminar controladamente las sesiones sin tenant y conservar la auditoría histórica; no ejecutar DB.SQL contra datos existentes.
@@ -72,6 +70,18 @@ Aplicar después de 0010 antes de desplegar la API. Permite sesiones sin tenant 
 
 Aplicar después de 0011. Vincula cada cliente SaaS a su titular contractual por ID de usuario; para clientes anteriores solo se enlaza automáticamente si el correo de contacto coincide con un propietario real de una empresa del cliente. Revisar titulares no vinculados antes de habilitar el acceso. Las solicitudes conservan el plan de origen, precio solicitado, fecha, resolución y operador. No efectúa pagos, no borra datos ni concede permisos SaaS a clientes. La aprobación comprueba precio, plan y capacidad (empresas, usuarios e invitaciones pendientes y productos por empresa). Las cuentas vencidas no suspendidas solo pueden acceder al área de suscripción, apariencia y sesión.
 
+### 0013 — Historial de suscripciones
+
+Añade historial con baseline explícito, altas y cambios reales; no representa cobros.
+
+### 0014 — Transferencia de propiedad
+
+Añade transferencias de propiedad auditadas y amplía el perfil Administrador estándar. Conserva los permisos anteriores de consulta en el perfil heredado para no elevar privilegios automáticamente.
+
+### 0015 — Identificación y revocación de sesiones
+
+Añade identidad lógica de sesión y metadatos declarativos de dispositivo; las sesiones históricas pueden quedar sin identificar. La revocación de otras sesiones preserva la actual.
+
 ## Ejecución formal desde el corte de consolidación
 
-`dotnet run --project ClickGest.API -- --cg-migrate` registra cada archivo y su checksum bajo bloqueo; reejecución segura. `--cg-init-db` solo para una base vacía. Probar primero sobre copia con backup. 0013 añade historial de suscripciones con baseline explícito, altas y cambios reales; no representa cobros.
+`dotnet run --project ClickGest.API -- --cg-migrate` registra cada archivo y su checksum bajo bloqueo; reejecución segura. `--cg-init-db` solo para una base vacía. Probar primero sobre copia con backup. Ver [validación operativa de Fase 01](../fases/fase-00-01/04-validacion-operativa.md).

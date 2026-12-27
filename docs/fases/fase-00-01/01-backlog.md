@@ -84,6 +84,6 @@ F1-09 (tenant en servidor) --> F1-10 (repos con tenant) --> F1-11 (tests A/B)
 ## Actualización de cierre
 
 Este backlog conserva los estados de la revisión inicial. Para el corte posterior de implementación
-de autenticación, RBAC, administración, pruebas y UI, ver [02-cierre-fase-1.md](02-cierre-fase-1.md).
+de autenticación, RBAC, administración, pruebas y UI, ver [revisión de cierre de fase 1](03-revision-cierre.md).
 La fase se considera cerrada cuando CI y las verificaciones de plataforma/SMTP sean confirmadas,
 no solo por el mensaje de commit.

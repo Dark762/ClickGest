@@ -2,7 +2,7 @@
 
 SaaS de gestión mayorista (ERP B2B) construido sobre .NET 10. El repositorio conserva la
 arquitectura existente y evoluciona por vertical slices; el plan completo vive en
-[`CLICKGEST_PROMPT_MAESTRO.md`](CLICKGEST_PROMPT_MAESTRO.md).
+[especificación maestra de ClickGest](docs/CLICKGEST_PROMPT_MAESTRO.md).
 
 ## Stack
 
@@ -29,7 +29,7 @@ App/App.Shared/                 Componentes Blazor/MudBlazor compartidos
 App/App.Web/                    Host web Blazor
 App/App.Mobile/                 Host MAUI Blazor Hybrid
 scripts/                        Utilidades de desarrollo y CI
-docs/                           Diagnóstico, backlog y ADRs
+docs/                           Especificación, fases, guías, PostgreSQL y ADRs
 ```
 
 ## Requisitos
@@ -77,7 +77,7 @@ configura el clúster aislado sin imprimir secretos. Para una BD propia configur
 `Authentication:Jwt:SigningKey` solo en API. Mailpit puede usar localhost:1025 sin TLS
 en Development; nunca configures una contraseña SMTP real en Git.
 El escaneo incluye los archivos homologados.
-Consulta [configuración centralizada](docs/03-configuracion-centralizada.md).
+Consulta [configuración centralizada](docs/guias/configuracion-centralizada.md).
 
 > **Credenciales expuestas históricamente:** si alguna contraseña real estuvo en archivos
 > versionados, debe rotarse en PostgreSQL. No se reescribe el historial Git sin
@@ -99,9 +99,9 @@ dotnet run --project ClickGest.API -- --cg-migrate
 
 Solo para una base nueva y vacía, `--cg-init-db` inicializa y migra. Nunca ejecutes
 DB.SQL ni reset para actualizar datos existentes. Consulta
-[validación operativa](docs/06-cierre-fase-01-operativo.md) para backup/restore.
+[validación operativa](docs/fases/fase-00-01/04-validacion-operativa.md) para backup/restore.
 
-Detalle y rollback: [`Migrations/README.md`](ClickGest.Infrastructure/Scripts/Postgres/Migrations/README.md).
+Detalle y rollback: [guía de migraciones PostgreSQL](docs/base-de-datos/migraciones.md).
 
 ## Build y tests
 
@@ -139,7 +139,7 @@ en `/health` y `/alive`.
 
 ### Registro progresivo
 
-Usa /register (también /customers/create). Configura SMTP, aplica 0009 y verifica el código recibido. La sesión inicial permite completar el perfil y configurar el negocio; el endpoint antiguo POST /api/Customers está retirado. Ver [registro progresivo](docs/05-registro-progresivo.md).
+Usa /register (también /customers/create). Configura SMTP, aplica 0009 y verifica el código recibido. La sesión inicial permite completar el perfil y configurar el negocio; el endpoint antiguo POST /api/Customers está retirado. Ver [registro progresivo](docs/guias/registro-progresivo.md).
 
 ## Estado de la Fase 0/1
 
@@ -165,16 +165,19 @@ Pendiente y priorizado:
 - Sustituir el `GET /api/Customers/{id}` provisional que hoy devuelve `200` vacío.
 - Restringir CORS y dev tunnels por entorno.
 
-Ver [`docs/00-diagnostico.md`](docs/00-diagnostico.md) y
-[`docs/01-backlog-fase-0-1.md`](docs/01-backlog-fase-0-1.md).
+Ver [diagnóstico](docs/fases/fase-00-01/00-diagnostico.md) y
+[backlog Fase 0/1](docs/fases/fase-00-01/01-backlog.md).
 
 ## Documentación
 
-- [Diagnóstico y matriz de brechas](docs/00-diagnostico.md)
-- [Backlog Fase 0/1](docs/01-backlog-fase-0-1.md)
+Consulta el [índice de documentación](docs/README.md) para localizar la especificación maestra, el seguimiento por fases, las guías técnicas, las migraciones y las decisiones de arquitectura.
+
+- [Diagnóstico y matriz de brechas](docs/fases/fase-00-01/00-diagnostico.md)
+- [Backlog Fase 0/1](docs/fases/fase-00-01/01-backlog.md)
 - [ADR 0001: stack](docs/adr/0001-stack.md)
 - [ADR 0002: identidad](docs/adr/0002-identity.md)
 - [ADR 0003: tenancy](docs/adr/0003-tenancy.md)
+- [ADR 0004: migraciones](docs/adr/0004-migraciones.md)
 
 ## Cierre técnico de fase 1 (rama de revisión)
 
@@ -220,9 +223,9 @@ crear bases. No proporcionar credenciales de producción. La CI usa PostgreSQL a
 Blazor y ejecuta pruebas unitarias, integración y funcionales. Verificar resultados del pipeline y
 smoke tests MAUI en dispositivos antes de cerrar la fase.
 
-Ver [cierre fase 1 y criterios](docs/02-cierre-fase-1.md). Los documentos de diagnóstico previos
+Ver [cierre fase 1 y criterios](docs/fases/fase-00-01/03-revision-cierre.md). Los documentos de diagnóstico previos
 reflejan sus respectivos cortes históricos, no el estado nuevo.
 
 ## Apariencia y estrategia offline
 
-Consulta [diseño, persistencia y alcance offline](docs/04-apariencia-y-offline.md). La migración 0008 añade preferencias independientes para web/móvil/escritorio. No reemplaza las migraciones anteriores. El soporte offline de negocio debe implementarse por módulo con sincronización y seguridad explícitas.
+Consulta [diseño, persistencia y alcance offline](docs/guias/apariencia-y-offline.md). La migración 0008 añade preferencias independientes para web/móvil/escritorio. No reemplaza las migraciones anteriores. El soporte offline de negocio debe implementarse por módulo con sincronización y seguridad explícitas.
