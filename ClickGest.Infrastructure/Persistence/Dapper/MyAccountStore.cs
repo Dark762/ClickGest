@@ -48,6 +48,35 @@ public sealed class MyAccountStore(IDbConnectionFactory factory, IUnitOfWork uow
         await c.ExecuteAsync("INSERT INTO Security.account_events(user_id,action) VALUES(@userId,'session_revoked')", new { userId }, tx);
         tx.Commit(); return true;
     }
+    private const string CompanyAccess = """
+        SELECT t.id AS Id,t.commercial_name AS Name,t.legal_name AS LegalName,t.address AS Address,
+        t.postal_code AS PostalCode,t.tax_id AS DocumentNumber,t.country_id AS CountryId
+        FROM Management.tenants t JOIN Security.tenant_users m ON m.tenant_id=t.id AND m.user_id=@userId
+        JOIN Security.roles r ON r.id=m.role_id AND r.tenant_id=t.id AND r.is_active AND r.name='Owner'
+        JOIN Security.users u ON u.id=m.user_id AND u.is_active
+        JOIN Management.customers c ON c.id=t.customer_id AND c.is_active
+        WHERE t.id=@tenantId AND t.is_subscription_active
+          AND ((c.status_id='trialing' AND c.trial_end_date>now()) OR (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now())))
+        """;
+    public async Task<CompanyDetails?> GetCompanyAsync(Guid userId,Guid tenantId)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return await c.QuerySingleOrDefaultAsync<CompanyDetails>(CompanyAccess,new { userId,tenantId });
+    }
+    public async Task<bool> UpdateCompanyAsync(Guid userId,Guid tenantId,CompanyDetailsUpdate request)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        var before=await c.QuerySingleOrDefaultAsync<CompanyDetails>(CompanyAccess+" FOR UPDATE OF t,c",new {userId,tenantId},tx);
+        if(before is null)return false;
+        await c.ExecuteAsync("""
+            UPDATE Management.tenants SET commercial_name=@Name, legal_name=@LegalName,address=@Address,postal_code=@PostalCode,updated_at=now()
+            WHERE id=@tenantId
+            """,new {tenantId,request.Name,request.LegalName,request.Address,request.PostalCode},tx);
+        await uow.AuditLogs.SaveAsync(AuditLog.Create(tenantId,userId,AuditActions.Update,"Tenant",tenantId,
+            JsonSerializer.Serialize(new {before.Name,before.LegalName,before.Address,before.PostalCode}),
+            JsonSerializer.Serialize(request)),tx);
+        tx.Commit();return true;
+    }
     public async Task<MyCompany[]> GetCompaniesAsync(Guid userId)
     {
         var memberships = await uow.TenantUsers.GetMembershipsByUserIdAsync(userId);

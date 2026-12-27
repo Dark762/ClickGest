@@ -104,6 +104,12 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         using var billingJson=System.Text.Json.JsonDocument.Parse(await billing.Content.ReadAsStringAsync());
         Assert.Contains(billingJson.RootElement.GetProperty("events").EnumerateArray(),x=>x.GetProperty("planId").GetString()=="premium");
         Assert.Contains(companies,x=>x.Id==result.Id&&x.Available);
+        using var renamed=await owner.PutAsJsonAsync("/api/me/companies/current",new CompanyDetailsUpdate("Empresa principal editada","Razón de prueba","Dirección de prueba","28001"));
+        Assert.Equal(HttpStatusCode.NoContent,renamed.StatusCode);
+        var edited=await owner.GetFromJsonAsync<CompanyDetails>("/api/me/companies/current");
+        Assert.Equal("Empresa principal editada",edited!.Name);
+        var otherDetails=await other.GetFromJsonAsync<CompanyDetails>("/api/me/companies/current");
+        Assert.NotEqual(edited.Id,otherDetails!.Id);
         var otherCompanies=await other.GetFromJsonAsync<MyCompany[]>("/api/me/companies");
         Assert.Single(otherCompanies!); Assert.DoesNotContain(otherCompanies!,x=>x.Id==result.Id);
         using var switched=await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("multi-primary@example.com",credential,result.Id,true));
@@ -121,6 +127,39 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.OK,(await other.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,(await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("multi-primary@example.com",credential,result.Id,true))).StatusCode);
         Assert.Equal(HttpStatusCode.OK,(await anon.PostAsJsonAsync("/api/auth/login",new LoginRequest("multi-primary@example.com",newCredential,result.Id,true))).StatusCode);
+    }
+    [Fact]
+    public async Task OnboardingRollsBackWhenAuditFailsAndCanRetry()
+    {
+        await using var factory=Factory();using var client=factory.CreateClient();
+        var token=await VerifiedAccount(client,"rollback-audit@example.com",TestCredential());
+        Assert.Equal(HttpStatusCode.NoContent,(await Limited(client,token,HttpMethod.Put,"profile",new { FullName="Rollback" })).StatusCode);
+        await using var c=new NpgsqlConnection(db.ConnectionString);
+        await c.ExecuteAsync("""
+            CREATE FUNCTION Security.fail_test_onboarding_audit() RETURNS trigger LANGUAGE plpgsql AS $
+            BEGIN
+                IF EXISTS(SELECT 1 FROM Management.tenants WHERE id=NEW.tenant_id AND commercial_name='ROLLBACK-FAULT') THEN
+                   RAISE EXCEPTION 'fixture rollback';
+                END IF;
+                RETURN NEW;
+            END $;
+            CREATE TRIGGER test_fail_onboarding_audit BEFORE INSERT ON Security.audit_logs
+            FOR EACH ROW EXECUTE FUNCTION Security.fail_test_onboarding_audit();
+            """);
+        var data=new Business("ROLLBACK-FAULT","NIF","ROLLBACK-FAULT");
+        try
+        {
+            using var failed=await Limited(client,token,HttpMethod.Post,"business",data);
+            Assert.Equal(HttpStatusCode.InternalServerError,failed.StatusCode);
+            Assert.Equal(0,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.customers WHERE tax_id='ROLLBACK-FAULT'"));
+            Assert.Equal(0,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.tenants WHERE commercial_name='ROLLBACK-FAULT'"));
+            Assert.Equal(0,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.tenant_users m JOIN Security.users u ON u.id=m.user_id WHERE u.email='rollback-audit@example.com'"));
+        }
+        finally
+        {
+            await c.ExecuteAsync("DROP TRIGGER test_fail_onboarding_audit ON Security.audit_logs; DROP FUNCTION Security.fail_test_onboarding_audit()");
+        }
+        Assert.Equal(HttpStatusCode.Created,(await Limited(client,token,HttpMethod.Post,"business",data)).StatusCode);
     }
     [Fact]
     public async Task PublicPlanCatalogExposesOnlyActivePlansWithoutTenantOrPlatformAccess()

@@ -30,6 +30,24 @@ public sealed class MyAccountController(ITenantContext context, IMyAccountStore 
         await store.RevokeSessionAsync(context.UserId,id) ? NoContent() : NotFound();
     [HttpGet("companies")]
     public async Task<IActionResult> Companies() => Ok(await store.GetCompaniesAsync(context.UserId));
+    [HttpGet("companies/current")]
+    public async Task<IActionResult> CurrentCompany()
+    {
+        if(!context.IsResolved||context.IsPlatformSession||context.IsBillingOnly)return Forbid();
+        var company=await store.GetCompanyAsync(context.UserId,context.TenantId);
+        return company is null?Forbid():Ok(company);
+    }
+    [HttpPut("companies/current")]
+    public async Task<IActionResult> UpdateCompany(CompanyDetailsUpdate request)
+    {
+        if(!context.IsResolved||context.IsPlatformSession||context.IsBillingOnly)return Forbid();
+        if(string.IsNullOrWhiteSpace(request.Name)||request.Name.Trim().Length>150||
+            request.LegalName?.Trim().Length>150||request.Address?.Trim().Length>255||request.PostalCode?.Trim().Length>10)return BadRequest();
+        static string? Clean(string? value)=>string.IsNullOrWhiteSpace(value)?null:value.Trim();
+        return await store.UpdateCompanyAsync(context.UserId,context.TenantId,request with {
+            Name=request.Name.Trim(),LegalName=Clean(request.LegalName),Address=Clean(request.Address),PostalCode=Clean(request.PostalCode)
+        })?NoContent():Forbid();
+    }
     [HttpGet("companies/catalog")]
     public async Task<IActionResult> Catalog() => Ok(await registration.GetCatalogAsync());
     [HttpPost("companies"), EnableRateLimiting("sensitive")]

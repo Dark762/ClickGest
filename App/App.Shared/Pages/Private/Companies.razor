@@ -36,6 +36,18 @@
                         <MudButton OnClick="Cancel">Cancelar</MudButton>
                     }
                 </section>
+                @if(details is not null)
+                {
+                    <section class="cg-team-panel mt-4">
+                        <h2>Datos de la empresa actual</h2>
+                        <MudTextField T="string" @bind-Value="editName" Label="Nombre comercial" MaxLength="150" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudTextField T="string" @bind-Value="editLegalName" Label="Razón social" MaxLength="150" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudTextField T="string" Value="@details.DocumentNumber" ReadOnly="true" Label="Identificación fiscal" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudTextField T="string" @bind-Value="editAddress" Label="Dirección" MaxLength="255" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudTextField T="string" @bind-Value="editPostalCode" Label="Código postal" MaxLength="10" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudButton Color="Color.Primary" Variant="Variant.Filled" Class="mt-4" Disabled="@(busy||string.IsNullOrWhiteSpace(editName))" OnClick="SaveCompany">Guardar empresa</MudButton>
+                    </section>
+                }
             </MudItem>
             @if(Session.CanManageSubscription&&!Session.IsPlatformSession)
             {
@@ -66,6 +78,9 @@
     private sealed record Document(string Id,string? CountryId,string Description);
     private sealed record Catalog(Country[] Countries,Document[] Documents);
     private sealed record Creation(Guid? Id,string Code);
+    private sealed record Details(Guid Id,string Name,string? LegalName,string? Address,string? PostalCode,string? DocumentNumber,string? CountryId);
+    private Details? details;
+    private string editName="",editLegalName="",editAddress="",editPostalCode="";
     private Company[] companies=[]; private Country[] countries=[]; private Document[] documents=[];
     private Company? selected;
     private string companyName="",country="ES",documentType="",documentNumber="",legalName="",password="";
@@ -83,6 +98,12 @@
         {
             using var r=await Session.SendAsync(HttpMethod.Get,"api/me/companies",expectedUserId:userId); r.EnsureSuccessStatusCode();
             companies=await r.Content.ReadFromJsonAsync<Company[]>()??[];
+            if(Session.Has("tenant.manage") && Session.Tenant?.RoleName=="Owner")
+            {
+                using var dr=await Session.SendAsync(HttpMethod.Get,"api/me/companies/current",expectedUserId:userId,expectedTenantId:originalTenant);
+                dr.EnsureSuccessStatusCode(); details=await dr.Content.ReadFromJsonAsync<Details>();
+                if(details is not null){editName=details.Name;editLegalName=details.LegalName??"";editAddress=details.Address??"";editPostalCode=details.PostalCode??"";}
+            }
             if(Session.CanManageSubscription)
             {
                 using var cr=await Session.SendAsync(HttpMethod.Get,"api/me/companies/catalog",expectedUserId:userId); cr.EnsureSuccessStatusCode();
@@ -108,6 +129,17 @@
         }
         catch{error="No se pudo acceder. Comprueba la contraseña y el acceso a la empresa.";}
         finally{password="";busy=false;}
+    }
+    private async Task SaveCompany()
+    {
+        busy=true;error=null;notice=null;
+        try
+        {
+            using var r=await Session.SendAsync(HttpMethod.Put,"api/me/companies/current",new { Name=editName,LegalName=editLegalName,Address=editAddress,PostalCode=editPostalCode },expectedUserId:userId,expectedTenantId:originalTenant);
+            r.EnsureSuccessStatusCode();notice="Datos de la empresa guardados.";await Load();
+        }
+        catch{error="No se pudo confirmar la actualización.";}
+        finally{busy=false;}
     }
     private async Task Create()
     {
