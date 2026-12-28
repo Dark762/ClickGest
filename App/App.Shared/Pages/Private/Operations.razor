@@ -43,7 +43,7 @@
             @if (inventoryTab=="receipts" && CanReceive)
             {
                 <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>Recepcionar mercancía</h2><p>Introduce una entrada por producto, presentación y lote.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" /></span></div>
+                    <div class="cg-team-panel-head"><div><h2>Recepcionar mercancía</h2><p>Introduce una entrada por producto y presentación; indica lote y caducidad según su configuración.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" /></span></div>
                     @OptionSearch()
                     @if (options is not null)
                     {
@@ -52,11 +52,11 @@
                             <label>Producto<select @bind="SelectedProduct" disabled="@Locked"><option value="@Guid.Empty">Seleccionar</option>@foreach(var p in options.Products){<option value="@p.Id">@p.Name (@UnitLabel(p.UnitCode))</option>}</select></label>
                             @PresentationField()
                             <label>Cantidad<input type="number" step="0.000001" min="0.000001" @bind="quantity" disabled="@Locked" /></label>
-                            <label>Lote<input maxlength="100" @bind="lotCode" disabled="@Locked" /></label>
-                            <label>Caducidad<input type="date" @bind="expiry" disabled="@Locked" /></label>
+                            <label>Código de lote @(ReceiptProduct?.RequiresLot==true?"(obligatorio)":"(opcional)")<input maxlength="100" @bind="lotCode" @bind:event="oninput" required="@(ReceiptProduct?.RequiresLot==true)" disabled="@Locked" /></label>
+                            <label>Caducidad @(ReceiptProduct?.RequiresExpiry==true?"(obligatoria)":"(opcional)")<input type="date" @bind="expiry" required="@(ReceiptProduct?.RequiresExpiry==true)" disabled="@Locked" /></label>
                             <label>Referencia de recepción (opcional)<input maxlength="180" @bind="reason" disabled="@Locked" /></label>
                         </div>
-                        <div class="cg-team-actions"><MudButton Color="Color.Primary" Variant="Variant.Filled" Class="cg-team-primary" Disabled="@(Locked||partyId==Guid.Empty||productId==Guid.Empty||quantity<=0)" OnClick="Receive">Confirmar entrada</MudButton></div>
+                        <div class="cg-team-actions"><MudButton Color="Color.Primary" Variant="Variant.Filled" Class="cg-team-primary" Disabled="@(Locked||partyId==Guid.Empty||ReceiptProduct is null||quantity<=0||ReceiptMetadataMissing)" OnClick="Receive">Confirmar entrada</MudButton></div>
                     }
                 </section>
             }
@@ -66,7 +66,7 @@
                     <div class="cg-team-panel-head"><div><h2>@stock.Warehouse</h2><p>@stock.Total productos · cantidades en unidad base</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span></div>
                     @GridSearch(stockGrid,"Nombre o referencia del producto")
                     <div class="cg-team-table-wrap"><table class="cg-team-table cg-stock-table">
-                        <thead><tr><th>Producto / unidad</th><th>Existencia</th><th>Reservada</th><th>Disponible</th><th>Control de lotes</th>@if(CanManage){<th>Acciones</th>}</tr></thead>
+                        <thead><tr><th>Producto / unidad</th><th>Existencia</th><th>Reservada</th><th>Disponible</th><th>Lote y caducidad</th>@if(CanManage){<th>Acciones</th>}</tr></thead>
                         <tbody>
                         @foreach(var p in stock.Rows)
                         {
@@ -83,19 +83,23 @@
                                 <td data-label="Existencia"><span class="cg-stock-number">@Q(p.OnHand)</span></td>
                                 <td data-label="Reservada"><span class="cg-stock-number">@Q(p.Reserved)</span></td>
                                 <td data-label="Disponible"><strong class="cg-stock-number">@Q(p.Available)</strong></td>
-                                <td data-label="Control de lotes">
+                                <td data-label="Lote y caducidad">
                                     <div class="cg-stock-control">
                                         @if(p.RequiresLot)
                                         {
-                                            <span class="cg-team-pill cg-team-pill-good"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" /> Lote obligatorio</span>
+                                            <span class="cg-team-pill cg-team-pill-good"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" /> Código de lote obligatorio</span>
                                         }
                                         else
                                         {
-                                            <span class="cg-team-pill"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" /> Lote opcional</span>
+                                            <span class="cg-team-pill"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" /> Código de lote opcional</span>
                                         }
                                         @if(p.RequiresExpiry)
                                         {
                                             <span class="cg-team-pill cg-team-pill-owner"><MudIcon Icon="@Icons.Material.Filled.Event" Size="Size.Small" /> Caducidad obligatoria</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="cg-team-pill"><MudIcon Icon="@Icons.Material.Filled.Event" Size="Size.Small" /> Caducidad opcional</span>
                                         }
                                     </div>
                                 </td>
@@ -120,8 +124,8 @@
                                                 <div><h3>Control de @p.Name</h3><p class="cg-team-muted">Define qué datos se deben registrar al recibir mercancía.</p></div>
                                             </div>
                                             <div class="cg-stock-editor-options">
-                                                <label class="cg-ops-check"><input type="checkbox" @bind="RequireLot" disabled="@Locked" /> <span><strong>Identificar lote</strong><small>Solicitar el número de lote en las entradas.</small></span></label>
-                                                <label class="cg-ops-check"><input type="checkbox" @bind="RequireExpiry" disabled="@Locked" /> <span><strong>Exigir caducidad</strong><small>Solicitar la fecha de caducidad y el lote en las entradas.</small></span></label>
+                                                <label class="cg-ops-check"><input type="checkbox" @bind="requireLot" disabled="@Locked" /> <span><strong>Identificar lote</strong><small>Solicitar el número de lote en las entradas.</small></span></label>
+                                                <label class="cg-ops-check"><input type="checkbox" @bind="requireExpiry" disabled="@Locked" /> <span><strong>Exigir caducidad</strong><small>Solicitar la fecha de caducidad en las entradas, con o sin código de lote.</small></span></label>
                                             </div>
                                             <div class="cg-stock-editor-actions">
                                                 <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="@(()=>settingsProduct=null)">Cancelar</MudButton>
@@ -145,14 +149,14 @@
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Lote</th><th>Caducidad</th><th>Existencia</th><th>Reservada</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
                         @foreach(var lot in lotPage.Rows)
                         {
-                            <tr @key="lot.Id"><td data-label="Producto">@lot.ProductName</td><td data-label="Lote">@(lot.LotCode.Length==0?"Sin lote":lot.LotCode)</td><td data-label="Caducidad">@lot.ExpiresOn?.ToString("dd/MM/yyyy")</td><td data-label="Existencia">@Q(lot.OnHand)</td><td data-label="Reservada">@Q(lot.Reserved)</td><td data-label="Estado"><span class="cg-team-pill @(lot.Blocked?"cg-team-pill-ended":"cg-team-pill-good")">@(lot.Blocked?"Bloqueado":"Sin bloqueo")</span></td>
+                            <tr @key="lot.Id"><td data-label="Producto">@lot.ProductName</td><td data-label="Lote">@(LotLabel(lot.LotCode))</td><td data-label="Caducidad">@DateLabel(lot.ExpiresOn)</td><td data-label="Existencia">@Q(lot.OnHand)</td><td data-label="Reservada">@Q(lot.Reserved)</td><td data-label="Estado"><span class="cg-team-pill @(lot.Blocked?"cg-team-pill-ended":"cg-team-pill-good")">@(lot.Blocked?"Bloqueado":"Sin bloqueo")</span></td>
                             <td data-label="Acción">@if(CanManage){<MudButton Size="Size.Small" Color="Color.Primary" Disabled="@Locked" OnClick="@(()=>EditLot(lot))">Gestionar</MudButton>}</td></tr>
                         }
                     </tbody></table></div>
                     @Pagination(lotGrid,lotPage.Total)
                     @if(editLot is { } el)
                     {
-                        <div class="cg-team-inline-form"><div><h3>@el.ProductName · @el.LotCode</h3><div class="cg-operations-fields"><label>Ajuste (+ entrada / − salida)<input type="number" step="0.000001" @bind="adjustment" disabled="@Locked" /></label><label>Motivo obligatorio<input maxlength="250" @bind="adjustReason" disabled="@Locked" /></label></div></div>
+                        <div class="cg-team-inline-form"><div><h3>@el.ProductName · @LotLabel(el.LotCode) · @DateLabel(el.ExpiresOn)</h3><div class="cg-operations-fields"><label>Ajuste (+ entrada / − salida)<input type="number" step="0.000001" @bind="adjustment" disabled="@Locked" /></label><label>Motivo obligatorio<input maxlength="250" @bind="adjustReason" disabled="@Locked" /></label></div></div>
                             <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(Locked||adjustment==0||string.IsNullOrWhiteSpace(adjustReason))" OnClick="Adjust">Aplicar ajuste</MudButton>
                             <MudButton Color="Color.Warning" Disabled="@(Locked||string.IsNullOrWhiteSpace(adjustReason))" OnClick="BlockLot">@(el.Blocked?"Desbloquear":"Bloquear")</MudButton><MudButton Disabled="@Locked" OnClick="@(()=>editLot=null)">Cancelar</MudButton>
                         </div>
@@ -163,8 +167,8 @@
             {
                 <section class="cg-team-panel"><div class="cg-team-panel-head"><div><h2>Historial de movimientos</h2><p>@movementPage.Total movimientos · más recientes primero.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.History" /></span></div>
                     @GridSearch(movementGrid,"Producto, referencia o lote")
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Fecha UTC</th><th>Producto</th><th>Lote</th><th>Tipo</th><th>Cantidad</th><th>Motivo</th></tr></thead><tbody>
-                        @foreach(var m in movementPage.Rows){<tr @key="m.Id"><td data-label="Fecha">@m.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td><td data-label="Producto">@m.ProductName</td><td data-label="Lote">@m.LotCode</td><td data-label="Tipo">@MovementLabel(m.Kind)</td><td data-label="Cantidad">@Q(m.Quantity)</td><td data-label="Motivo">@m.Reason</td></tr>}
+                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Fecha UTC</th><th>Producto</th><th>Lote</th><th>Caducidad</th><th>Tipo</th><th>Cantidad</th><th>Motivo</th></tr></thead><tbody>
+                        @foreach(var m in movementPage.Rows){<tr @key="m.Id"><td data-label="Fecha">@m.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td><td data-label="Producto">@m.ProductName</td><td data-label="Lote">@LotLabel(m.LotCode)</td><td data-label="Caducidad">@DateLabel(m.ExpiresOn)</td><td data-label="Tipo">@MovementLabel(m.Kind)</td><td data-label="Cantidad">@Q(m.Quantity)</td><td data-label="Motivo">@m.Reason</td></tr>}
                     </tbody></table></div>
                     @Pagination(movementGrid,movementPage.Total)
                 </section>
@@ -215,7 +219,7 @@
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Pedido</th><th>Entregado</th><th>Lotes reservados</th><th>Entregar ahora</th></tr></thead><tbody>
                         @foreach(var l in Visible(detail.Lines,orderLineGrid))
                         {
-                            <tr @key="l.Id"><td data-label="Producto">@l.ProductName<div class="cg-team-muted">@(l.PresentationName??UnitLabel(l.UnitCode)) · @Euros(l.Price)</div></td><td data-label="Pedido">@Q(l.Quantity)</td><td data-label="Entregado">@Q(l.Delivered)</td><td data-label="Lotes">@string.Join(" · ",detail.Allocations.Where(a=>a.LineId==l.Id).Select(a=>$"{(a.LotCode.Length==0?"Sin lote":a.LotCode)}: {Q(a.Reserved)}"))</td><td data-label="Entregar">
+                            <tr @key="l.Id"><td data-label="Producto">@l.ProductName<div class="cg-team-muted">@(l.PresentationName??UnitLabel(l.UnitCode)) · @Euros(l.Price)</div></td><td data-label="Pedido">@Q(l.Quantity)</td><td data-label="Entregado">@Q(l.Delivered)</td><td data-label="Lotes">@string.Join(" · ",detail.Allocations.Where(a=>a.LineId==l.Id).Select(a=>$"{LotLabel(a.LotCode)} · {DateLabel(a.ExpiresOn)}: {Q(a.Reserved)}"))</td><td data-label="Entregar">
                                 @if(CanDeliver && detail.Order.Status is "PREPARED" or "PARTIAL"){<input type="number" aria-label="Cantidad a entregar" step="0.000001" min="0" max="@(l.Quantity-l.Delivered)" value="@deliverQuantities.GetValueOrDefault(l.Id).ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="@(e=>SetDelivery(l.Id,e.Value?.ToString()))" disabled="@Locked" />}
                             </td></tr>
                         }
@@ -248,7 +252,7 @@
                     <div class="cg-team-panel-head"><div><h2>@Reference(doc.Document)</h2><p>Albarán de entrega / Documento comercial no fiscal</p></div><MudButton Disabled="@Locked" OnClick="CloseDocument">Cerrar</MudButton></div>
                     <div class="cg-operations-fields"><div><strong>Emisor</strong><p>@doc.Document.IssuerName · @doc.Document.IssuerTaxId</p><p>@doc.Document.IssuerAddress</p></div><div><strong>Receptor</strong><p>@doc.Document.ReceiverName · @doc.Document.ReceiverTaxId</p><p>@doc.Document.ReceiverAddress</p></div></div>
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Cantidad</th><th>Lotes</th><th>Base</th><th>IVA / RE</th><th>Total</th></tr></thead><tbody>
-                        @foreach(var l in Visible(doc.Lines,documentLineGrid)){<tr @key="l.Id"><td data-label="Producto">@l.ProductName <div class="cg-team-muted">@l.Sku</div></td><td data-label="Cantidad">@Q(l.Quantity) @(l.PresentationName??UnitLabel(l.UnitCode))</td><td data-label="Lotes">@string.Join(" · ",doc.Lots.Where(x=>x.DocumentLineId==l.Id).Select(x=>$"{x.LotCode} {Q(x.BaseQuantity)} {x.ExpiresOn:dd/MM/yyyy}"))</td><td data-label="Base">@Euros(l.Net)</td><td data-label="IVA / RE">@Euros(l.Tax) / @Euros(l.Surcharge)</td><td data-label="Total">@Euros(l.Total)</td></tr>}
+                        @foreach(var l in Visible(doc.Lines,documentLineGrid)){<tr @key="l.Id"><td data-label="Producto">@l.ProductName <div class="cg-team-muted">@l.Sku</div></td><td data-label="Cantidad">@Q(l.Quantity) @(l.PresentationName??UnitLabel(l.UnitCode))</td><td data-label="Lotes">@string.Join(" · ",doc.Lots.Where(x=>x.DocumentLineId==l.Id).Select(x=>$"{LotLabel(x.LotCode)} · {DateLabel(x.ExpiresOn)} · {Q(x.BaseQuantity)}"))</td><td data-label="Base">@Euros(l.Net)</td><td data-label="IVA / RE">@Euros(l.Tax) / @Euros(l.Surcharge)</td><td data-label="Total">@Euros(l.Total)</td></tr>}
                     </tbody></table></div>
                     @Pagination(documentLineGrid,doc.Lines.Length)
                     <div class="cg-operations-totals"><span>Base <strong>@Euros(doc.Document.Net)</strong></span><span>IVA <strong>@Euros(doc.Document.Tax)</strong></span><span>Recargo <strong>@Euros(doc.Document.Surcharge)</strong></span><span>Total <strong>@Euros(doc.Document.Total)</strong></span></div>
@@ -352,12 +356,16 @@
     private string Title=>Area switch {"inventory"=>"Inventario","orders"=>"Pedidos","documents"=>"Albaranes y cobros","reports"=>"Informes",_=>"Operaciones"};
     private string Subtitle=>Area switch {"inventory"=>"Recepciones, lotes y existencias del almacén.","orders"=>"Reserva, prepara y entrega tu mercancía.","documents"=>"Documentos comerciales y seguimiento de cobro.","reports"=>"Indicadores y exportaciones conciliables.",_=>""};
     private string AreaIcon=>Area switch {"inventory"=>Icons.Material.Filled.Inventory2,"orders"=>Icons.Material.Filled.ShoppingCart,"documents"=>Icons.Material.Filled.Description,_=>Icons.Material.Filled.Assessment};
-    private Guid SelectedProduct { get=>productId;set {productId=value;presentationId=Guid.Empty;} }
+    private Guid SelectedProduct { get=>productId;set {if(productId==value)return;productId=value;presentationId=Guid.Empty;if(Area=="inventory"){lotCode="";expiry=null;}} }
+    private OperationProduct? ReceiptProduct=>options?.Products.FirstOrDefault(x=>x.Id==productId);
+    private bool ReceiptMetadataMissing=>(ReceiptProduct?.RequiresLot==true&&string.IsNullOrWhiteSpace(lotCode))||(ReceiptProduct?.RequiresExpiry==true&&!expiry.HasValue);
     private static string UnitLabel(string? code)=>code switch
     {
         "unit"=>"Unidad","box"=>"Caja","pack"=>"Paquete","kg"=>"Kilogramo","l"=>"Litro","m"=>"Metro",
         null or ""=>"Sin unidad definida",_=>"Unidad no reconocida"
     };
+    private static string LotLabel(string code)=>string.IsNullOrEmpty(code)?"Sin código de lote":code;
+    private static string DateLabel(DateTime? date)=>date?.ToString("dd/MM/yyyy")??"Sin caducidad registrada";
     private static string Q(decimal v)=>v.ToString("0.######");
     private static string Euros(decimal v)=>v.ToString("N2")+" €";
     private static string Reference(DocumentRow d)=>$"{d.Series}-{d.Year}-{d.Number:D6}";
@@ -553,9 +561,7 @@
     }
     private sealed record Problem(string? Title);
     private Guid? FormatId=>presentationId==Guid.Empty?null:presentationId;
-    private Task Receive()=>Submit("inventory/receipts",new ReceiveInput(Guid.NewGuid(),productId,FormatId,partyId,quantity,lotCode,expiry.HasValue?DateOnly.FromDateTime(expiry.Value):null,reason),"Entrada registrada.");
-    private bool RequireLot {get=>requireLot;set {requireLot=value;if(!value)requireExpiry=false;}}
-    private bool RequireExpiry {get=>requireExpiry;set {requireExpiry=value;if(value)requireLot=true;}}
+    private Task Receive()=>ReceiptProduct is null||ReceiptMetadataMissing?Task.CompletedTask:Submit("inventory/receipts",new ReceiveInput(Guid.NewGuid(),productId,FormatId,partyId,quantity,lotCode,expiry.HasValue?DateOnly.FromDateTime(expiry.Value):null,reason),"Entrada registrada.");
     private void EditSettings(StockProduct p){if(Locked||!CanManage)return;if(settingsProduct?.Id==p.Id){settingsProduct=null;return;}settingsProduct=p;requireLot=p.RequiresLot;requireExpiry=p.RequiresExpiry;}
     private Task SaveSettings()=>settingsProduct is { } p?Submit("inventory/settings",new StockSettingsInput(Guid.NewGuid(),p.Id,requireLot,requireExpiry),"Configuración guardada."):Task.CompletedTask;
     private void EditLot(StockLot lot){editLot=lot;adjustment=0;adjustReason="";}

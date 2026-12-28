@@ -1376,6 +1376,76 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(11.14m,summary.DeliveredTotal);Assert.Equal(5m,summary.Collected);Assert.Equal(6.14m,summary.Pending);
     }
 
+    [Fact]
+    public async Task InventoryLotCodeAndExpiryRequirementsAreIndependent()
+    {
+        await using var factory=Factory();using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"OPS-CONTROL","ops-control@example.com",credential);
+        using var owner=factory.CreateClient();
+        var login=await Login(anon,"ops-control@example.com",credential);Authenticate(owner,login);
+        const string root="/api/tenant/operations";
+        async Task<Guid> Post(string path,object body,HttpStatusCode expected=HttpStatusCode.OK)
+        {
+            using var response=await owner.PostAsJsonAsync(path,body);
+            Assert.True(response.StatusCode==expected,$"{path}: {response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+            return (await response.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        }
+        var product=await Post("/api/tenant/catalog/products",new {Name="Control independiente",UnitCode="unit",BasePrice=2m,TaxPercentage=10m},HttpStatusCode.Created);
+        var supplier=await Post("/api/tenant/parties/suppliers",new {Name="Proveedor control",TaxId="SUP-C"},HttpStatusCode.Created);
+        var client=await Post("/api/tenant/parties/clients",new {Name="Cliente control",TaxId="CLI-C",Address="Calle Cliente 1"},HttpStatusCode.Created);
+        async Task Configure(bool lot,bool expiry,HttpStatusCode expected=HttpStatusCode.OK)
+        {
+            using var response=await owner.PostAsJsonAsync(root+"/inventory/settings",new {OperationId=Guid.NewGuid(),ProductId=product,RequiresLot=lot,RequiresExpiry=expiry});
+            Assert.True(response.StatusCode==expected,$"Settings {lot}/{expiry}: {response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+            if(expected==HttpStatusCode.OK)
+            {
+                var stock=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.StockPage>(root+"/inventory/products"))!;
+                var row=Assert.Single(stock.Rows);Assert.Equal(lot,row.RequiresLot);Assert.Equal(expiry,row.RequiresExpiry);
+                var options=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OperationOptions>(root+"/receipt-options"))!;
+                var option=Assert.Single(options.Products);Assert.Equal(lot,option.RequiresLot);Assert.Equal(expiry,option.RequiresExpiry);
+            }
+        }
+        object Receipt(string? code,DateOnly? expires,decimal quantity=1m)=>new {OperationId=Guid.NewGuid(),ProductId=product,SupplierId=supplier,Quantity=quantity,LotCode=code,ExpiresOn=expires};
+        var early=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(10));
+        var later=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30));
+        await Configure(false,false);
+        await Configure(true,false);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/inventory/receipts",Receipt(null,null))).StatusCode);
+        await Configure(true,true);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/inventory/receipts",Receipt("BATCH",null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/inventory/receipts",Receipt(null,early))).StatusCode);
+        await Configure(false,true);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/inventory/receipts",Receipt(null,null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/inventory/receipts",Receipt(null,DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1))))).StatusCode);
+        var lateId=await Post(root+"/inventory/receipts",Receipt(null,later,3m));
+        var earlyId=await Post(root+"/inventory/receipts",Receipt(null,early,2m));
+        Assert.NotEqual(lateId,earlyId);
+        Assert.Equal(earlyId,await Post(root+"/inventory/receipts",Receipt(null,early,1m)));
+        await Configure(true,true,HttpStatusCode.Conflict);
+        var lots=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.PagedRows<ClickGest.Application.Features.Operations.StockLot>>(root+"/inventory/lots"))!;
+        Assert.Equal(2,lots.Total);Assert.All(lots.Rows,l=>Assert.Empty(l.LotCode));
+        Assert.Equal(earlyId,lots.Rows[0].Id);Assert.Equal(3m,lots.Rows[0].OnHand);
+        var movements=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.PagedRows<ClickGest.Application.Features.Operations.StockMovement>>(root+"/inventory/movements"))!;
+        Assert.Equal(3,movements.Total);Assert.All(movements.Rows,m=>Assert.NotNull(m.ExpiresOn));
+        var orderId=await Post(root+"/orders",new {OperationId=Guid.NewGuid(),ClientId=client,Lines=new[]{new {ProductId=product,Quantity=4m}}});
+        var order=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OrderDetails>(root+"/orders/"+orderId))!;
+        Assert.Equal(3m,order.Allocations.Single(x=>x.ExpiresOn?.Date==early.ToDateTime(TimeOnly.MinValue)).Reserved);
+        Assert.Equal(1m,order.Allocations.Single(x=>x.ExpiresOn?.Date==later.ToDateTime(TimeOnly.MinValue)).Reserved);
+        await Post(root+"/orders/"+orderId+"/cancel",new {OperationId=Guid.NewGuid()});
+        await Configure(false,false);
+        // Existing dated balances retain their identity when requirements are disabled.
+        var optionalLot=await Post(root+"/inventory/receipts",Receipt(null,null));
+        Assert.NotEqual(earlyId,optionalLot);
+        await Configure(false,true,HttpStatusCode.Conflict);
+        // Lot-only also accepts an undated receipt when the product has no incompatible stock.
+        var lotOnly=await Post("/api/tenant/catalog/products",new {Name="Solo lote",UnitCode="unit",BasePrice=1m,TaxPercentage=10m},HttpStatusCode.Created);
+        await Post(root+"/inventory/settings",new {OperationId=Guid.NewGuid(),ProductId=lotOnly,RequiresLot=true,RequiresExpiry=false});
+        await Post(root+"/inventory/receipts",new {OperationId=Guid.NewGuid(),ProductId=lotOnly,SupplierId=supplier,Quantity=1m,LotCode="BATCH-1"});
+        var lotOnlyPage=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.PagedRows<ClickGest.Application.Features.Operations.StockLot>>(root+"/inventory/lots?search=BATCH-1"))!;
+        Assert.Null(Assert.Single(lotOnlyPage.Rows).ExpiresOn);
+    }
+
     private sealed record PresentationStatePage(PresentationStateRow[] Presentations);
     private sealed record PresentationStateRow(Guid Id,bool IsActive);
     private sealed record CatalogCreated(Guid Id);
