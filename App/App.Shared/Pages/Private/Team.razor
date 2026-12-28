@@ -192,7 +192,7 @@
                                     <MudButton Color="Color.Primary" OnClick="Refresh" Disabled="@busy">Actualizar información</MudButton>
                                 }
                             <div class="cg-team-role-fields">
-                                <MudTextField T="string" @bind-Value="roleName" Label="Nombre del rol" Placeholder="Ej. Responsable de equipo" Variant="Variant.Outlined" Immediate="true" MaxLength="50" Disabled="@(busy || loading)" />
+                                <MudTextField T="string" @bind-Value="roleName" Label="Nombre del rol" Placeholder="Ej. Responsable de equipo" Variant="Variant.Outlined" Immediate="true" MaxLength="50" Disabled="@(busy || loading)" Error="@(!string.IsNullOrWhiteSpace(roleName) && !ValidRoleName)" ErrorText="Usa un nombre único, no reservado." />
                                 <MudTextField T="string" @bind-Value="roleDescription" Label="Descripción (opcional)" Variant="Variant.Outlined" Immediate="true" MaxLength="255" Disabled="@(busy || loading)" />
                             </div>
                             <h3 class="cg-team-permission-heading">Permisos delegables por área</h3>
@@ -295,7 +295,7 @@
                                     </div>
                                     @if (CanManageRoles)
                                     {
-                                        <p class="cg-team-role-hint"><MudIcon Icon="@Icons.Material.Filled.InfoOutlined" Size="Size.Small" /> @RoleActionHint(role)</p>
+                                        <p class="cg-team-role-hint"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /> @RoleActionHint(role)</p>
                                     }
                                     @if (viewRoleId == role.Id)
                                     {
