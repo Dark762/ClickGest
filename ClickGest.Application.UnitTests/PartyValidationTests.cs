@@ -23,6 +23,18 @@ public sealed class PartyValidationTests
         Assert.NotEmpty(duplicate.Rows[1].Errors);
     }
     [Fact]
+    public void DocumentDescriptionsMapToCurrentCodesAndDetectDuplicates()
+    {
+        DocumentType[] types=[new("NIE","Número de identidad de extranjero")];
+        var label=PartyCsv.DocumentLabel(types[0],types);
+        var csv=PartyCsv.Header+$"\nEmpresa;{label};X123;;;;;Sí";
+        var parsed=PartyCsv.Parse(csv,types);
+        Assert.True(parsed.CanConfirm);
+        Assert.Equal("NIE",Assert.Single(parsed.Rows).Input!.DocumentTypeId);
+        Assert.False(PartyCsv.Parse(csv+"\nOtra;NIE;X123;;;;;Sí",types).CanConfirm);
+        Assert.False(PartyCsv.Parse(csv,Array.Empty<DocumentType>()).CanConfirm);
+    }
+    [Fact]
     public void ExcelAndCommaDelimitedFilesAreAccepted()
     {
         var csv="sep=,\nNombre,TipoDocumento,Documento,Contacto,Correo,Telefono,Direccion,Activo\nEmpresa,,,Ana,ventas@example.com,00123,\"Calle, 1\",No";
