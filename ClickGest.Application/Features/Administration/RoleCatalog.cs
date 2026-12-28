@@ -14,7 +14,11 @@ public static class RoleCatalog
         new(PermissionCodes.UsersManage, "Equipo", "Gestionar", "Invitar, asignar roles y revocar accesos. Disponible en los perfiles estándar Propietario y Administrador.", false),
         new(PermissionCodes.TenantManage, "Empresa", "Gestionar", "Configuración administrativa. Disponible en los perfiles estándar Propietario y Administrador.", false),
         new(PermissionCodes.CatalogRead, "Catálogo", "Consultar", "Ver productos, categorías y precios comerciales.", true),
-        new(PermissionCodes.CatalogManage, "Catálogo", "Gestionar", "Crear, actualizar y archivar productos y categorías. Requiere también consultar catálogo.", true)
+        new(PermissionCodes.CatalogManage, "Catálogo", "Gestionar", "Crear, actualizar y archivar productos y categorías. Requiere también consultar catálogo.", true),
+        new(PermissionCodes.ClientsRead, "Clientes", "Consultar", "Ver clientes comerciales.", true),
+        new(PermissionCodes.ClientsManage, "Clientes", "Gestionar", "Crear, editar y archivar clientes comerciales.", true),
+        new(PermissionCodes.SuppliersRead, "Proveedores", "Consultar", "Ver proveedores.", true),
+        new(PermissionCodes.SuppliersManage, "Proveedores", "Gestionar", "Crear, editar y archivar proveedores.", true)
     ];
     public static IReadOnlyList<FutureRoleDto> FutureRoles { get; } =
     [
@@ -32,5 +36,7 @@ public static class RoleCatalog
         (request.Description?.Trim().Length ?? 0) <= 255 &&
         request.Permissions is not null &&
         (!request.Permissions.Contains(PermissionCodes.CatalogManage) || request.Permissions.Contains(PermissionCodes.CatalogRead)) &&
+        (!request.Permissions.Contains(PermissionCodes.ClientsManage) || request.Permissions.Contains(PermissionCodes.ClientsRead)) &&
+        (!request.Permissions.Contains(PermissionCodes.SuppliersManage) || request.Permissions.Contains(PermissionCodes.SuppliersRead)) &&
         request.Permissions.All(code => Permissions.Any(p => p.Assignable && p.Code == code));
 }

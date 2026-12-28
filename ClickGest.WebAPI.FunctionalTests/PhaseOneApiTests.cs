@@ -1006,6 +1006,37 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(0,await c.ExecuteScalarAsync<int>("SELECT current_stock FROM Management.products WHERE id=@id",new {id}));
     }
 
+    [Fact]
+    public async Task CommercialDirectoriesSeparateCompaniesAndSuppliers()
+    {
+        await using var factory=Factory();using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"PARTY-A","party-a@example.com",credential);
+        await Register(anon,"PARTY-B","party-b@example.com",credential);
+        using var owner=factory.CreateClient();using var other=factory.CreateClient();
+        Authenticate(owner,await Login(anon,"party-a@example.com",credential));
+        Authenticate(other,await Login(anon,"party-b@example.com",credential));
+        const string root="/api/tenant/parties/";
+        object Party(string name="Distribuciones",string? tax="XYZ123",long version=0,bool active=true)=>new {Name=name,TaxId=tax,Version=version,IsActive=active};
+        using var result=await owner.PostAsJsonAsync(root+"clients",Party());
+        Assert.Equal(HttpStatusCode.Created,result.StatusCode);
+        var id=(await result.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"clients",Party(tax:" xyz123 "))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync(root+"suppliers",Party())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await other.PutAsJsonAsync(root+"clients/"+id,Party(version:1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await owner.PutAsJsonAsync(root+"suppliers/"+id,Party(version:1))).StatusCode);
+        var empty=await other.GetFromJsonAsync<PartyTestPage>(root+"clients");
+        Assert.Empty(empty!.Rows);
+        Assert.Equal(HttpStatusCode.Created,(await other.PostAsJsonAsync(root+"clients",Party())).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"clients/"+id,Party(version:1,active:false))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync(root+"clients/"+id,Party(version:1))).StatusCode);
+        var archived=await owner.GetFromJsonAsync<PartyTestPage>(root+"clients?state=archived&search=xyz");
+        Assert.Equal(id,Assert.Single(archived!.Rows).Id);
+        Assert.False(Assert.Single(archived.Rows).IsActive);
+    }
+    private sealed record PartyTestRow(Guid Id,bool IsActive);
+    private sealed record PartyTestPage(PartyTestRow[] Rows,int Total);
+
     private sealed record CatalogCreated(Guid Id);
     private sealed record CatalogTestProduct(Guid Id,string? Sku,decimal? TaxPercentage);
     private sealed record CatalogTestPage(CatalogTestProduct[] Products,int Total,int Used,int? Limit);

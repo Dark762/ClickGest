@@ -1,0 +1,113 @@
+@page "/parties/{Kind}"
+@layout WorkspaceLayout
+@attribute [Authorize]
+@implements IDisposable
+@inject AuthSession Session
+
+<PageTitle>@Title | ClickGest</PageTitle>
+<main class="cg-team cg-catalog">
+    <nav class="cg-team-breadcrumb"><a href="/main"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Inicio</a><span>/</span><span>@Title</span></nav>
+    <header class="cg-team-hero"><div class="cg-team-hero-icon"><MudIcon Icon="@(Kind=="clients"?Icons.Material.Filled.People:Icons.Material.Filled.LocalShipping)" Size="Size.Large" /></div><div class="cg-team-hero-copy"><h1>@Title</h1><p>Gestiona los datos de contacto de tu empresa.</p></div></header>
+    @if (!CanRead || !SameIdentity) { <MudAlert Severity="Severity.Warning" Class="mt-4">No tienes acceso a este directorio.</MudAlert> }
+    else
+    {
+        @if(error is not null){<MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert>}
+        @if(notice is not null){<MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert>}
+        @if(busy){<MudProgressLinear Indeterminate="true" Class="mt-4" />}
+        <section class="cg-catalog-panel mt-4">
+            <div class="cg-catalog-heading"><h2>Directorio</h2>@if(CanManage && data is not null){<button class="cg-catalog-primary" type="button" disabled="@busy" @onclick="New"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> @(Kind=="clients"?"Nuevo cliente":"Nuevo proveedor")</button>}</div>
+            <form @onsubmit="Search" @onsubmit:preventDefault>
+                <div class="cg-catalog-form"><label>Buscar<input maxlength="200" placeholder="Nombre, documento o correo" @bind="search" /></label><label>Estado<select @bind="state"><option value="all">Todos</option><option value="active">Activos</option><option value="archived">Archivados</option></select></label></div>
+                <div class="cg-catalog-editor-actions"><button class="cg-catalog-primary" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" /> Buscar</button></div>
+            </form>
+        </section>
+        @if(editing && CanManage && data is not null)
+        {
+            <section class="cg-catalog-panel cg-catalog-editor">
+                <div class="cg-catalog-heading cg-catalog-editor-heading"><span class="cg-catalog-editor-icon"><MudIcon Icon="@Icons.Material.Filled.Person" /></span><h2>@(editingId is null?"Nueva ficha":"Editar ficha")</h2></div>
+                <form @onsubmit="Save" @onsubmit:preventDefault>
+                    <div class="cg-catalog-form">
+                        <label>Nombre o razón social<input maxlength="150" required @bind="name" /></label>
+                        <label>Persona de contacto (opcional)<input maxlength="150" @bind="contact" /></label>
+                        <label>Tipo de documento (opcional)<select @bind="documentType"><option value="">Sin especificar</option>@foreach(var t in data.DocumentTypes){<option value="@t.Id">@t.Description</option>}</select></label>
+                        <label>Número de documento (opcional)<input maxlength="20" @bind="taxId" /></label>
+                        <label>Correo electrónico (opcional)<input type="email" maxlength="254" @bind="email" /></label>
+                        <label>Teléfono (opcional)<input type="tel" maxlength="40" @bind="phone" /></label>
+                        <label>Dirección (opcional)<input maxlength="300" @bind="address" /></label>
+                        <label>Estado<select @bind="active"><option value="true">Activo</option><option value="false">Archivado</option></select></label>
+                    </div>
+                    <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-cancel" @onclick="Cancel" disabled="@busy">Cancelar</button><button type="submit" class="cg-catalog-primary" disabled="@busy">Guardar ficha</button></div>
+                </form>
+            </section>
+        }
+        @if(data is { } d)
+        {
+            <section class="cg-catalog-panel">
+                <div class="cg-catalog-heading"><h2>@d.Total registros</h2></div>
+                @if(d.Rows.Length==0){<div class="cg-catalog-empty"><MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" /><strong>No hay registros para esta búsqueda</strong></div>}
+                else {
+                    <div class="cg-catalog-table"><table><thead><tr><th>Nombre</th><th>Documento</th><th>Contacto</th><th>Estado</th>@if(CanManage){<th>Acciones</th>}</tr></thead><tbody>
+                        @foreach(var row in d.Rows)
+                        {
+                            <tr @key="row.Id"><td><strong>@row.Name</strong><small>@row.Address</small></td><td>@(row.DocumentTypeId??"") @(row.TaxId??"—")</td><td>@(row.ContactName??"")<small>@row.Email</small><small>@row.Phone</small></td><td><span class="cg-catalog-status @(row.IsActive?"enabled":"")">@(row.IsActive?"Activo":"Archivado")</span></td>@if(CanManage){<td><button type="button" class="cg-catalog-secondary" disabled="@busy" @onclick="()=>Edit(row)">Editar</button></td>}</tr>
+                        }
+                    </tbody></table></div>
+                    <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-secondary" disabled="@(busy||offset==0)" @onclick="Previous">Anterior</button><span>@(offset+1)–@(offset+d.Rows.Length) de @d.Total</span><button type="button" class="cg-catalog-secondary" disabled="@(busy||offset+d.Rows.Length>=d.Total)" @onclick="Next">Siguiente</button></div>
+                }
+            </section>
+        }
+    }
+</main>
+@code {
+    [Parameter] public string Kind {get;set;}="";
+    private sealed record PartyRow(Guid Id,string Name,string? DocumentTypeId,string? TaxId,string? ContactName,string? Email,string? Phone,string? Address,bool IsActive,long Version);
+    private sealed record DocType(string Id,string Description);
+    private sealed record PartyPage(PartyRow[] Rows,DocType[] DocumentTypes,int Total);
+    private sealed record Problem(string? Title);
+    private Guid userId,tenantId;
+    private PartyPage? data;
+    private string? loadedKind,error,notice;
+    private bool disposed,busy,editing,active=true;
+    private Guid? editingId;
+    private long version,requestVersion;
+    private int offset;
+    private string name="",documentType="",taxId="",contact="",email="",phone="",address="",search="",state="all";
+    private string Title=>Kind=="clients"?"Clientes comerciales":"Proveedores";
+    private string Path=>$"api/tenant/parties/{Kind}";
+    private bool SameIdentity=>!disposed&&userId!=Guid.Empty&&tenantId!=Guid.Empty&&Session.User?.Id==userId&&Session.Tenant?.Id==tenantId;
+    private bool CanRead=>Kind is ("clients" or "suppliers")&&!Session.IsPlatformSession&&!Session.IsBillingOnly&&Session.Has(Kind+".read");
+    private bool CanManage=>CanRead&&Session.Has(Kind+".manage");
+    protected override void OnInitialized(){userId=Session.User?.Id??Guid.Empty;tenantId=Session.Tenant?.Id??Guid.Empty;Session.AuthenticationStateChanged+=SessionChanged;}
+    protected override async Task OnParametersSetAsync(){if(Kind!=loadedKind){loadedKind=Kind;offset=0;search="";state="all";notice=null;await Reload();}}
+    private void SessionChanged(Task<AuthenticationState> stateChange)=>_ = InvokeAsync(()=>{if(!SameIdentity||!CanRead){data=null;requestVersion++;busy=false;Cancel();}else if(!CanManage)Cancel();StateHasChanged();});
+    private void Cancel(){editing=false;editingId=null;name=documentType=taxId=contact=email=phone=address="";active=true;version=0;}
+    private void New(){Cancel();editing=true;}
+    private void Edit(PartyRow r){Cancel();editingId=r.Id;name=r.Name;documentType=r.DocumentTypeId??"";taxId=r.TaxId??"";contact=r.ContactName??"";email=r.Email??"";phone=r.Phone??"";address=r.Address??"";active=r.IsActive;version=r.Version;editing=true;}
+    private Task Search(){offset=0;return Reload();}
+    private Task Previous(){offset=Math.Max(0,offset-25);return Reload();}
+    private Task Next(){offset+=25;return Reload();}
+    private async Task Reload()
+    {
+        var request=++requestVersion;data=null;Cancel();error=null;
+        if(!SameIdentity||!CanRead){busy=false;return;}
+        busy=true;
+        try{using var response=await Session.SendAsync(HttpMethod.Get,$"{Path}?search={Uri.EscapeDataString(search)}&state={state}&offset={offset}&limit=25",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);response.EnsureSuccessStatusCode();var loaded=await response.Content.ReadFromJsonAsync<PartyPage>();if(request==requestVersion&&SameIdentity&&CanRead)data=loaded;}
+        catch{if(request==requestVersion&&SameIdentity)error="No se pudo consultar el directorio.";}
+        finally{if(request==requestVersion)busy=false;}
+    }
+    private async Task Save()
+    {
+        if(busy||!SameIdentity||!CanManage||data is null)return;
+        var request=++requestVersion;busy=true;error=notice=null;bool saved=false;
+        try{
+            using var response=await Session.SendAsync(editingId is null?HttpMethod.Post:HttpMethod.Put,editingId is null?Path:$"{Path}/{editingId}",
+                new {Name=name,DocumentTypeId=documentType,TaxId=taxId,ContactName=contact,Email=email,Phone=phone,Address=address,IsActive=active,Version=version},expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+            if(request!=requestVersion||!SameIdentity||!CanRead)return;
+            if(response.IsSuccessStatusCode)saved=true;
+            else{string? title=null;try{title=(await response.Content.ReadFromJsonAsync<Problem>())?.Title;}catch{}if(request==requestVersion)error=title??"No se pudo guardar la ficha.";}
+        }catch{if(request==requestVersion&&SameIdentity){Cancel();error="No se pudo confirmar la operación. Busca el registro antes de reintentar.";}}
+        finally{if(request==requestVersion)busy=false;}
+        if(saved&&request==requestVersion&&SameIdentity){await Reload();if(data is not null)notice="Ficha guardada.";}
+    }
+    public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;data=null;Cancel();}
+}

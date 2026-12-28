@@ -33,3 +33,6 @@ La escritura comparte el bloqueo del cliente con cambios de plan y toma después
 
 ## Entrega 2.1-B — presentaciones
 Formatos de venta por producto, conversión positiva decimal a su unidad base, precio neto por presentación, código de barras opcional único por empresa, archivado lógico, versión y auditoría. El producto conserva su stock único y cupo. Se impide cambiar la unidad base si ya existen presentaciones. No se declaran operaciones de inventario ni fiscalidad implementadas. Validación operativa pendiente.
+
+## Entrega 2.1-C — directorios comerciales
+Clientes comerciales y proveedores son fichas independientes de los clientes SaaS. Datos opcionales de contacto, dirección y documento; permisos de lectura/gestión independientes por área, edición versionada y archivado lógico. No se afirma validación fiscal del documento; completar los datos necesarios al emitir albarán valorado. La prueba de interfaz y los bloques D/E y A5 siguen pendientes.
