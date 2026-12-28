@@ -37,6 +37,7 @@ namespace ClickGest.Infrastructure
             builder.Services.AddScoped<IUserSessionRepository, UserSessionRepository>();
 
             builder.Services.AddScoped<ClickGest.Application.Features.Catalog.ICatalogStore, CatalogStore>();
+            builder.Services.AddScoped<ClickGest.Application.Features.Parties.IPartyStore, PartyStore>();
             builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
             builder.Services.AddScoped<ClickGest.Application.Features.Preferences.IUserAppearanceStore, UserAppearanceStore>();
             builder.Services.AddScoped<ClickGest.Application.Features.Administration.IAdministrationStore, AdministrationStore>();

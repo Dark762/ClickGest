@@ -20,10 +20,12 @@
                     </div>
                     <nav class="cg-workspace-nav">
                         @MenuLink("/main", "Inicio", Icons.Material.Filled.Dashboard)
-                        @if (WorkspaceNavigation.ShowCatalog(Session))
+                        @if (WorkspaceNavigation.ShowCatalog(Session) || WorkspaceNavigation.ShowClients(Session) || WorkspaceNavigation.ShowSuppliers(Session))
                         {
                             <div class="cg-workspace-label">Operaciones</div>
-                            @MenuLink("/catalog", "Catálogo", Icons.Material.Filled.Inventory2)
+                            @if (WorkspaceNavigation.ShowCatalog(Session)) { @MenuLink("/catalog", "Catálogo", Icons.Material.Filled.Inventory2) }
+                            @if (WorkspaceNavigation.ShowClients(Session)) { @MenuLink("/parties/clients", "Clientes", Icons.Material.Filled.People) }
+                            @if (WorkspaceNavigation.ShowSuppliers(Session)) { @MenuLink("/parties/suppliers", "Proveedores", Icons.Material.Filled.LocalShipping) }
                         }
                         @if (!Session.IsPlatformSession && (WorkspaceNavigation.ShowPersonal(Session) || WorkspaceNavigation.ShowTeam(Session) || WorkspaceNavigation.ShowSubscription(Session)))
                         {
