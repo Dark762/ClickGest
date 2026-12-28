@@ -189,10 +189,6 @@
                                 <div><h2 id="team-create-heading">@(editingRoleId.HasValue ? "Editar rol personalizado" : "Crear rol personalizado")</h2><p>Elige los accesos disponibles en ClickGest. Los nuevos módulos se incorporarán cuando estén operativos.</p></div>
                                 <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="CloseRoleEditor" Disabled="@busy">Cancelar</MudButton>
                             </div>
-                            @if (EditingLegacy)
-                            {
-                                <MudAlert Severity="Severity.Info">Este perfil conserva los permisos de consulta anteriores. Al guardar, puedes asignarle un nombre propio; no se convierte en Administrador estándar.</MudAlert>
-                            }
                             <div class="cg-team-role-fields">
                                 <MudTextField T="string" @bind-Value="roleName" Label="Nombre del rol" Placeholder="Ej. Responsable de equipo" Variant="Variant.Outlined" Immediate="true" MaxLength="50" Disabled="@(busy || loading)" />
                                 <MudTextField T="string" @bind-Value="roleDescription" Label="Descripción (opcional)" Variant="Variant.Outlined" Immediate="true" MaxLength="255" Disabled="@(busy || loading)" />
@@ -268,14 +264,14 @@
                         }
                     </div>
                     <h3 class="cg-team-role-section-title">Roles personalizados</h3>
-                    @if (!roles.Any(r => r.TemplateCode is null && !RoleDisplay.IsLegacyAdministrator(r.Name)))
+                    @if (!roles.Any(r => r.TemplateCode is null))
                     {
                         <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" /><h3>Aún no hay roles personalizados</h3><p>Duplica un perfil estándar o crea uno cuando tu negocio lo necesite.</p></div>
                     }
                     else
                     {
                         <div class="cg-team-role-grid">
-                            @foreach (var role in roles.Where(r => r.TemplateCode is null && !RoleDisplay.IsLegacyAdministrator(r.Name)))
+                            @foreach (var role in roles.Where(r => r.TemplateCode is null))
                             {
                                 <article class="cg-team-role-card" @key="role.Id">
                                     <div class="cg-team-role-card-top"><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" /></span><span class="cg-team-pill">@(role.IsActive ? "Personalizado" : "Archivado")</span></div>
@@ -297,29 +293,6 @@
                                     {
                                         @PermissionDetails(role)
                                     }
-                                </article>
-                            }
-                        </div>
-                    }
-                    @if (roles.Any(r => RoleDisplay.IsLegacyAdministrator(r.Name)))
-                    {
-                        <h3 class="cg-team-role-section-title">Perfiles heredados</h3>
-                        <MudAlert Severity="Severity.Info">Conservan los accesos anteriores. No se asignan a nuevos usuarios. Puedes convertirlos en un rol personalizado o reasignar sus miembros y archivarlos.</MudAlert>
-                        <div class="cg-team-role-grid">
-                            @foreach (var role in roles.Where(r => RoleDisplay.IsLegacyAdministrator(r.Name)))
-                            {
-                                <article class="cg-team-role-card" @key="role.Id">
-                                    <h4>@RoleLabel(role.Name)</h4><p>@RoleDescription(role)</p>
-                                    @RoleMeta(role)
-                                    <div class="cg-team-actions">
-                                        <MudButton Size="Size.Small" Color="Color.Primary" OnClick="@(() => ToggleRoleDetails(role.Id))">Ver permisos</MudButton>
-                                        @if (CanManageRoles && role.IsActive)
-                                        {
-                                            <MudButton Size="Size.Small" Color="Color.Primary" Disabled="@(busy || loading || !fresh)" OnClick="@(() => BeginRole(role, true))">Convertir en rol personalizado</MudButton>
-                                            <MudButton Size="Size.Small" Color="Color.Warning" Disabled="@(busy || loading || !fresh)" OnClick="@(() => stateRole = role)">Archivar</MudButton>
-                                        }
-                                    </div>
-                                    @if (viewRoleId == role.Id) { @PermissionDetails(role) }
                                 </article>
                             }
                         </div>
@@ -473,7 +446,7 @@
     private bool IsManager => IsOwner || Session.Tenant?.RoleName == "CG:Administrator";
     private bool CanManageRoles => IsManager && CanReadRoles && Session.Has("roles.manage");
     private bool CanManageUsers => IsManager && CanReadRoles && Session.Has("users.manage");
-    private IEnumerable<Role> AssignableRoles => roles.Where(r => r.TemplateCode != "owner" && r.Name != "Owner" && !RoleDisplay.IsLegacyAdministrator(r.Name) && r.IsActive && (IsOwner || r.TemplateCode != "administrator"));
+    private IEnumerable<Role> AssignableRoles => roles.Where(r => r.TemplateCode != "owner" && r.Name != "Owner" && r.IsActive && (IsOwner || r.TemplateCode != "administrator"));
     private bool SelectedAdministrator => roles.Any(r => r.Id == assignmentRoleId && r.TemplateCode == "administrator");
     private IEnumerable<Role> AdditionalOptions => AssignableRoles.Where(r => r.TemplateCode is null && r.Id != assignmentRoleId);
     private bool AssignmentChanged => editingMember is not null && (assignmentRoleId != editingMember.RoleId || !assignmentExtras.SetEquals(editingMember.AdditionalRoleIds ?? []));
@@ -488,7 +461,6 @@
         if (enabled && assignmentExtras.Count < 20 && AdditionalOptions.Any(r => r.Id == id)) assignmentExtras.Add(id);
         else if (!enabled) assignmentExtras.Remove(id);
     }
-    private bool EditingLegacy => editingRoleId.HasValue && roles.Any(r => r.Id == editingRoleId && RoleDisplay.IsLegacyAdministrator(r.Name));
     private bool ValidRoleName => !string.IsNullOrWhiteSpace(roleName) && roleName.Trim().Length <= 50 && (roleDescription?.Trim().Length ?? 0) <= 255
         && !roleName.Trim().Equals("Owner", StringComparison.OrdinalIgnoreCase)
         && !roleName.Trim().Equals("Propietario", StringComparison.OrdinalIgnoreCase)
@@ -514,10 +486,8 @@
         CloseRoleEditor();
     }
     private static string RoleLabel(string? role) => RoleDisplay.Label(role);
-    private static string RoleOptionLabel(Role role) => $"{RoleLabel(role.Name)} · {(RoleDisplay.IsLegacyAdministrator(role.Name) ? "Anterior" : role.TemplateCode is null ? "Personalizado" : "Estándar")}";
-    private static string RoleDescription(Role role) => RoleDisplay.IsLegacyAdministrator(role.Name)
-        ? "Conserva el acceso de consulta de los administradores anteriores, sin los nuevos permisos de gestión."
-        : role.Description ?? "";
+    private static string RoleOptionLabel(Role role) => $"{RoleLabel(role.Name)} · {(role.TemplateCode is null ? "Personalizado" : "Estándar")}";
+    private static string RoleDescription(Role role) => role.Description ?? "";
     private bool HasEffectivePermission(Role role, PermissionOption permission) =>
         role.IsActive && role.Permissions.Contains(permission.Code) &&
         (permission.Assignable || role.TemplateCode is "owner" or "administrator");
