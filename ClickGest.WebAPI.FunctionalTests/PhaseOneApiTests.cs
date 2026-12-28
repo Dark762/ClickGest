@@ -996,6 +996,17 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync(root+"/products/"+id,Product("kg",1))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(factor:12.5m,version:1))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(version:1))).StatusCode);
+        // Both selector choices must survive creation, editing and a subsequent reload.
+        using var archived=await owner.PostAsJsonAsync(path,Presentation("Formato archivado",null,2,active:false));
+        Assert.Equal(HttpStatusCode.Created,archived.StatusCode);
+        var archivedId=(await archived.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(factor:12.5m,version:2,active:false))).StatusCode);
+        var afterArchive=await owner.GetFromJsonAsync<PresentationStatePage>(path);
+        Assert.False(Assert.Single(afterArchive!.Presentations,x=>x.Id==archivedId).IsActive);
+        Assert.False(Assert.Single(afterArchive.Presentations,x=>x.Id==row).IsActive);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(factor:12.5m,version:3,active:true))).StatusCode);
+        var afterReactivate=await owner.GetFromJsonAsync<PresentationStatePage>(path);
+        Assert.True(Assert.Single(afterReactivate!.Presentations,x=>x.Id==row).IsActive);
         var result=await owner.GetFromJsonAsync<CatalogTestPage>(root+"?search=001234");
         Assert.Equal(id,Assert.Single(result!.Products).Id);
         Assert.Equal(1,result.Used);
@@ -1093,6 +1104,8 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(2,(await owner.GetFromJsonAsync<PartyTestPage>(root+"suppliers"))!.Total);
     }
 
+    private sealed record PresentationStatePage(PresentationStateRow[] Presentations);
+    private sealed record PresentationStateRow(Guid Id,bool IsActive);
     private sealed record CatalogCreated(Guid Id);
     private sealed record CatalogTestProduct(Guid Id,string? Sku,decimal? TaxPercentage);
     private sealed record CatalogTestPage(CatalogTestProduct[] Products,int Total,int Used,int? Limit);
