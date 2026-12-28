@@ -46,6 +46,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         SELECT o.id AS Id,b.full_name AS ClientName,o.status AS Status,o.created_at AS CreatedAt
         FROM Management.commercial_orders o JOIN Management.business_clients b ON b.id=o.client_id AND b.tenant_id=o.tenant_id
         """;
+    private sealed record CollectionTotals(decimal Collected,int TotalPayments);
     private sealed record Receipt(Guid ActorId,string Action,string PayloadHash,Guid ResultId);
     private sealed record Item(Guid Id,string Name,string? Sku,string? CategoryName,string? UnitCode,decimal Price,decimal? TaxRate,bool IsActive,bool RequiresLot,bool RequiresExpiry);
     private sealed record Format(Guid Id,string Name,decimal Factor,decimal Price);
@@ -142,6 +143,34 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         var warehouse=await c.ExecuteScalarAsync<string?>("SELECT name FROM Management.warehouses WHERE tenant_id=@TenantId",a);
         return new(warehouse??"Almacén principal",products,lots,movements,total);
     }
+    private const string ProductSearch="(@Search='' OR strpos(lower(p.name),lower(@Search))>0 OR strpos(lower(coalesce(p.sku,'')),lower(@Search))>0)";
+    private const string LotSearch="(@Search='' OR strpos(lower(p.name),lower(@Search))>0 OR strpos(lower(coalesce(p.sku,'')),lower(@Search))>0 OR strpos(lower(l.lot_code),lower(@Search))>0)";
+    public async Task<StockPage> Stock(Guid tenant,string search,int offset,int pageSize)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        var a=new {TenantId=tenant,Search=search,Offset=offset,PageSize=pageSize};
+        const string filter=" WHERE p.tenant_id=@TenantId AND "+ProductSearch;
+        var rows=(await c.QueryAsync<StockProduct>(ProductFields+filter+ProductGroup+" ORDER BY p.name,p.id LIMIT @PageSize OFFSET @Offset",a)).ToArray();
+        var total=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.products p"+filter,a);
+        var warehouse=await c.ExecuteScalarAsync<string?>("SELECT name FROM Management.warehouses WHERE tenant_id=@TenantId",a);
+        return new(warehouse??"Almacén principal",rows,total);
+    }
+    public async Task<PagedRows<StockLot>> Lots(Guid tenant,string search,int offset,int pageSize)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        var a=new {TenantId=tenant,Search=search,Offset=offset,PageSize=pageSize};
+        const string source=" FROM Management.stock_lots l JOIN Management.products p ON p.id=l.product_id AND p.tenant_id=l.tenant_id WHERE l.tenant_id=@TenantId AND "+LotSearch;
+        var rows=(await c.QueryAsync<StockLot>("SELECT l.id AS Id,l.product_id AS ProductId,p.name AS ProductName,l.lot_code AS LotCode,l.expires_on::timestamp AS ExpiresOn,l.blocked AS Blocked,l.on_hand AS OnHand,l.reserved AS Reserved"+source+" ORDER BY p.name,l.expires_on NULLS LAST,l.created_at,l.id LIMIT @PageSize OFFSET @Offset",a)).ToArray();
+        return new(rows,await c.ExecuteScalarAsync<int>("SELECT count(*)::int"+source,a));
+    }
+    public async Task<PagedRows<StockMovement>> Movements(Guid tenant,string search,int offset,int pageSize)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        var a=new {TenantId=tenant,Search=search,Offset=offset,PageSize=pageSize};
+        const string source=" FROM Management.stock_movements m JOIN Management.stock_lots l ON l.id=m.lot_id AND l.tenant_id=m.tenant_id JOIN Management.products p ON p.id=l.product_id AND p.tenant_id=l.tenant_id WHERE m.tenant_id=@TenantId AND "+LotSearch;
+        var rows=(await c.QueryAsync<StockMovement>("SELECT m.id AS Id,p.name AS ProductName,l.lot_code AS LotCode,m.kind AS Kind,m.quantity AS Quantity,m.reason AS Reason,m.created_at AS CreatedAt"+source+" ORDER BY m.created_at DESC,m.id LIMIT @PageSize OFFSET @Offset",a)).ToArray();
+        return new(rows,await c.ExecuteScalarAsync<int>("SELECT count(*)::int"+source,a));
+    }
     public async Task<OperationOptions> Options(Guid tenant,bool suppliers,string search,int offset)
     {
         using var c=await factory.CreateConnectionAsync();
@@ -216,10 +245,10 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         await c.ExecuteAsync("INSERT INTO Security.audit_logs(tenant_id,user_id,action_id,entity_name,entity_id,new_values) VALUES(@TenantId,@Actor,'UPDATE','StockLot',@LotId,jsonb_build_object('Blocked',@Blocked,'Reason',@Reason))",new {TenantId=tenant,Actor=actor,input.LotId,input.Blocked,Reason=input.Reason!.Trim()},tx);
         return Ok(input.LotId);
     });
-    public async Task<OrderPage> Orders(Guid tenant,int offset)
+    public async Task<OrderPage> Orders(Guid tenant,int offset,int pageSize=50)
     {
-        using var c=await factory.CreateConnectionAsync();var a=new {TenantId=tenant,Offset=offset};
-        var rows=(await c.QueryAsync<OrderRow>(OrderFields+" WHERE o.tenant_id=@TenantId ORDER BY o.created_at DESC,o.id LIMIT 50 OFFSET @Offset",a)).ToArray();
+        using var c=await factory.CreateConnectionAsync();var a=new {TenantId=tenant,Offset=offset,PageSize=pageSize};
+        var rows=(await c.QueryAsync<OrderRow>(OrderFields+" WHERE o.tenant_id=@TenantId ORDER BY o.created_at DESC,o.id LIMIT @PageSize OFFSET @Offset",a)).ToArray();
         return new(rows,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.commercial_orders WHERE tenant_id=@TenantId",a));
     }
     public async Task<OrderDetails?> Order(Guid tenant,Guid id)
@@ -390,27 +419,27 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
     }
     public async Task<DocumentDetails?> Document(Guid tenant,Guid id)
     { using var c=await factory.CreateConnectionAsync();return await GetDocument(c,null,tenant,id); }
-    public async Task<DocumentPage> Documents(Guid tenant,int offset)
+    public async Task<DocumentPage> Documents(Guid tenant,int offset,int pageSize=50)
     {
-        using var c=await factory.CreateConnectionAsync();var a=new {TenantId=tenant,Offset=offset};
-        return new((await c.QueryAsync<DocumentRow>(DocFields+" WHERE tenant_id=@TenantId ORDER BY issued_at DESC,id LIMIT 50 OFFSET @Offset",a)).ToArray(),
+        using var c=await factory.CreateConnectionAsync();var a=new {TenantId=tenant,Offset=offset,PageSize=pageSize};
+        return new((await c.QueryAsync<DocumentRow>(DocFields+" WHERE tenant_id=@TenantId ORDER BY issued_at DESC,id LIMIT @PageSize OFFSET @Offset",a)).ToArray(),
             await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.commercial_documents WHERE tenant_id=@TenantId",a));
     }
-    private static async Task<CollectionStatus?> GetCollections(IDbConnection c,IDbTransaction? tx,Guid tenant,Guid id)
+    private static async Task<CollectionStatus?> GetCollections(IDbConnection c,IDbTransaction? tx,Guid tenant,Guid id,int offset=0,int pageSize=50)
     {
-        var a=new {TenantId=tenant,Id=id};
+        var a=new {TenantId=tenant,Id=id,Offset=offset,PageSize=pageSize};
         var doc=await c.QuerySingleOrDefaultAsync<DocumentRow>(DocFields+" WHERE tenant_id=@TenantId AND id=@Id",a,tx);
         if(doc is null)return null;
         var payments=(await c.QueryAsync<CollectionRow>("""
             SELECT id AS Id,amount AS Amount,method AS Method,reference AS Reference,collected_at AS CollectedAt
-            FROM Management.commercial_collections WHERE tenant_id=@TenantId AND document_id=@Id ORDER BY collected_at,id
+            FROM Management.commercial_collections WHERE tenant_id=@TenantId AND document_id=@Id ORDER BY collected_at DESC,id LIMIT @PageSize OFFSET @Offset
             """,a,tx)).ToArray();
         var returned=doc.OriginalId.HasValue||await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.commercial_documents WHERE tenant_id=@TenantId AND original_id=@Id)",a,tx);
-        var collected=payments.Sum(x=>x.Amount);
-        return new(id,doc.Total,collected,returned?0:doc.Total-collected,returned,payments);
+        var totals=await c.QuerySingleAsync<CollectionTotals>("SELECT coalesce(sum(amount),0) AS Collected,count(*)::int AS TotalPayments FROM Management.commercial_collections WHERE tenant_id=@TenantId AND document_id=@Id",a,tx);
+        return new(id,doc.Total,totals.Collected,returned?0:doc.Total-totals.Collected,returned,payments,totals.TotalPayments);
     }
-    public async Task<CollectionStatus?> Collections(Guid tenant,Guid id)
-    { using var c=await factory.CreateConnectionAsync();return await GetCollections(c,null,tenant,id); }
+    public async Task<CollectionStatus?> Collections(Guid tenant,Guid id,int offset=0,int pageSize=50)
+    { using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);var result=await GetCollections(c,tx,tenant,id,offset,pageSize);tx.Commit();return result; }
     public Task<OperationResult> Collect(Guid tenant,Guid actor,Guid id,CollectionInput input)=>Write(tenant,actor,input.OperationId,"DocumentCollection",new {id,input},CollectionPermissions,async(c,tx)=>{
         if(!Amount(input.Amount)||input.Method is not ("CASH" or "CARD" or "TRANSFER" or "OTHER")||!Optional(input.Reference,150))return Bad("Importe o medio de cobro no válido.");
         var status=await GetCollections(c,tx,tenant,id);

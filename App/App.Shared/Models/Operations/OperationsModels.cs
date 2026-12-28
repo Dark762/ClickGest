@@ -7,6 +7,8 @@ public sealed record OperationOption(Guid Id,string Name);
 public sealed record OperationProduct(Guid Id,string Name,string UnitCode,decimal Price,decimal? TaxRate);
 public sealed record OperationPresentation(Guid Id,Guid ProductId,string Name,decimal Factor,decimal Price);
 public sealed record OperationOptions(OperationProduct[] Products,OperationPresentation[] Presentations,OperationOption[] Parties);
+public sealed record PagedRows<T>(T[] Rows,int Total);
+public sealed record StockPage(string Warehouse,StockProduct[] Rows,int Total);
 public sealed record InventoryPage(string Warehouse,StockProduct[] Products,StockLot[] Lots,StockMovement[] Movements,int Total);
 public sealed record StockSettingsInput(Guid OperationId,Guid ProductId,bool RequiresLot,bool RequiresExpiry);
 public sealed record ReceiveInput(Guid OperationId,Guid ProductId,Guid? PresentationId,Guid SupplierId,decimal Quantity,string? LotCode,DateOnly? ExpiresOn,string? Reference);
@@ -29,7 +31,7 @@ public sealed record DocumentDetails(DocumentRow Document,DocumentLine[] Lines,D
 public sealed record DocumentPage(DocumentRow[] Rows,int Total);
 public sealed record CollectionInput(Guid OperationId,decimal Amount,string Method,string? Reference);
 public sealed record CollectionRow(Guid Id,decimal Amount,string Method,string? Reference,DateTime CollectedAt);
-public sealed record CollectionStatus(Guid DocumentId,decimal Total,decimal Collected,decimal Pending,bool Returned,CollectionRow[] Payments);
+public sealed record CollectionStatus(Guid DocumentId,decimal Total,decimal Collected,decimal Pending,bool Returned,CollectionRow[] Payments,int TotalPayments);
 public sealed record ReportSummary(int PendingOrders,int ExpiringLots,decimal DeliveredTotal,decimal Collected,decimal Pending);
 public sealed record ReportData(DocumentRow[] Documents,DocumentLineExport[] Lines,DocumentPaymentExport[] Payments);
 public sealed record DocumentLineExport(Guid DocumentId,DocumentLine Line,string Lots);

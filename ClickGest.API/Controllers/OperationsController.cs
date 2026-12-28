@@ -12,6 +12,14 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
 {
     private IActionResult Result(OperationResult r)=>r.Error is null?Ok(new { Id=r.Id }):StatusCode(r.Status,new ProblemDetails{Title=r.Error});
     private static bool ValidPage(int offset)=>offset>=0&&offset<=1_000_000;
+    private static bool ValidSize(int size)=>size is >=1 and <=100;
+    private static bool ValidQuery(string? search,int offset,int pageSize)=>ValidPage(offset)&&ValidSize(pageSize)&&(search?.Length??0)<=200;
+    [HttpGet("inventory/products"),Authorize(Policy=PermissionCodes.InventoryRead)]
+    public async Task<IActionResult> Stock(string? search=null,int offset=0,int pageSize=25)=>!ValidQuery(search,offset,pageSize)?BadRequest():Ok(await store.Stock(tenant.TenantId,search?.Trim()??"",offset,pageSize));
+    [HttpGet("inventory/lots"),Authorize(Policy=PermissionCodes.InventoryRead)]
+    public async Task<IActionResult> Lots(string? search=null,int offset=0,int pageSize=25)=>!ValidQuery(search,offset,pageSize)?BadRequest():Ok(await store.Lots(tenant.TenantId,search?.Trim()??"",offset,pageSize));
+    [HttpGet("inventory/movements"),Authorize(Policy=PermissionCodes.InventoryRead)]
+    public async Task<IActionResult> Movements(string? search=null,int offset=0,int pageSize=25)=>!ValidQuery(search,offset,pageSize)?BadRequest():Ok(await store.Movements(tenant.TenantId,search?.Trim()??"",offset,pageSize));
     [HttpGet("inventory"),Authorize(Policy=PermissionCodes.InventoryRead)]
     public async Task<IActionResult> Inventory(string? search=null,int offset=0)=>!ValidPage(offset)||(search?.Length??0)>200?BadRequest():Ok(await store.Inventory(tenant.TenantId,search?.Trim()??"",offset));
     [HttpGet("receipt-options"),Authorize(Policy=PermissionCodes.InventoryManage),Authorize(Policy=PermissionCodes.InventoryRead),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.CatalogRead)]
@@ -27,7 +35,7 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
     [HttpGet("order-options"),Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.CatalogRead)]
     public async Task<IActionResult> OrderOptions(string? search=null,int offset=0)=>!ValidPage(offset)||(search?.Length??0)>200?BadRequest():Ok(await store.Options(tenant.TenantId,false,search?.Trim()??"",offset));
     [HttpGet("orders"),Authorize(Policy=PermissionCodes.OrdersRead)]
-    public async Task<IActionResult> Orders(int offset=0)=>!ValidPage(offset)?BadRequest():Ok(await store.Orders(tenant.TenantId,offset));
+    public async Task<IActionResult> Orders(int offset=0,int pageSize=50)=>!ValidPage(offset)||!ValidSize(pageSize)?BadRequest():Ok(await store.Orders(tenant.TenantId,offset,pageSize));
     [HttpGet("orders/{id:guid}"),Authorize(Policy=PermissionCodes.OrdersRead)]
     public async Task<IActionResult> Order(Guid id)=>await store.Order(tenant.TenantId,id) is { } result?Ok(result):NotFound();
     [HttpPost("orders"),Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.CatalogRead)]
@@ -39,7 +47,7 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
     [HttpPost("orders/{id:guid}/deliver"),Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.DeliveryNotesManage)]
     public async Task<IActionResult> Deliver(Guid id,DeliverInput input)=>Result(await store.Deliver(tenant.TenantId,tenant.UserId,id,input));
     [HttpGet("documents"),Authorize(Policy=PermissionCodes.DeliveryNotesRead)]
-    public async Task<IActionResult> Documents(int offset=0)=>!ValidPage(offset)?BadRequest():Ok(await store.Documents(tenant.TenantId,offset));
+    public async Task<IActionResult> Documents(int offset=0,int pageSize=50)=>!ValidPage(offset)||!ValidSize(pageSize)?BadRequest():Ok(await store.Documents(tenant.TenantId,offset,pageSize));
     [HttpGet("documents/{id:guid}"),Authorize(Policy=PermissionCodes.DeliveryNotesRead)]
     public async Task<IActionResult> Document(Guid id)=>await store.Document(tenant.TenantId,id) is { } result?Ok(result):NotFound();
     [HttpPost("documents/{id:guid}/return"),Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.DeliveryNotesManage)]
@@ -51,7 +59,7 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
         return File(CommercialFiles.Pdf(doc),"application/pdf",$"{doc.Document.Series}-{doc.Document.Year}-{doc.Document.Number:D6}.pdf");
     }
     [HttpGet("documents/{id:guid}/collections"),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead)]
-    public async Task<IActionResult> Collections(Guid id)=>await store.Collections(tenant.TenantId,id) is { } result?Ok(result):NotFound();
+    public async Task<IActionResult> Collections(Guid id,int offset=0,int pageSize=50)=>!ValidPage(offset)||!ValidSize(pageSize)?BadRequest():await store.Collections(tenant.TenantId,id,offset,pageSize) is { } result?Ok(result):NotFound();
     [HttpPost("documents/{id:guid}/collections"),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead),Authorize(Policy=PermissionCodes.CollectionsManage)]
     public async Task<IActionResult> Collect(Guid id,CollectionInput input)=>Result(await store.Collect(tenant.TenantId,tenant.UserId,id,input));
     [HttpGet("summary"),Authorize(Policy=PermissionCodes.ReportsRead),Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.InventoryRead),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead)]

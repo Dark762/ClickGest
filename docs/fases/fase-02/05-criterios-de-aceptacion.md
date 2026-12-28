@@ -38,3 +38,9 @@ Referencia: [especificación maestra](../../CLICKGEST_PROMPT_MAESTRO.md). Cada c
 4. Revisar PDF no fiscal, serie, desglose por línea, emisor/receptor, lotes e importes; registrar cobro parcial, intentar exceso; devolver un segundo albarán sin cobro cuando toda la mercancía sea apta. Verificar documento compensatorio y saldo físico.
 5. Exportar Excel y ambos CSV por fechas/estado; conciliar cabeceras, líneas, impuestos, cobros y dashboard. Repetir con otra empresa y roles de consulta, comprobar que ningún dato ajeno está accesible.
 6. Cortar conexión antes/durante confirmación y reintentar la misma solicitud en la misma vista. No probar como si hubiera escritura offline confirmada; el motor persistente y operación desconectada completa aún son pendientes. Verificar Web y MAUI real, claro/oscuro, equipos pequeños y piloto con asesoría.
+
+### Navegación y paginación operativa
+- Cambiar entre las cuatro pestañas de Inventario con permisos aplicados; volver a una pestaña conserva búsqueda y página durante la visita.
+- Buscar por nombre/referencia y, en lotes y movimientos, por código de lote. El total debe corresponder al filtro; avanzar y retroceder sin depender de la página de existencias.
+- Cambiar el tamaño de página (10/25/50/100), comprobar primera/última y rangos vacíos; IDs sin duplicación con datos estables. Una solicitud de tamaño inválido debe rechazarse y el tenant ajeno nunca aparecer.
+- En cobros, las páginas no alteran importe cobrado ni pendiente. En pedidos, las cantidades de entrega de todas las páginas se mantienen y se envían juntas.
