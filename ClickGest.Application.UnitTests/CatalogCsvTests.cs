@@ -30,6 +30,21 @@ public sealed class CatalogCsvTests
         Assert.Equal(1.25m,row.Price);
         Assert.True(row.IsActive);
     }
+    [Theory]
+    [InlineData("Unidad","unit")]
+    [InlineData("Caja","box")]
+    [InlineData("Paquete","pack")]
+    [InlineData("Kilogramo","kg")]
+    [InlineData("Litro","l")]
+    [InlineData("Metro","m")]
+    public void DescriptionsAreNormalizedAndBlankCategoryIsInformational(string label,string code)
+    {
+        var preview=CatalogCsv.Parse(CatalogCsv.Header+$"\nProducto;;;{label};1;21;Sí");
+        Assert.True(preview.CanConfirm);
+        Assert.Equal(1,preview.UncategorizedCount);
+        Assert.Equal(code,Assert.Single(preview.Rows).UnitCode);
+        Assert.Null(Assert.Single(preview.Rows).Category);
+    }
     [Fact]
     public void IncorrectSeparatorDirectiveIsRejected()
     {
