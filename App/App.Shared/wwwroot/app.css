@@ -1187,3 +1187,49 @@ html, body { margin:0; background:var(--cg-bg); color:var(--cg-text); font-famil
 .cg-team-role-card .cg-team-role-hint { display:flex; align-items:flex-start; gap:7px; padding:9px 10px; background:var(--cg-team-soft); border-radius:9px; font-size:12px; }
 .cg-team-role-hint .mud-icon-root { flex-shrink:0; color:var(--cg-team-violet); }
 .cg-team-role-card .cg-team-actions { flex-wrap:wrap; }
+
+/* Custom roles: fixed tracks keep individual cards compact at every count. */
+.cg-team-custom-roles { container-type:inline-size; min-width:0; margin-top:26px; }
+.cg-team-custom-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+.cg-team-custom-head .cg-team-role-section-title { margin:0 0 4px; }
+.cg-team-custom-head p { margin:0; }
+.cg-team-role-view { display:inline-flex; flex-wrap:wrap; gap:3px; padding:3px; border:1px solid var(--cg-team-line); border-radius:10px; background:var(--cg-team-soft); }
+.cg-team-role-view button { display:flex; align-items:center; gap:6px; min-height:36px; border:0; border-radius:7px; padding:6px 12px; font:inherit; font-size:12px; color:var(--cg-muted); background:transparent; cursor:pointer; }
+.cg-team-role-view button.cg-team-role-view-active { background:var(--cg-surface); color:var(--cg-team-violet); font-weight:700; box-shadow:0 1px 5px rgba(0,0,0,.09); }
+.cg-team-role-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); gap:12px; margin-bottom:16px; }
+.cg-team-role-filter { display:flex; flex-direction:column; gap:5px; min-width:0; color:var(--cg-text); font-size:12px; font-weight:650; }
+.cg-team-role-filter select { width:100%; min-height:44px; padding:8px 10px; border:1px solid var(--cg-team-line); border-radius:10px; background:var(--cg-surface); color:var(--cg-text); font:inherit; font-weight:400; }
+.cg-team-role-filter select:focus-visible { outline:2px solid var(--cg-team-violet); outline-offset:2px; }
+.cg-team-role-filter .cg-team-search { width:100%; min-height:44px; padding:8px 10px; background:var(--cg-surface); font-weight:400; }
+.cg-team-custom-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; align-items:stretch; }
+.cg-team-custom-card { padding:16px; gap:8px; }
+.cg-team-custom-card .cg-team-section-icon { width:42px; height:42px; }
+.cg-team-custom-card-status { display:flex; align-items:center; gap:4px; }
+.cg-team-custom-card .cg-team-role-meta { margin-top:auto; }
+.cg-team-custom-actions { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.cg-team-custom-actions .mud-button { text-transform:none; min-width:0; }
+.cg-team-custom-card .cg-team-custom-actions { justify-content:space-between; }
+.cg-team-custom-table .cg-team-person > div { min-width:0; }
+.cg-team-custom-table .cg-team-person .cg-team-muted { max-width:32ch; margin-top:3px; overflow-wrap:anywhere; }
+.cg-team-role-menu-hint { max-width:260px; color:var(--mud-palette-text-secondary); font-size:12px; line-height:1.5; padding:10px 16px; white-space:normal; }
+.cg-team-role-pagination { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; padding-top:14px; }
+.cg-team-role-page-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:var(--cg-muted); font-size:12px; }
+.cg-team-role-page-controls .mud-button { text-transform:none; }
+@container (min-width:560px) {
+    .cg-team-custom-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .cg-team-role-search { grid-column:span 2; }
+}
+@container (min-width:850px) {
+    .cg-team-custom-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@container (min-width:1150px) {
+    .cg-team-custom-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+@supports not (container-type:inline-size) {
+    .cg-team-custom-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); }
+}
+@media (max-width:650px) {
+    .cg-team-role-filters { grid-template-columns:minmax(0,1fr); }
+    .cg-team-role-search { grid-column:auto; }
+    .cg-team-custom-table td .cg-team-custom-actions { justify-content:flex-start; }
+}

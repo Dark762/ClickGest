@@ -266,45 +266,129 @@
                             </article>
                         }
                     </div>
-                    <h3 class="cg-team-role-section-title">Roles personalizados</h3>
-                    @if (!roles.Any(r => r.TemplateCode is null))
-                    {
-                        <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" /><h3>Aún no hay roles personalizados</h3><p>Duplica un perfil estándar o crea uno cuando tu negocio lo necesite.</p></div>
-                    }
-                    else
-                    {
-                        <div class="cg-team-role-grid">
-                            @foreach (var role in roles.Where(r => r.TemplateCode is null))
+                    <section class="cg-team-custom-roles" aria-labelledby="team-custom-heading">
+                        <div class="cg-team-custom-head">
+                            <div>
+                                <h3 id="team-custom-heading" class="cg-team-role-section-title">Roles personalizados</h3>
+                                <p class="cg-team-muted">@CustomRoles.Length roles · @CustomRoles.Count(r => r.IsActive) activos · @CustomRoles.Count(r => !r.IsActive) archivados</p>
+                            </div>
+                            @if (CustomRoles.Length > 0)
                             {
-                                <article class="cg-team-role-card" @key="role.Id">
-                                    <div class="cg-team-role-card-top"><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" /></span><span class="cg-team-pill">@(role.IsActive ? "Personalizado" : "Archivado")</span></div>
-                                    <h4>@RoleLabel(role.Name)</h4><p>@RoleDescription(role)</p>
-                                    @RoleMeta(role)
-                                    <div class="cg-team-actions">
-                                        <MudButton Size="Size.Small" Color="Color.Primary" OnClick="@(() => ToggleRoleDetails(role.Id))">@(viewRoleId == role.Id ? "Ocultar permisos" : "Ver permisos")</MudButton>
-                                        @if (CanManageRoles)
-                                        {
-                                            <MudButton Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" Disabled="@(busy || loading || !fresh)" OnClick="@(() => BeginRole(role, true))">Editar</MudButton>
-                                            <MudButton Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ContentCopy" Disabled="@(busy || loading || !fresh)" OnClick="@(() => BeginRole(role, false))">Duplicar</MudButton>
-                                        }
-                                        @if (CanManageRoles)
-                                        {
-                                            <MudButton Size="Size.Small" Color="@(role.IsActive ? Color.Warning : Color.Primary)" StartIcon="@(role.IsActive ? Icons.Material.Filled.Archive : Icons.Material.Filled.Restore)" Disabled="@(busy || loading || !fresh || (role.IsActive && !CanArchive(role)))" OnClick="@(() => BeginRoleAction(role, false))">@(role.IsActive ? "Archivar" : "Reactivar")</MudButton>
-                                            <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteOutline" Disabled="@(busy || loading || !fresh || !CanDelete(role))" OnClick="@(() => BeginRoleAction(role, true))">Eliminar</MudButton>
-                                        }
-                                    </div>
-                                    @if (CanManageRoles)
-                                    {
-                                        <p class="cg-team-role-hint"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /> @RoleActionHint(role)</p>
-                                    }
-                                    @if (viewRoleId == role.Id)
-                                    {
-                                        @PermissionDetails(role)
-                                    }
-                                </article>
+                                <div class="cg-team-role-view" role="group" aria-label="Vista de roles">
+                                    <button type="button" class="@RoleViewClass(false)" aria-pressed="@(!roleTableView ? "true" : "false")" @onclick="() => roleTableView = false"><MudIcon Icon="@Icons.Material.Filled.GridView" Size="Size.Small" /> Tarjetas</button>
+                                    <button type="button" class="@RoleViewClass(true)" aria-pressed="@(roleTableView ? "true" : "false")" @onclick="() => roleTableView = true"><MudIcon Icon="@Icons.Material.Filled.ViewList" Size="Size.Small" /> Tabla</button>
+                                </div>
                             }
                         </div>
-                    }
+                        @if (CustomRoles.Length == 0)
+                        {
+                            <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Large" /><h3>Aún no hay roles personalizados</h3><p>Duplica un perfil estándar o crea uno cuando tu negocio lo necesite.</p></div>
+                        }
+                        else
+                        {
+                            <div class="cg-team-role-filters">
+                                <label class="cg-team-role-filter cg-team-role-search">
+                                    <span>Buscar rol</span>
+                                    <span class="cg-team-search"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" /><input placeholder="Nombre o descripción" @bind="CustomRoleSearch" @bind:event="oninput" /></span>
+                                </label>
+                                <label class="cg-team-role-filter">
+                                    <span>Estado</span>
+                                    <select @bind="CustomRoleStatus"><option value="all">Todos</option><option value="active">Activos</option><option value="archived">Archivados</option></select>
+                                </label>
+                                @if (CanReadUsers)
+                                {
+                                    <label class="cg-team-role-filter">
+                                        <span>Asignación</span>
+                                        <select @bind="CustomRoleAssignment"><option value="all">Todos</option><option value="assigned">Con usuarios</option><option value="unassigned">Sin usuarios</option></select>
+                                    </label>
+                                }
+                                <label class="cg-team-role-filter">
+                                    <span>Ordenar por</span>
+                                    <select @bind="CustomRoleSort">
+                                        <option value="name">Nombre (A–Z)</option><option value="name-desc">Nombre (Z–A)</option>
+                                        <option value="recent">Más recientes</option><option value="oldest">Más antiguos</option>
+                                        @if (CanReadUsers) { <option value="members">Más usuarios</option> }
+                                    </select>
+                                </label>
+                            </div>
+                            var filteredRoles = FilteredCustomRoles;
+                            var pageCount = Math.Max(1, (filteredRoles.Length + RolePageSize - 1) / RolePageSize);
+                            var page = Math.Clamp(rolePage, 1, pageCount);
+                            var pageRoles = filteredRoles.Skip((page - 1) * RolePageSize).Take(RolePageSize).ToArray();
+                            @if (filteredRoles.Length == 0)
+                            {
+                                <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Large" /><h3>No hay coincidencias</h3><p>Prueba con otros filtros.</p><MudButton Color="Color.Primary" OnClick="ResetRoleFilters">Limpiar filtros</MudButton></div>
+                            }
+                            else if (!roleTableView)
+                            {
+                                <div class="cg-team-custom-grid">
+                                    @foreach (var role in pageRoles)
+                                    {
+                                        <article class="cg-team-role-card cg-team-custom-card" @key="role.Id">
+                                            <div class="cg-team-role-card-top">
+                                                <span class="cg-team-section-icon"><MudIcon Icon="@RoleIcon(role)" Size="Size.Medium" /></span>
+                                                <div class="cg-team-custom-card-status">@CustomRoleBadge(role) @RoleMenu(role)</div>
+                                            </div>
+                                            <h4>@RoleLabel(role.Name)</h4>
+                                            @if (!string.IsNullOrWhiteSpace(role.Description)) { <p>@role.Description</p> }
+                                            @RoleMeta(role)
+                                            <div class="cg-team-actions cg-team-custom-actions">@CustomRoleActions(role)</div>
+                                        </article>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="cg-team-table-wrap cg-team-custom-table">
+                                    <table class="cg-team-table">
+                                        <thead><tr><th scope="col">Rol</th><th scope="col">Estado</th><th scope="col">Permisos activos</th>
+                                            @if (CanReadUsers) { <th scope="col">Usuarios</th><th scope="col">Invitaciones pendientes</th> }
+                                            <th scope="col">Acciones</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var role in pageRoles)
+                                            {
+                                                <tr @key="role.Id">
+                                                    <td data-label="Rol"><div class="cg-team-person"><span class="cg-team-role-icon"><MudIcon Icon="@RoleIcon(role)" Size="Size.Small" /></span><div><strong>@RoleLabel(role.Name)</strong>@if (!string.IsNullOrWhiteSpace(role.Description)) { <div class="cg-team-muted">@role.Description</div> }</div></div></td>
+                                                    <td data-label="Estado">@CustomRoleBadge(role)</td>
+                                                    <td data-label="Permisos activos">@EffectiveCount(role)</td>
+                                                    @if (CanReadUsers)
+                                                    {
+                                                        <td data-label="Usuarios">@(role.MemberCount?.ToString() ?? "—")</td>
+                                                        <td data-label="Invitaciones pendientes">@(role.PendingInvitationCount?.ToString() ?? "—")</td>
+                                                    }
+                                                    <td data-label="Acciones"><div class="cg-team-custom-actions">@CustomRoleActions(role) @RoleMenu(role)</div></td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                            <div class="cg-team-role-pagination">
+                                <span class="cg-team-muted" role="status">@(filteredRoles.Length == 0 ? "0 resultados" : $"Mostrando {(page - 1) * RolePageSize + 1}–{Math.Min(page * RolePageSize, filteredRoles.Length)} de {filteredRoles.Length} roles")</span>
+                                @if (pageCount > 1)
+                                {
+                                    <div class="cg-team-role-page-controls" aria-label="Paginación">
+                                        <MudButton Size="Size.Small" Color="Color.Primary" Disabled="@(page <= 1)" OnClick="@(() => rolePage = page - 1)">Anterior</MudButton>
+                                        <span>Página @(page) de @pageCount</span>
+                                        <MudButton Size="Size.Small" Color="Color.Primary" Disabled="@(page >= pageCount)" OnClick="@(() => rolePage = page + 1)">Siguiente</MudButton>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </section>
+                    <MudDialog @bind-Visible="customRoleDetailsDialog" Options="@roleDialogOptions">
+                        <TitleContent><MudText Typo="Typo.h6">Permisos del rol</MudText></TitleContent>
+                        <DialogContent>
+                            @if (roles.FirstOrDefault(r => r.Id == customViewRoleId) is { } viewedRole)
+                            {
+                                <div class="cg-team cg-team-role-dialog-body">
+                                    <div><h3>@RoleLabel(viewedRole.Name)</h3><p class="cg-team-muted">@viewedRole.Description</p></div>
+                                    @PermissionDetails(viewedRole)
+                                </div>
+                            }
+                        </DialogContent>
+                        <DialogActions><MudButton Color="Color.Primary" OnClick="CloseCustomRoleDetails">Cerrar</MudButton></DialogActions>
+                    </MudDialog>
                     <MudDialog @bind-Visible="stateDialog" Options="@confirmDialogOptions">
                         <TitleContent><MudText Typo="Typo.h6">@(deletingRole ? "Eliminar rol" : stateRole?.IsActive == true ? "Archivar rol" : "Reactivar rol")</MudText></TitleContent>
                         <DialogContent>
@@ -424,7 +508,7 @@
 </main>
 @code {
     private sealed record Member(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName, bool IsBillingHolder, bool IsEligibleForOwnership, Guid[]? AdditionalRoleIds = null);
-    private sealed record Role(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string[] Permissions, int? MemberCount, int? PendingInvitationCount = null, bool? HasUsageHistory = null);
+    private sealed record Role(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string[] Permissions, int? MemberCount, int? PendingInvitationCount = null, bool? HasUsageHistory = null, DateTime? CreatedAt = null);
     private sealed record Invitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
     private sealed record PermissionOption(string Code, string Module, string Label, string Description, bool Assignable);
     private sealed record FutureRole(string Name, string Description);
@@ -477,12 +561,71 @@
         if (enabled && assignmentExtras.Count < 20 && AdditionalOptions.Any(r => r.Id == id)) assignmentExtras.Add(id);
         else if (!enabled) assignmentExtras.Remove(id);
     }
+    private const int RolePageSize = 12;
+    private int rolePage = 1;
+    private bool roleTableView, customRoleDetailsDialog;
+    private Guid? customViewRoleId;
+    private string roleSearch = "", roleStatus = "all", roleAssignment = "all", roleSort = "name";
+    private string CustomRoleSearch { get => roleSearch; set { roleSearch = value; rolePage = 1; } }
+    private string CustomRoleStatus { get => roleStatus; set { roleStatus = value; rolePage = 1; } }
+    private string CustomRoleAssignment { get => roleAssignment; set { roleAssignment = value; rolePage = 1; } }
+    private string CustomRoleSort { get => roleSort; set { roleSort = value; rolePage = 1; } }
+    private Role[] CustomRoles => roles.Where(r => r.TemplateCode is null).ToArray();
+    private Role[] FilteredCustomRoles
+    {
+        get
+        {
+            var query = CustomRoles.AsEnumerable();
+            var term = roleSearch.Trim();
+            if (term.Length > 0) query = query.Where(r => RoleLabel(r.Name).Contains(term, StringComparison.CurrentCultureIgnoreCase)
+                || RoleDescription(r).Contains(term, StringComparison.CurrentCultureIgnoreCase));
+            query = roleStatus switch { "active" => query.Where(r => r.IsActive), "archived" => query.Where(r => !r.IsActive), _ => query };
+            if (CanReadUsers)
+                query = roleAssignment switch { "assigned" => query.Where(r => r.MemberCount > 0), "unassigned" => query.Where(r => r.MemberCount == 0), _ => query };
+            var ordered = roleSort switch
+            {
+                "name-desc" => query.OrderByDescending(r => RoleLabel(r.Name), StringComparer.CurrentCultureIgnoreCase),
+                "recent" => query.OrderByDescending(r => r.CreatedAt.HasValue).ThenByDescending(r => r.CreatedAt),
+                "oldest" => query.OrderByDescending(r => r.CreatedAt.HasValue).ThenBy(r => r.CreatedAt),
+                "members" when CanReadUsers => query.OrderByDescending(r => r.MemberCount),
+                _ => query.OrderBy(r => RoleLabel(r.Name), StringComparer.CurrentCultureIgnoreCase)
+            };
+            return ordered.ThenBy(r => RoleLabel(r.Name), StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.Id).ToArray();
+        }
+    }
+    private void ResetRoleFilters() { roleSearch = ""; roleStatus = roleAssignment = "all"; roleSort = "name"; rolePage = 1; }
+    private string RoleViewClass(bool table) => roleTableView == table ? "cg-team-role-view-active" : "";
+    private void OpenCustomRoleDetails(Guid id) { customViewRoleId = id; customRoleDetailsDialog = true; }
+    private void CloseCustomRoleDetails() { customRoleDetailsDialog = false; customViewRoleId = null; }
+    private RenderFragment CustomRoleBadge(Role role) => @<span class="cg-team-pill @(role.IsActive ? "cg-team-pill-good" : "cg-team-pill-ended")">@(role.IsActive ? "Activo" : "Archivado")</span>;
+    private RenderFragment CustomRoleActions(Role role) => @<text>
+        <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text" OnClick="@(() => OpenCustomRoleDetails(role.Id))">Ver permisos</MudButton>
+        @if (CanManageRoles)
+        {
+            <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Edit" Disabled="@(busy || loading || !fresh)" OnClick="@(() => BeginRole(role, true))">Editar</MudButton>
+        }
+    </text>;
+    private RenderFragment RoleMenu(Role role) => @<text>
+        @if (CanManageRoles)
+        {
+            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Color="Color.Default" aria-label="@($"Más acciones de {RoleLabel(role.Name)}")">
+                <MudMenuItem Icon="@Icons.Material.Filled.ContentCopy" Disabled="@(busy || loading || !fresh)" OnClick="@(() => BeginRole(role, false))">Duplicar rol</MudMenuItem>
+                <MudMenuItem Icon="@(role.IsActive ? Icons.Material.Filled.Archive : Icons.Material.Filled.Restore)" Disabled="@(busy || loading || !fresh || (role.IsActive && !CanArchive(role)))" OnClick="@(() => BeginRoleAction(role, false))">@(role.IsActive ? "Archivar rol" : "Reactivar rol")</MudMenuItem>
+                <MudMenuItem Icon="@Icons.Material.Filled.DeleteOutline" Disabled="@(busy || loading || !fresh || !CanDelete(role))" OnClick="@(() => BeginRoleAction(role, true))">Eliminar rol</MudMenuItem>
+                @if (!fresh || !CanDelete(role))
+                {
+                    <MudDivider />
+                    <div class="cg-team-role-menu-hint">@(!fresh ? "Actualiza la información para gestionar el rol." : RoleActionHint(role))</div>
+                }
+            </MudMenu>
+        }
+    </text>;
     private static bool CanArchive(Role role) => role.TemplateCode is null && role.MemberCount == 0 && role.PendingInvitationCount == 0;
     private static bool CanDelete(Role role) => CanArchive(role) && role.HasUsageHistory == false;
     private static string RoleActionHint(Role role) =>
         role.MemberCount is null || role.PendingInvitationCount is null ? "No se pudo verificar el uso del rol." :
         role.MemberCount > 0 || role.PendingInvitationCount > 0 ? "Reasigna los usuarios y cancela las invitaciones vigentes antes de archivar o eliminar." :
-        role.HasUsageHistory != false ? "Conserva su historial. Puedes archivarlo, pero no eliminarlo." :
+        role.HasUsageHistory != false ? (role.IsActive ? "Conserva su historial. Puedes archivarlo, pero no eliminarlo." : "Conserva su historial. No se puede eliminar.") :
         "Sin uso previo. Puedes archivarlo o eliminarlo definitivamente.";
     private bool ValidRoleName => !string.IsNullOrWhiteSpace(roleName) && roleName.Trim().Length <= 50 && (roleDescription?.Trim().Length ?? 0) <= 255
         && !roleName.Trim().Equals("Owner", StringComparison.OrdinalIgnoreCase)
@@ -507,6 +650,7 @@
         ClearMemberAction();
         cancellingInvitation = null;
         CloseRoleEditor();
+        CloseCustomRoleDetails();
     }
     private static string RoleLabel(string? role) => RoleDisplay.Label(role);
     private static string RoleOptionLabel(Role role) => $"{RoleLabel(role.Name)} · {(role.TemplateCode is null ? "Personalizado" : "Estándar")}";
@@ -644,6 +788,7 @@
             members = nextMembers;
             invitations = nextInvitations;
             roles = catalog.Roles;
+            rolePage = Math.Clamp(rolePage, 1, Math.Max(1, (FilteredCustomRoles.Length + RolePageSize - 1) / RolePageSize));
             permissionOptions = catalog.Permissions;
             futureRoles = catalog.FutureRoles;
             loaded = fresh = true;
@@ -724,6 +869,7 @@
             response.EnsureSuccessStatusCode();
             var success = deletingRole ? "Rol eliminado." : role.IsActive ? "Rol archivado." : "Rol reactivado.";
             if (viewRoleId == role.Id) viewRoleId = null;
+            if (customViewRoleId == role.Id) CloseCustomRoleDetails();
             CloseRoleAction(); notice = success; await Load();
         }
         catch { fresh = false; roleActionError = "No se pudo confirmar la operación. Cierra la ventana y actualiza la información."; }
