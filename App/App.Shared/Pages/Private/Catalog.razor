@@ -26,6 +26,7 @@
     }
     else
     {
+        <div class="cg-catalog-editor-actions mt-4"><a class="cg-catalog-secondary cg-catalog-link" href="/catalog/transfer"><MudIcon Icon="@Icons.Material.Filled.ImportExport" Size="Size.Small" /> Importar y exportar</a></div>
         @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert> }
         @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
         @if (busy) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" /> }

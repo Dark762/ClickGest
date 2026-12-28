@@ -83,6 +83,72 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
             ex.ConstraintName is "ux_products_catalog_sku" or "ux_categories_catalog_name" or "ux_presentations_name" or "ux_presentations_barcode")
         { return new(CatalogIssue.Duplicate); }
     }
+    private static async Task<CatalogImportPreview> ValidateImport(IDbConnection c,IDbTransaction tx,Guid tenantId,CatalogImportPreview parsed)
+    {
+        if(!parsed.CanConfirm)return parsed;
+        var args=new {TenantId=tenantId};
+        var categories=(await c.QueryAsync<CategoryRow>("SELECT id AS Id,name AS Name,coalesce(is_active,false) AS IsActive,catalog_version AS Version FROM Management.categories WHERE tenant_id=@TenantId",args,tx)).ToArray();
+        var skus=(await c.QueryAsync<string>("SELECT lower(btrim(sku)) FROM Management.products WHERE tenant_id=@TenantId AND nullif(btrim(sku),'') IS NOT NULL",args,tx)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int? capacity=await c.ExecuteScalarAsync<int?>(Plan,args,tx);
+        int used=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.products WHERE tenant_id=@TenantId",args,tx);
+        var errors=parsed.Errors.ToList();
+        if(capacity is null or <0 || capacity>0 && (long)used+parsed.Rows.Length>capacity)errors.Add("La importación supera el cupo disponible del plan.");
+        var rows=parsed.Rows.Select(row=>{
+            var issues=row.Errors.ToList();
+            if(row.Sku is not null&&skus.Contains(row.Sku))issues.Add("SKU ya registrado en esta empresa.");
+            if(row.Category is not null&&!categories.Any(x=>string.Equals(x.Name.Trim(),row.Category,StringComparison.OrdinalIgnoreCase)&&(x.IsActive||!row.IsActive)))issues.Add("Categoría inexistente o archivada.");
+            return row with {Errors=issues.ToArray()};
+        }).ToArray();
+        return parsed with {Rows=rows,Errors=errors.ToArray()};
+    }
+    public async Task<CatalogImportPreview?> PreviewImportAsync(Guid tenantId,Guid actor,string? csv)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        if(!await LockAndAuthorize(c,tx,tenantId,actor))return null;
+        return await ValidateImport(c,tx,tenantId,CatalogCsv.Parse(csv));
+    }
+    private sealed record ImportReceipt(Guid ActorId,string Hash,int Count);
+    public async Task<CatalogImportResult?> ConfirmImportAsync(Guid tenantId,Guid actor,CatalogImportRequest input)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        if(!await LockAndAuthorize(c,tx,tenantId,actor))return null;
+        var parsed=CatalogCsv.Parse(input.Csv);
+        if(input.ConfirmationId is null||input.ConfirmationId==Guid.Empty||parsed.Hash!=input.PreviewHash)
+            return new(parsed with {Errors=["La confirmación no coincide con la previsualización."]},0);
+        var args=new {TenantId=tenantId,ConfirmationId=input.ConfirmationId,Actor=actor};
+        var receipt=await c.QuerySingleOrDefaultAsync<ImportReceipt>("SELECT actor_id AS ActorId,payload_hash AS Hash,created_count AS Count FROM Management.catalog_imports WHERE tenant_id=@TenantId AND confirmation_id=@ConfirmationId",args,tx);
+        if(receipt is not null)
+            return receipt.ActorId==actor&&receipt.Hash==parsed.Hash?new(parsed,receipt.Count,true):new(parsed with {Errors=["Identificador de confirmación ya utilizado."]},0);
+        var preview=await ValidateImport(c,tx,tenantId,parsed);
+        if(!preview.CanConfirm)return new(preview,0);
+        var categories=(await c.QueryAsync<CategoryRow>("SELECT id AS Id,name AS Name,coalesce(is_active,false) AS IsActive,catalog_version AS Version FROM Management.categories WHERE tenant_id=@TenantId",args,tx)).ToArray();
+        try
+        {
+        foreach(var row in preview.Rows)
+        {
+            var id=Guid.NewGuid();
+            Guid? categoryId=row.Category is null?null:categories.Single(x=>string.Equals(x.Name.Trim(),row.Category,StringComparison.OrdinalIgnoreCase)).Id;
+            await c.ExecuteAsync("""
+                INSERT INTO Management.products(id,tenant_id,name,sku,category_id,unit_code,base_price,tax_percentage,is_active)
+                VALUES(@Id,@TenantId,@Name,@Sku,@CategoryId,@UnitCode,@Price,@Tax,@IsActive)
+                """,new {Id=id,TenantId=tenantId,row.Name,row.Sku,CategoryId=categoryId,row.UnitCode,row.Price,row.Tax,row.IsActive},tx);
+            await Audit(c,tx,tenantId,actor,"CREATE","product",id);
+        }
+        await c.ExecuteAsync("INSERT INTO Management.catalog_imports(tenant_id,confirmation_id,actor_id,payload_hash,created_count) VALUES(@TenantId,@ConfirmationId,@Actor,@Hash,@Count)",
+            new {TenantId=tenantId,args.ConfirmationId,Actor=actor,preview.Hash,Count=preview.Rows.Length},tx);
+        tx.Commit();return new(preview,preview.Rows.Length);
+        }
+        catch(PostgresException ex) when(ex.SqlState==PostgresErrorCodes.UniqueViolation && ex.ConstraintName=="ux_products_catalog_sku")
+        {
+            return new(preview with {Errors=["Existe un SKU repetido. No se registró ningún producto."]},0);
+        }
+    }
+    public async Task<string?> ExportAsync(Guid tenantId,string search,string state)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        var rows=(await c.QueryAsync<ProductRow>(ProductFields+" "+Filter+" ORDER BY p.name,p.id LIMIT 5001",new {TenantId=tenantId,Search=search,State=state})).ToArray();
+        return rows.Length>5000?null:CatalogCsv.Export(rows);
+    }
     public Task<CatalogResult> SaveCategoryAsync(Guid tenantId, Guid actor, Guid? id, CategoryInput input)
     {
         if(!CatalogValidation.Category(input)) return Task.FromResult(new CatalogResult(CatalogIssue.Invalid));

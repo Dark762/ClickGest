@@ -10,13 +10,17 @@
         <div><h1>@(FirstName.Length > 0 ? $"¡Bienvenido, {FirstName}!" : "¡Bienvenido a ClickGest!")</h1><p>@(Session.IsPlatformSession ? "Administra ClickGest y sus suscripciones." : "Tu espacio de trabajo.")</p></div>
         <MudIcon Icon="@Icons.Material.Filled.Dashboard" Size="Size.Large" />
     </section>
-    @if (WorkspaceNavigation.ShowCatalog(Session))
+    @if (WorkspaceNavigation.ShowCatalog(Session) || WorkspaceNavigation.ShowClients(Session) || WorkspaceNavigation.ShowSuppliers(Session))
     {
         <section class="cg-workspace-shortcuts">
             <h2>Accesos rápidos</h2>
             <div class="cg-workspace-grid">
+                @if (WorkspaceNavigation.ShowCatalog(Session)) {
                 <a href="/catalog" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span><span><strong>Productos</strong><small>Consulta y organiza tus referencias.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
                 <a href="/catalog?tab=categories" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Category" /></span><span><strong>Categorías</strong><small>Organiza tu catálogo.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+                }
+                @if (WorkspaceNavigation.ShowClients(Session)) { <a href="/parties/clients" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.People" /></span><span><strong>Clientes</strong><small>Consulta y organiza tus clientes comerciales.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+                @if (WorkspaceNavigation.ShowSuppliers(Session)) { <a href="/parties/suppliers" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" /></span><span><strong>Proveedores</strong><small>Gestiona tus contactos de compra.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
             </div>
         </section>
     }
@@ -32,7 +36,7 @@
     }
     else
     {
-        <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.Info" /><h2>Catálogo no disponible</h2><p>Si necesitas este módulo, consulta con el administrador de tu empresa. Puedes actualizar tu acceso desde el menú de tu cuenta.</p></section>
+        <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.Info" /><h2>Módulos operativos no disponibles</h2><p>Si necesitas acceder a un módulo, consulta con el administrador de tu empresa. Puedes actualizar tu acceso desde el menú de tu cuenta.</p></section>
     }
 </main>
 @code {

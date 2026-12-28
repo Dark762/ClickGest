@@ -1,0 +1,104 @@
+@page "/catalog/transfer"
+@layout WorkspaceLayout
+@attribute [Authorize]
+@implements IDisposable
+@using Microsoft.AspNetCore.Components.Forms
+@inject AuthSession Session
+
+<PageTitle>Importar y exportar | ClickGest</PageTitle>
+<main class="cg-team cg-catalog">
+    <nav class="cg-team-breadcrumb"><a href="/catalog"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Catálogo</a><span>/</span><span>Importar y exportar</span></nav>
+    <header class="cg-team-hero"><div class="cg-team-hero-icon"><MudIcon Icon="@Icons.Material.Filled.ImportExport" Size="Size.Large" /></div><div class="cg-team-hero-copy"><h1>Importar y exportar</h1><p>Trabaja con tus productos en archivos CSV.</p></div></header>
+    @if (!CanRead || !SameIdentity){<MudAlert Severity="Severity.Warning" Class="mt-4">No tienes acceso al catálogo.</MudAlert>}
+    else
+    {
+        @if(error is not null){<MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert>}
+        @if(notice is not null){<MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert>}
+        @if(busy){<MudProgressLinear Indeterminate="true" Class="mt-4" />}
+        @if(CanManage)
+        {
+            <section class="cg-catalog-panel mt-4">
+                <div class="cg-catalog-heading"><h2>Importar productos</h2><a class="cg-catalog-secondary cg-catalog-link" href="@DataUrl(Template)" download="clickgest-plantilla-productos.csv">Descargar plantilla</a></div>
+                <p class="cg-catalog-muted">Hasta 500 productos por archivo (512 KB). Utiliza punto y coma como separador, y una categoría ya existente o déjala vacía. Unidad: unit, box, pack, kg, l, m. Activo: true o false. Solo altas; los SKU existentes no se sobrescriben.</p>
+                <InputFile OnChange="ReadFile" accept=".csv,text/csv" disabled="@busy" />
+                <div class="cg-catalog-form"><label>Contenido CSV<textarea rows="5" @bind="csv" @bind:after="Invalidate" disabled="@busy"></textarea></label></div>
+                <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-cancel" @onclick="Clear" disabled="@busy">Limpiar</button><button type="button" class="cg-catalog-primary" disabled="@(busy||string.IsNullOrWhiteSpace(csv))" @onclick="Preview">Revisar archivo</button></div>
+            </section>
+            @if(preview is { } p)
+            {
+                <section class="cg-catalog-panel cg-catalog-editor">
+                    <div class="cg-catalog-heading"><h2>Previsualización: @p.Rows.Length filas</h2></div>
+                    @foreach(var message in p.Errors){<MudAlert Severity="Severity.Warning">@message</MudAlert>}
+                    <div class="cg-catalog-table"><table><thead><tr><th>Fila</th><th>Nombre / SKU</th><th>Categoría</th><th>Precio</th><th>Impuesto</th><th>Resultado</th></tr></thead><tbody>
+                        @foreach(var row in p.Rows){<tr><td>@row.Row</td><td><strong>@row.Name</strong><small>@row.Sku</small></td><td>@row.Category</td><td>@row.Price</td><td>@row.Tax</td><td>@(row.Errors.Length==0?"Válida":string.Join(" · ",row.Errors))</td></tr>}
+                    </tbody></table></div>
+                    <div class="cg-catalog-editor-actions"><button class="cg-catalog-primary" type="button" disabled="@(busy||!p.CanConfirm)" @onclick="Confirm">Confirmar alta de @p.Rows.Length productos</button></div>
+                </section>
+            }
+        }
+        <section class="cg-catalog-panel mt-4">
+            <div class="cg-catalog-heading"><h2>Exportar catálogo</h2></div>
+            <p class="cg-catalog-muted">CSV de hasta 5000 productos por descarga. Los valores con apariencia de fórmula se escapan para hojas de cálculo.</p>
+            <div class="cg-catalog-form"><label>Buscar<input maxlength="200" @bind="search" @bind:after="ClearExport" /></label><label>Estado<select @bind="state" @bind:after="ClearExport"><option value="all">Todos</option><option value="active">Activos</option><option value="archived">Archivados</option></select></label></div>
+            <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-primary" @onclick="Export" disabled="@busy">Preparar CSV</button>@if(exportUrl is not null){<a class="cg-catalog-secondary cg-catalog-link" href="@exportUrl" download="clickgest-productos.csv">Descargar CSV</a>}</div>
+        </section>
+    }
+</main>
+@code {
+    private const string Template="Nombre;SKU;Categoria;Unidad;Precio;Impuesto;Activo\r\n";
+    private const string Root="api/tenant/catalog";
+    private sealed record ImportLine(int Row,string? Name,string? Sku,string? Category,string? UnitCode,decimal? Price,decimal? Tax,bool IsActive,string[] Errors);
+    private sealed record ImportPreview(string Hash,ImportLine[] Rows,string[] Errors,bool CanConfirm);
+    private sealed record ImportResult(ImportPreview Preview,int Created,bool Replayed);
+    private Guid userId,tenantId,confirmationId;
+    private bool disposed,busy;
+    private string csv="",search="",state="all";
+    private string? error,notice,exportUrl;
+    private ImportPreview? preview;
+    private bool SameIdentity=>!disposed&&userId!=Guid.Empty&&tenantId!=Guid.Empty&&Session.User?.Id==userId&&Session.Tenant?.Id==tenantId;
+    private bool CanRead=>!Session.IsPlatformSession&&!Session.IsBillingOnly&&Session.Has("catalog.read");
+    private bool CanManage=>CanRead&&Session.Has("catalog.manage");
+    protected override void OnInitialized(){userId=Session.User?.Id??Guid.Empty;tenantId=Session.Tenant?.Id??Guid.Empty;Session.AuthenticationStateChanged+=SessionChanged;}
+    private void SessionChanged(Task<AuthenticationState> stateChange)=>_ = InvokeAsync(()=>{if(!SameIdentity||!CanRead){Clear();ClearExport();}else if(!CanManage)Clear();StateHasChanged();});
+    private static string DataUrl(string value)=>"data:text/csv;charset=utf-8;base64,"+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("\uFEFF"+value));
+    private void ClearExport()=>exportUrl=null;
+    private void Invalidate(){preview=null;confirmationId=Guid.Empty;notice=error=null;}
+    private void Clear(){csv="";Invalidate();}
+    private async Task ReadFile(InputFileChangeEventArgs e)
+    {
+        if(busy||!SameIdentity||!CanManage)return;busy=true;Clear();
+        try{await using var stream=e.File.OpenReadStream(512*1024);using var reader=new StreamReader(stream);var contents=await reader.ReadToEndAsync();if(SameIdentity&&CanManage)csv=contents;}
+        catch{if(SameIdentity)error="El archivo no se pudo abrir o supera 512 KB.";}
+        finally{busy=false;}
+    }
+    private async Task Preview()
+    {
+        if(busy||!SameIdentity||!CanManage)return;busy=true;Invalidate();
+        try{using var response=await Session.SendAsync(HttpMethod.Post,Root+"/import/preview",new {Csv=csv},expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);response.EnsureSuccessStatusCode();var loaded=await response.Content.ReadFromJsonAsync<ImportPreview>();if(SameIdentity&&CanManage){preview=loaded;confirmationId=Guid.NewGuid();}}
+        catch{if(SameIdentity)error="No se pudo revisar el archivo.";}
+        finally{busy=false;}
+    }
+    private async Task Confirm()
+    {
+        if(busy||!SameIdentity||!CanManage||preview?.CanConfirm!=true||confirmationId==Guid.Empty)return;
+        busy=true;error=notice=null;
+        try{
+            using var response=await Session.SendAsync(HttpMethod.Post,Root+"/import/confirm",new {Csv=csv,ConfirmationId=confirmationId,PreviewHash=preview.Hash},expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+            var result=await response.Content.ReadFromJsonAsync<ImportResult>();
+            if(!SameIdentity||!CanManage)return;
+            if(response.IsSuccessStatusCode&&result is not null){Clear();notice=$"{result.Created} productos registrados.";}
+            else if(result is not null){preview=result.Preview;error="No se registró ningún producto. Revisa las incidencias.";}
+            else error="No se pudo confirmar. Reintenta con la misma confirmación.";
+        }catch{if(SameIdentity)error="No se pudo confirmar el resultado. Reintenta con el mismo archivo y confirmación; no se duplicará la operación.";}
+        finally{busy=false;}
+    }
+    private async Task Export()
+    {
+        if(busy||!SameIdentity||!CanRead)return;
+        busy=true;error=null;ClearExport();var requestedSearch=search;var requestedState=state;
+        try{using var response=await Session.SendAsync(HttpMethod.Get,$"{Root}/export?search={Uri.EscapeDataString(search)}&state={state}",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);response.EnsureSuccessStatusCode();var value=await response.Content.ReadAsStringAsync();if(SameIdentity&&CanRead&&requestedSearch==search&&requestedState==state)exportUrl=DataUrl(value.TrimStart('\uFEFF'));}
+        catch{if(SameIdentity)error="No se pudo preparar el CSV. Comprueba la conexión o reduce la búsqueda.";}
+        finally{busy=false;}
+    }
+    public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;Clear();ClearExport();}
+}
