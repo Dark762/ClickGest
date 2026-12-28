@@ -133,7 +133,7 @@ namespace ClickGest.API.Authentication
             }
 
             IReadOnlyList<string> permissions =
-                await roles.GetPermissionCodesAsync(tenantId, membership.RoleId.Value);
+                await roles.GetMemberPermissionCodesAsync(tenantId, userId);
 
             tenantContext.Resolve(
                 userId,
