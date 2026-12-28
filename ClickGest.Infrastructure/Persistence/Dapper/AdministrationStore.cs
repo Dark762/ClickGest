@@ -420,7 +420,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
             SELECT EXISTS(SELECT 1 FROM Security.user_invitations i WHERE i.tenant_id=@TenantId
                  AND lower(btrim(i.email))=@Email AND i.status_id='PENDING' AND i.expires_at>now())
             """, new { TenantId = tenantId, Email = normalizedEmail }, tx)) return new(null, InvitationIssue.AlreadyPending);
-        var roleValid = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.roles WHERE id=@RoleId AND tenant_id=@TenantId AND is_active AND name NOT IN ('Owner','CG:LegacyAdministrator') AND (@Owner OR template_code IS DISTINCT FROM 'administrator'))", new { request.RoleId, TenantId = tenantId, Owner = owner }, tx);
+        var roleValid = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.roles WHERE id=@RoleId AND tenant_id=@TenantId AND is_active AND name<>'Owner' AND (@Owner OR template_code IS DISTINCT FROM 'administrator'))", new { request.RoleId, TenantId = tenantId, Owner = owner }, tx);
         if (!roleValid) return new(null, InvitationIssue.Invalid);
         // A pending, unexpired invitation reserves a seat until acceptance, cancellation or expiry.
         if (max.Value > 0)
@@ -554,12 +554,12 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         if (oldId is null) return false;
         var valid = await c.ExecuteScalarAsync<bool>("""
             SELECT EXISTS(SELECT 1 FROM Security.roles WHERE tenant_id=@TenantId AND id=@RoleId AND is_active
-                AND name NOT IN ('Owner','CG:LegacyAdministrator') AND (@Owner OR template_code IS DISTINCT FROM 'administrator')
+                AND name<>'Owner' AND (@Owner OR template_code IS DISTINCT FROM 'administrator')
                 AND (cardinality(@Ids)=0 OR template_code IS DISTINCT FROM 'administrator'))
             """, args, tx);
         if (!valid || await c.ExecuteScalarAsync<int>("""
             SELECT count(*)::int FROM Security.roles r WHERE r.tenant_id=@TenantId AND r.id=ANY(@Ids) AND r.is_active
-                AND r.template_code IS NULL AND r.name NOT IN ('Owner','CG:LegacyAdministrator')
+                AND r.template_code IS NULL AND r.name<>'Owner'
             """, args, tx) != ids.Length) return false;
         var original = (await c.QueryAsync<Guid>("SELECT role_id FROM Security.tenant_user_additional_roles WHERE tenant_id=@TenantId AND user_id=@UserId",args,tx)).ToArray();
         if (oldId == request.PrimaryRoleId && original.ToHashSet().SetEquals(ids)) { tx.Commit(); return true; }
