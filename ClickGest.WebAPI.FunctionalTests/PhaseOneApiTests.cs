@@ -459,7 +459,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     private sealed record Appearance(string? Mode);
 
     private sealed record InvitationSent(Guid Id, DateTimeOffset ExpiresAt);
-    private sealed record CatalogRole(Guid Id, string Name, string? TemplateCode, string[] Permissions, int? MemberCount, bool? HasUsageHistory = null);
+    private sealed record CatalogRole(Guid Id, string Name, string? TemplateCode, string[] Permissions, int? MemberCount, bool? HasUsageHistory = null, DateTime? CreatedAt = null);
     private sealed record RoleCatalog(CatalogRole[] Roles);
     private sealed record ListedInvitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
     private sealed record InvitationPreview(string Email, string CompanyName, string RoleName, bool RequiresNewAccount, bool RequiresName);
@@ -556,7 +556,10 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var unused = await Create("Sin uso", ["roles.read"]);
         var unusedCopy = await Create("Copia de Sin uso", ["roles.read"]);
         var beforeUse = (await owner.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog"))!;
-        Assert.Equal(false,Assert.Single(beforeUse.Roles,r=>r.Id==unusedCopy).HasUsageHistory);
+        var copyRole = Assert.Single(beforeUse.Roles,r=>r.Id==unusedCopy);
+        Assert.Equal(false,copyRole.HasUsageHistory);
+        Assert.NotNull(copyRole.CreatedAt);
+        Assert.Equal(await c.ExecuteScalarAsync<DateTime?>("SELECT created_at FROM Security.roles WHERE id=@Id",new { Id=unusedCopy }), copyRole.CreatedAt);
         Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync($"/api/tenant/admin/roles/{unused}/state",new { IsActive=false })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync($"/api/tenant/admin/roles/{unused}",new { Name="Sin uso editado",Permissions=new[]{"roles.read"} })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await owner.DeleteAsync($"/api/tenant/admin/roles/{unused}")).StatusCode);
