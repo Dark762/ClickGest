@@ -46,3 +46,5 @@ Referencia: [especificación maestra](../../CLICKGEST_PROMPT_MAESTRO.md). Cada c
 - En cobros, las páginas no alteran importe cobrado ni pendiente. En pedidos, las cantidades de entrega de todas las páginas se mantienen y se envían juntas.
 
 - Paginador común de Catálogo y Operaciones: saltar desde la primera a una página intermedia o última con números/entrada directa; elipsis no interactiva y página actual destacada; cambiar filas regresa a primera. Verificar filtros, último rango tras archivar y estado vacío. En catálogo offline no se habilita navegación adicional ni se amplía el límite temporal de 25 productos.
+
+- Configurar código de lote y fecha de caducidad por separado; comprobar las cuatro combinaciones y que marcar/desmarcar uno no cambia el otro. Solo fecha: recepción sin código, fechas distintas generan saldos separados y FEFO prioriza la más próxima; solo código: recepción sin fecha. Validar rechazo de campos obligatorios ausentes y existencias incompatibles al activar requisitos; no borrar datos históricos al desactivarlos.

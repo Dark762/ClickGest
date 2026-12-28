@@ -110,3 +110,7 @@ Añade `Security.roles.has_usage_history` y triggers para membresías principale
 ### 0025 — inventario y flujo comercial no fiscal
 
 Migración incremental: crea almacenes, configuración de lote/caducidad, saldos y movimientos, reservas/pedidos, documentos y lotes de entrega, serie por tenant/año, cobros y recibos de idempotencia. Preserva las tablas legadas de ventas; migra stock positivo como saldo de apertura sin lote conocido y deja current_stock como snapshot de solo lectura. Aborta ante saldo negativo o positivo sin unidad base; resolver en copia antes de reintentar, sin inventar lote o unidad. No ejecutar manualmente; backup y migrador formal. Añade permisos activos solamente a Propietario y Administrador estándar; reiniciar sesión para ver navegación y delegar explícitamente. No hay migración inversa destructiva: restaurar copia si es necesario.
+
+### 0026 — Controles independientes de código de lote y caducidad
+
+Retira únicamente el CHECK de 0025 que obligaba a activar el código de lote al exigir caducidad. Conserva todas las preferencias, saldos, movimientos, IDs de lote internos, claves compuestas y unicidad por tenant/producto/código/fecha. Una recepción sin código y con caducidad se agrupa por su fecha e identidad interna, y participa en FEFO. No crea códigos ficticios ni modifica históricos. Aplicar con `--cg-migrate` antes de iniciar la API actualizada, previa copia de seguridad; no alterar 0025.

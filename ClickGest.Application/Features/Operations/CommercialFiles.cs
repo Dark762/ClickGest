@@ -34,7 +34,7 @@ public static class CommercialFiles
             Add($"{Number(l.Quantity)} {l.PresentationName??l.UnitCode} x {Number(l.Price)} EUR; dto {Number(l.Discount)}%; IVA {Number(l.TaxRate)}%; RE {Number(l.SurchargeRate)}%");
             Add($"Base {Number(l.Net)} | IVA {Number(l.Tax)} | RE {Number(l.Surcharge)} | Total {Number(l.Total)} EUR");
             foreach(var lot in details.Lots.Where(x=>x.DocumentLineId==l.Id))
-                Add($"  Lote: {(lot.LotCode.Length==0?"Sin lote":lot.LotCode)} | Caducidad: {lot.ExpiresOn:yyyy-MM-dd} | {Number(lot.BaseQuantity)} {l.UnitCode}");
+                Add($"  Lote: {(lot.LotCode.Length==0?"Sin código de lote":lot.LotCode)} | Caducidad: {lot.ExpiresOn:yyyy-MM-dd} | {Number(lot.BaseQuantity)} {l.UnitCode}");
         }
         Add("");Add("DESGLOSE DE IMPUESTOS");
         foreach(var g in details.Lines.GroupBy(l=>new {l.TaxRate,l.SurchargeRate}).OrderBy(g=>g.Key.TaxRate))

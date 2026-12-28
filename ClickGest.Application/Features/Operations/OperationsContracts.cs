@@ -2,9 +2,9 @@ namespace ClickGest.Application.Features.Operations;
 
 public sealed record StockProduct(Guid Id,string Name,string? Sku,string? UnitCode,bool IsActive,bool RequiresLot,bool RequiresExpiry,decimal OnHand,decimal Reserved,decimal Available);
 public sealed record StockLot(Guid Id,Guid ProductId,string ProductName,string LotCode,DateTime? ExpiresOn,bool Blocked,decimal OnHand,decimal Reserved);
-public sealed record StockMovement(Guid Id,string ProductName,string LotCode,string Kind,decimal Quantity,string Reason,DateTime CreatedAt);
+public sealed record StockMovement(Guid Id,string ProductName,string LotCode,string Kind,decimal Quantity,string Reason,DateTime CreatedAt,DateTime? ExpiresOn=null);
 public sealed record OperationOption(Guid Id,string Name);
-public sealed record OperationProduct(Guid Id,string Name,string UnitCode,decimal Price,decimal? TaxRate);
+public sealed record OperationProduct(Guid Id,string Name,string UnitCode,decimal Price,decimal? TaxRate,bool RequiresLot=false,bool RequiresExpiry=false);
 public sealed record OperationPresentation(Guid Id,Guid ProductId,string Name,decimal Factor,decimal Price);
 public sealed record OperationOptions(OperationProduct[] Products,OperationPresentation[] Presentations,OperationOption[] Parties);
 public sealed record PagedRows<T>(T[] Rows,int Total);

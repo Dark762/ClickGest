@@ -15,7 +15,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         SELECT p.id AS Id,p.name AS Name,p.sku AS Sku,p.unit_code AS UnitCode,coalesce(p.is_active,false) AS IsActive,
           coalesce(s.requires_lot,false) AS RequiresLot,coalesce(s.requires_expiry,false) AS RequiresExpiry,
           coalesce(sum(l.on_hand),0) AS OnHand,coalesce(sum(l.reserved),0) AS Reserved,
-          coalesce(sum(l.on_hand-l.reserved) FILTER(WHERE NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date)),0) AS Available
+          coalesce(sum(l.on_hand-l.reserved) FILTER(WHERE NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date) AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)),0) AS Available
         FROM Management.products p LEFT JOIN Management.inventory_settings s ON s.tenant_id=p.tenant_id AND s.product_id=p.id
         LEFT JOIN Management.stock_lots l ON l.tenant_id=p.tenant_id AND l.product_id=p.id
         """;
@@ -134,7 +134,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             WHERE l.tenant_id=@TenantId AND l.product_id=ANY(@Ids) ORDER BY p.name,l.expires_on NULLS LAST,l.created_at,l.id LIMIT 1000
             """,new {TenantId=tenant,Ids=products.Select(p=>p.Id).ToArray()})).ToArray();
         var movements=(await c.QueryAsync<StockMovement>("""
-            SELECT m.id AS Id,p.name AS ProductName,l.lot_code AS LotCode,m.kind AS Kind,m.quantity AS Quantity,m.reason AS Reason,m.created_at AS CreatedAt
+            SELECT m.id AS Id,p.name AS ProductName,l.lot_code AS LotCode,m.kind AS Kind,m.quantity AS Quantity,m.reason AS Reason,m.created_at AS CreatedAt,l.expires_on::timestamp AS ExpiresOn
             FROM Management.stock_movements m JOIN Management.stock_lots l ON l.id=m.lot_id AND l.tenant_id=m.tenant_id
             JOIN Management.products p ON p.id=l.product_id AND p.tenant_id=l.tenant_id
             WHERE m.tenant_id=@TenantId AND p.id=ANY(@Ids) ORDER BY m.created_at DESC,m.id LIMIT 100
@@ -168,7 +168,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         using var c=await factory.CreateConnectionAsync();
         var a=new {TenantId=tenant,Search=search,Offset=offset,PageSize=pageSize};
         const string source=" FROM Management.stock_movements m JOIN Management.stock_lots l ON l.id=m.lot_id AND l.tenant_id=m.tenant_id JOIN Management.products p ON p.id=l.product_id AND p.tenant_id=l.tenant_id WHERE m.tenant_id=@TenantId AND "+LotSearch;
-        var rows=(await c.QueryAsync<StockMovement>("SELECT m.id AS Id,p.name AS ProductName,l.lot_code AS LotCode,m.kind AS Kind,m.quantity AS Quantity,m.reason AS Reason,m.created_at AS CreatedAt"+source+" ORDER BY m.created_at DESC,m.id LIMIT @PageSize OFFSET @Offset",a)).ToArray();
+        var rows=(await c.QueryAsync<StockMovement>("SELECT m.id AS Id,p.name AS ProductName,l.lot_code AS LotCode,m.kind AS Kind,m.quantity AS Quantity,m.reason AS Reason,m.created_at AS CreatedAt,l.expires_on::timestamp AS ExpiresOn"+source+" ORDER BY m.created_at DESC,m.id LIMIT @PageSize OFFSET @Offset",a)).ToArray();
         return new(rows,await c.ExecuteScalarAsync<int>("SELECT count(*)::int"+source,a));
     }
     public async Task<OperationOptions> Options(Guid tenant,bool suppliers,string search,int offset)
@@ -176,9 +176,11 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         using var c=await factory.CreateConnectionAsync();
         var a=new {TenantId=tenant,Search=search,Offset=offset};
         var products=(await c.QueryAsync<OperationProduct>("""
-            SELECT id AS Id,name AS Name,unit_code AS UnitCode,base_price AS Price,tax_percentage AS TaxRate FROM Management.products
-            WHERE tenant_id=@TenantId AND is_active AND unit_code IS NOT NULL AND (@Search='' OR strpos(lower(name),lower(@Search))>0 OR strpos(lower(coalesce(sku,'')),lower(@Search))>0)
-            ORDER BY name,id LIMIT 100 OFFSET @Offset
+            SELECT p.id AS Id,p.name AS Name,p.unit_code AS UnitCode,p.base_price AS Price,p.tax_percentage AS TaxRate,
+                coalesce(s.requires_lot,false) AS RequiresLot,coalesce(s.requires_expiry,false) AS RequiresExpiry
+            FROM Management.products p LEFT JOIN Management.inventory_settings s ON s.tenant_id=p.tenant_id AND s.product_id=p.id
+            WHERE p.tenant_id=@TenantId AND p.is_active AND p.unit_code IS NOT NULL AND (@Search='' OR strpos(lower(p.name),lower(@Search))>0 OR strpos(lower(coalesce(p.sku,'')),lower(@Search))>0)
+            ORDER BY p.name,p.id LIMIT 100 OFFSET @Offset
             """,a)).ToArray();
         var formats=(await c.QueryAsync<OperationPresentation>("""
             SELECT id AS Id,product_id AS ProductId,name AS Name,base_quantity AS Factor,price AS Price FROM Management.product_presentations
@@ -192,7 +194,6 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
     public Task<OperationResult> Configure(Guid tenant,Guid actor,StockSettingsInput input)=>Write(tenant,actor,input.OperationId,"InventorySettings",input,InventoryPermissions,async(c,tx)=>{
         var item=await FindItem(c,tx,tenant,input.ProductId);
         if(item is null)return Bad("Producto no disponible.",404);
-        if(input.RequiresExpiry&&!input.RequiresLot)return Bad("La caducidad exige control de lote.");
         if(await c.ExecuteScalarAsync<bool>("""
             SELECT EXISTS(SELECT 1 FROM Management.stock_lots WHERE tenant_id=@TenantId AND product_id=@ProductId AND on_hand>0
                 AND ((@RequiresLot AND lot_code='') OR (@RequiresExpiry AND expires_on IS NULL)))
@@ -210,7 +211,8 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         if(item is null||!item.IsActive||string.IsNullOrEmpty(item.UnitCode))return Bad("Producto activo con unidad necesaria.");
         if(!await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.suppliers WHERE tenant_id=@TenantId AND id=@SupplierId AND is_active)",new {TenantId=tenant,input.SupplierId},tx))return Bad("Proveedor no disponible.");
         var code=input.LotCode?.Trim()??"";
-        if(item.RequiresLot&&code.Length==0||item.RequiresExpiry&&!input.ExpiresOn.HasValue||input.ExpiresOn.HasValue&&code.Length==0)return Bad("Completa lote y caducidad según el producto.");
+        if(item.RequiresLot&&code.Length==0)return Bad("Introduce el código de lote obligatorio del producto.");
+        if(item.RequiresExpiry&&!input.ExpiresOn.HasValue)return Bad("Introduce la fecha de caducidad obligatoria del producto.");
         var date=await BusinessDate(c,tx);
         if(input.ExpiresOn.HasValue&&input.ExpiresOn.Value<=DateOnly.FromDateTime(date))return Bad("No se admite recepción de mercancía caducada.");
         decimal factor=1;
@@ -506,7 +508,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         var lineIds=lines.Select(l=>l.Id).ToArray();
         var refs=(await c.QueryAsync<(Guid Id,Guid DocumentId)>("SELECT id AS Id,document_id AS DocumentId FROM Management.commercial_document_lines WHERE tenant_id=@TenantId AND id=ANY(@Ids)",new {TenantId=tenant,Ids=lineIds},tx)).ToDictionary(x=>x.Id,x=>x.DocumentId);
         var lots=(await c.QueryAsync<DocumentLot>(DocLotFields+" WHERE tenant_id=@TenantId AND document_line_id=ANY(@Ids)",new {TenantId=tenant,Ids=lineIds},tx)).ToLookup(x=>x.DocumentLineId);
-        var export=lines.Select(l=>new DocumentLineExport(refs[l.Id],l,string.Join(" | ",lots[l.Id].Select(x=>$"{x.LotCode} ({x.BaseQuantity}, {x.ExpiresOn:yyyy-MM-dd})")))).ToArray();
+        var export=lines.Select(l=>new DocumentLineExport(refs[l.Id],l,string.Join(" | ",lots[l.Id].Select(x=>$"{(x.LotCode.Length==0?"Sin código de lote":x.LotCode)} ({x.BaseQuantity}, {x.ExpiresOn:yyyy-MM-dd})")))).ToArray();
         var payments=(await c.QueryAsync<DocumentPaymentExport>("""
             SELECT d.id AS DocumentId,coalesce(sum(p.amount),0) AS Collected,
              CASE WHEN d.original_id IS NOT NULL OR EXISTS(SELECT 1 FROM Management.commercial_documents r WHERE r.tenant_id=d.tenant_id AND r.original_id=d.id) THEN 0 ELSE d.total-coalesce(sum(p.amount),0) END AS Pending,
