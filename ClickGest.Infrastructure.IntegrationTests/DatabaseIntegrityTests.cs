@@ -23,6 +23,77 @@ public sealed class DatabaseIntegrityTests(IsolatedPostgres db) : IClassFixture<
     }
 
     [Fact]
+    public async Task RetiringHistoricalAdministratorPreservesMembershipAndDoesNotPromote()
+    {
+        await using var c = new NpgsqlConnection(db.ConnectionString); await c.OpenAsync();
+        var customer=Guid.NewGuid(); var tenant=Guid.NewGuid(); var user=Guid.NewGuid(); var legacy=Guid.NewGuid();
+        var active=Guid.NewGuid(); var historical=Guid.NewGuid(); var session=Guid.NewGuid(); var custom=Guid.NewGuid();
+        await using var tx=await c.BeginTransactionAsync();
+        await c.ExecuteAsync("""
+            INSERT INTO Management.customers(id,full_name,tax_id,contact_email)
+              VALUES(@customer,'Role retirement','RETIRE-INT','retire-admin@example.com');
+            INSERT INTO Management.tenants(id,customer_id,commercial_name) VALUES(@tenant,@customer,'Role retirement');
+            INSERT INTO Security.users(id,email,password_hash,full_name)
+              VALUES(@user,'retired-admin@example.com','fixture-only','Member');
+            INSERT INTO Security.roles(id,tenant_id,name) VALUES
+              (@legacy,@tenant,'CG:LegacyAdministrator'),(@custom,@tenant,'Administrador anterior personalizado');
+            INSERT INTO Security.role_permissions(role_id,permission_id)
+              SELECT @legacy,id FROM Security.permissions WHERE code IN ('roles.read','users.read');
+            INSERT INTO Security.tenant_users(tenant_id,user_id,role_id) VALUES(@tenant,@user,@legacy);
+            INSERT INTO Security.user_invitations(id,tenant_id,role_id,email,token,status_id,expires_at) VALUES
+              (@active,@tenant,@legacy,'pending-retire@example.com','fixture-retire-pending','PENDING',now()+interval '1 day'),
+              (@historical,@tenant,@legacy,'expired-retire@example.com','fixture-retire-expired','PENDING',now()-interval '1 day');
+            INSERT INTO Security.user_sessions(id,user_id,tenant_id,refresh_token_hash,refresh_token_expires_at)
+              VALUES(@session,@user,@tenant,'fixture-retire-session',now()+interval '1 day');
+            """,new { customer,tenant,user,legacy,custom,active,historical,session },tx);
+        var reader=await c.ExecuteScalarAsync<Guid>("SELECT id FROM Security.roles WHERE tenant_id=@tenant AND template_code='reader'",new { tenant },tx);
+        var migration=Path.Combine(AppContext.BaseDirectory,"Sql","Migrations","0023_remove_legacy_administrator.sql");
+        await c.ExecuteAsync(await File.ReadAllTextAsync(migration),transaction:tx);
+        Assert.Equal(0,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.roles WHERE id=@legacy",new { legacy },tx));
+        Assert.Equal(1,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.roles WHERE id=@custom",new { custom },tx));
+        Assert.Equal(reader,await c.ExecuteScalarAsync<Guid>("SELECT role_id FROM Security.tenant_users WHERE tenant_id=@tenant AND user_id=@user",new { tenant,user },tx));
+        Assert.Equal(reader,await c.ExecuteScalarAsync<Guid>("SELECT role_id FROM Security.user_invitations WHERE id=@active",new { active },tx));
+        Assert.Null(await c.ExecuteScalarAsync<Guid?>("SELECT role_id FROM Security.user_invitations WHERE id=@historical",new { historical },tx));
+        Assert.Equal("PENDING",await c.ExecuteScalarAsync<string>("SELECT status_id FROM Security.user_invitations WHERE id=@historical",new { historical },tx));
+        Assert.True(await c.ExecuteScalarAsync<bool>("SELECT revoked_at IS NOT NULL FROM Security.user_sessions WHERE id=@session",new { session },tx));
+        var codes=(await c.QueryAsync<string>("""
+            SELECT p.code FROM Security.effective_tenant_roles er JOIN Security.role_permissions rp ON rp.role_id=er.role_id
+            JOIN Security.permissions p ON p.id=rp.permission_id AND p.is_active
+            WHERE er.tenant_id=@tenant AND er.user_id=@user ORDER BY p.code
+            """,new { tenant,user },tx)).ToArray();
+        Assert.Equal(new[]{"roles.read"},codes);
+        Assert.Equal(4,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.audit_logs WHERE tenant_id=@tenant AND new_values->>'Migration'='0023'",new { tenant },tx));
+        await tx.CommitAsync();
+    }
+
+    [Fact]
+    public async Task RetirementRejectsReaderWithAdditionalPrivileges()
+    {
+        await using var c=new NpgsqlConnection(db.ConnectionString); await c.OpenAsync();
+        await using var tx=await c.BeginTransactionAsync();
+        var customer=Guid.NewGuid(); var tenant=Guid.NewGuid(); var user=Guid.NewGuid(); var legacy=Guid.NewGuid();
+        await c.ExecuteAsync("""
+            INSERT INTO Management.customers(id,full_name,tax_id,contact_email)
+              VALUES(@customer,'Unsafe retirement','RETIRE-UNSAFE','unsafe-retirement@example.com');
+            INSERT INTO Management.tenants(id,customer_id,commercial_name) VALUES(@tenant,@customer,'Unsafe retirement');
+            INSERT INTO Security.users(id,email,password_hash,full_name)
+              VALUES(@user,'unsafe-retired-admin@example.com','fixture-only','Member');
+            INSERT INTO Security.roles(id,tenant_id,name) VALUES(@legacy,@tenant,'CG:LegacyAdministrator');
+            INSERT INTO Security.role_permissions(role_id,permission_id)
+              SELECT @legacy,id FROM Security.permissions WHERE code IN ('roles.read','users.read');
+            INSERT INTO Security.tenant_users(tenant_id,user_id,role_id) VALUES(@tenant,@user,@legacy);
+            INSERT INTO Security.role_permissions(role_id,permission_id)
+              SELECT r.id,p.id FROM Security.roles r CROSS JOIN Security.permissions p
+              WHERE r.tenant_id=@tenant AND r.template_code='reader' AND p.code='users.manage';
+            """,new { customer,tenant,user,legacy },tx);
+        var migration=Path.Combine(AppContext.BaseDirectory,"Sql","Migrations","0023_remove_legacy_administrator.sql");
+        var sql=await File.ReadAllTextAsync(migration);
+        var ex=await Assert.ThrowsAsync<PostgresException>(()=>c.ExecuteAsync(sql,transaction:tx));
+        Assert.Contains("0023: review inactive historical assignments",ex.MessageText);
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
     public async Task CrossTenantRoleAndCaseInsensitiveDuplicateAreRejected()
     {
         await using var c = new NpgsqlConnection(db.ConnectionString); await c.OpenAsync();
