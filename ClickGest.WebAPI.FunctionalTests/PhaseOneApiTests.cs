@@ -966,6 +966,46 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(21.75m,await c.ExecuteScalarAsync<decimal>("SELECT tax_percentage FROM Management.products WHERE tenant_id=@tenant AND id=@id",new {tenant=login.Tenant!.Id,id}));
     }
 
+    [Fact]
+    public async Task PresentationsShareStockAndRespectTenantBarcodeAndVersion()
+    {
+        await using var factory=Factory();using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"PRESENT-A","present-a@example.com",credential);
+        await Register(anon,"PRESENT-B","present-b@example.com",credential);
+        using var owner=factory.CreateClient();using var other=factory.CreateClient();
+        var a=await Login(anon,"present-a@example.com",credential);
+        var b=await Login(anon,"present-b@example.com",credential);
+        Authenticate(owner,a);Authenticate(other,b);
+        const string root="/api/tenant/catalog";
+        object Product(string unit="unit",long version=0)=>new {Name="Agua",UnitCode=unit,BasePrice=1m,TaxPercentage=10m,Version=version};
+        using var ap=await owner.PostAsJsonAsync(root+"/products",Product());Assert.Equal(HttpStatusCode.Created,ap.StatusCode);
+        using var bp=await other.PostAsJsonAsync(root+"/products",Product());Assert.Equal(HttpStatusCode.Created,bp.StatusCode);
+        var id=(await ap.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        var idB=(await bp.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        var path=root+"/products/"+id+"/presentations";var otherPath=root+"/products/"+idB+"/presentations";
+        object Presentation(string label="Caja",string? barcode="001234",decimal factor=24,long version=0,bool active=true)=>new {Name=label,UnitCode="box",BaseQuantity=factor,Price=20m,Barcode=barcode,Version=version,IsActive=active};
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(path,Presentation(factor:0))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await other.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await other.PostAsJsonAsync(path,Presentation())).StatusCode);
+        using var made=await owner.PostAsJsonAsync(path,Presentation());Assert.Equal(HttpStatusCode.Created,made.StatusCode);
+        var row=(await made.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(path,Presentation("Otra"," 001234 "))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,(await other.PostAsJsonAsync(otherPath,Presentation())).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync(path,Presentation("Pack",null,6))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync(root+"/products/"+id,Product("kg",1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(factor:12.5m,version:1))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(version:1))).StatusCode);
+        var result=await owner.GetFromJsonAsync<CatalogTestPage>(root+"?search=001234");
+        Assert.Equal(id,Assert.Single(result!.Products).Id);
+        Assert.Equal(1,result.Used);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+id+"/state",new {IsActive=false,Version=1L})).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(path,Presentation("Pallet",null))).StatusCode);
+        await using var c=new NpgsqlConnection(db.ConnectionString);
+        Assert.Equal(12.5m,await c.ExecuteScalarAsync<decimal>("SELECT base_quantity FROM Management.product_presentations WHERE tenant_id=@tenant AND id=@row",new {tenant=a.Tenant!.Id,row}));
+        Assert.Equal(0,await c.ExecuteScalarAsync<int>("SELECT current_stock FROM Management.products WHERE id=@id",new {id}));
+    }
+
     private sealed record CatalogCreated(Guid Id);
     private sealed record CatalogTestProduct(Guid Id,string? Sku,decimal? TaxPercentage);
     private sealed record CatalogTestPage(CatalogTestProduct[] Products,int Total,int Used,int? Limit);

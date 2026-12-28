@@ -34,6 +34,19 @@ public sealed class CatalogController(ITenantContext tenant,ICatalogStore catalo
     public async Task<IActionResult> SetState(Guid id,CatalogStateInput input) =>
         Result(await catalog.SetProductStateAsync(tenant.TenantId,tenant.UserId,id,input),false);
 
+    [HttpGet("products/{productId:guid}/presentations")]
+    public async Task<IActionResult> Presentations(Guid productId)
+    {
+        var result=await catalog.ListPresentationsAsync(tenant.TenantId,productId);
+        return result is null ? NotFound() : Ok(result);
+    }
+    [HttpPost("products/{productId:guid}/presentations"),Authorize(Policy=PermissionCodes.CatalogManage)]
+    public async Task<IActionResult> CreatePresentation(Guid productId,PresentationInput input) =>
+        Result(await catalog.SavePresentationAsync(tenant.TenantId,tenant.UserId,productId,null,input),true);
+    [HttpPut("products/{productId:guid}/presentations/{id:guid}"),Authorize(Policy=PermissionCodes.CatalogManage)]
+    public async Task<IActionResult> UpdatePresentation(Guid productId,Guid id,PresentationInput input) =>
+        Result(await catalog.SavePresentationAsync(tenant.TenantId,tenant.UserId,productId,id,input),false);
+
     private IActionResult Result(CatalogResult result,bool created) => result.Issue switch
     {
         CatalogIssue.None => created ? StatusCode(201,new { Id=result.Id }) : NoContent(),
@@ -42,7 +55,11 @@ public sealed class CatalogController(ITenantContext tenant,ICatalogStore catalo
         CatalogIssue.Invalid => BadRequest(new ProblemDetails { Title="Completa el nombre, unidad, precio e impuesto válidos (0–100 %, hasta dos decimales). La referencia (SKU) es opcional, con un máximo de 50 caracteres." }),
         CatalogIssue.InvalidCategory => BadRequest(new ProblemDetails { Title="Selecciona una categoría disponible de esta empresa." }),
         CatalogIssue.Capacity => Conflict(new ProblemDetails { Title="Has alcanzado el límite de productos de tu plan. Los archivados también cuentan." }),
-        CatalogIssue.Duplicate => Conflict(new ProblemDetails { Title="Ya existe un producto con ese SKU o una categoría con ese nombre." }),
+        CatalogIssue.Duplicate => Conflict(new ProblemDetails { Title="Ya existe ese SKU, código de barras o nombre dentro de su ámbito." }),
+        CatalogIssue.InvalidPresentation => BadRequest(new ProblemDetails { Title="Completa la presentación con equivalencia positiva (hasta 6 decimales), unidad, precio válido y código de barras opcional." }),
+        CatalogIssue.ProductInactive => Conflict(new ProblemDetails { Title="El producto debe estar activo y tener unidad base para habilitar presentaciones." }),
+        CatalogIssue.PresentationLimit => Conflict(new ProblemDetails { Title="Se ha alcanzado el límite de 100 presentaciones por producto." }),
+        CatalogIssue.UnitInUse => Conflict(new ProblemDetails { Title="No se puede cambiar la unidad base de un producto con presentaciones registradas." }),
         CatalogIssue.CategoryInUse => Conflict(new ProblemDetails { Title="La categoría contiene productos activos. Reasígnalos o archívalos antes." }),
         _ => Conflict(new ProblemDetails { Title="Los datos han cambiado. Actualiza el catálogo antes de volver a guardar." })
     };

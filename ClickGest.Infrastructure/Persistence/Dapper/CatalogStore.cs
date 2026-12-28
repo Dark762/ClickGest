@@ -15,7 +15,7 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
           FROM Management.products p LEFT JOIN Management.categories c ON c.id=p.category_id AND c.tenant_id=p.tenant_id
         """;
     private const string Filter = """
-        WHERE p.tenant_id=@TenantId AND (@Search='' OR strpos(lower(p.name),lower(@Search))>0 OR strpos(lower(coalesce(p.sku,'')),lower(@Search))>0)
+        WHERE p.tenant_id=@TenantId AND (@Search='' OR strpos(lower(p.name),lower(@Search))>0 OR strpos(lower(coalesce(p.sku,'')),lower(@Search))>0 OR EXISTS (SELECT 1 FROM Management.product_presentations pp WHERE pp.tenant_id=p.tenant_id AND pp.product_id=p.id AND pp.is_active AND strpos(lower(coalesce(pp.barcode,'')),lower(@Search))>0))
           AND (@State='all' OR coalesce(p.is_active,false)=(@State='active'))
         """;
     private const string Plan = """
@@ -80,7 +80,7 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
             return result;
         }
         catch(PostgresException ex) when(ex.SqlState==PostgresErrorCodes.UniqueViolation &&
-            ex.ConstraintName is "ux_products_catalog_sku" or "ux_categories_catalog_name")
+            ex.ConstraintName is "ux_products_catalog_sku" or "ux_categories_catalog_name" or "ux_presentations_name" or "ux_presentations_barcode")
         { return new(CatalogIssue.Duplicate); }
     }
     public Task<CatalogResult> SaveCategoryAsync(Guid tenantId, Guid actor, Guid? id, CategoryInput input)
@@ -117,6 +117,8 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
                 var old=await c.QuerySingleOrDefaultAsync<ProductRow>(ProductFields+" WHERE p.tenant_id=@TenantId AND p.id=@Id",args,tx);
                 if(old is null) return new(CatalogIssue.NotFound);
                 if(old.Version!=input.Version) return new(CatalogIssue.Conflict);
+                if(old.UnitCode!=input.UnitCode && await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.product_presentations WHERE tenant_id=@TenantId AND product_id=@Id)",args,tx))
+                    return new(CatalogIssue.UnitInUse);
             }
             if(input.CategoryId.HasValue && !await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.categories WHERE tenant_id=@TenantId AND id=@CategoryId AND (is_active OR NOT @IsActive))",args,tx))
                 return new(CatalogIssue.InvalidCategory);
@@ -156,4 +158,64 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
             await Audit(c,tx,tenantId,actor,"UPDATE","product",id);
             return new(CatalogIssue.None,id);
         });
+
+    private sealed record PresentationProduct(Guid Id,string Name,string? UnitCode,bool IsActive);
+    public async Task<PresentationPage?> ListPresentationsAsync(Guid tenantId, Guid productId)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        var args=new {TenantId=tenantId,ProductId=productId};
+        var product=await c.QuerySingleOrDefaultAsync<PresentationProduct>("""
+            SELECT id AS Id,name AS Name,unit_code AS UnitCode,coalesce(is_active,false) AS IsActive
+            FROM Management.products WHERE tenant_id=@TenantId AND id=@ProductId
+            """,args);
+        if(product is null) return null;
+        var rows=(await c.QueryAsync<PresentationRow>("""
+            SELECT id AS Id,name AS Name,unit_code AS UnitCode,base_quantity AS BaseQuantity,price AS Price,
+                   barcode AS Barcode,is_active AS IsActive,version AS Version
+            FROM Management.product_presentations WHERE tenant_id=@TenantId AND product_id=@ProductId ORDER BY name,id
+            """,args)).ToArray();
+        return new(product.Id,product.Name,product.UnitCode,product.IsActive,rows);
+    }
+
+    public Task<CatalogResult> SavePresentationAsync(Guid tenantId, Guid actor, Guid productId, Guid? id, PresentationInput input)
+    {
+        if(!CatalogValidation.Presentation(input)) return Task.FromResult(new CatalogResult(CatalogIssue.InvalidPresentation));
+        return Write(tenantId,actor,async(c,tx)=>{
+            var actual=id??Guid.NewGuid();
+            var args=new {TenantId=tenantId,ProductId=productId,Id=actual,Name=input.Name!.Trim(),input.UnitCode,
+                input.BaseQuantity,input.Price,Barcode=string.IsNullOrWhiteSpace(input.Barcode)?null:input.Barcode.Trim(),input.IsActive,input.Version};
+            var product=await c.QuerySingleOrDefaultAsync<PresentationProduct>("""
+                SELECT id AS Id,name AS Name,unit_code AS UnitCode,coalesce(is_active,false) AS IsActive
+                FROM Management.products WHERE tenant_id=@TenantId AND id=@ProductId
+                """,args,tx);
+            if(product is null) return new(CatalogIssue.NotFound);
+            if(input.IsActive && (!product.IsActive || product.UnitCode is null)) return new(CatalogIssue.ProductInactive);
+            if(id.HasValue)
+            {
+                var old=await c.QuerySingleOrDefaultAsync<PresentationRow>("""
+                    SELECT id AS Id,name AS Name,unit_code AS UnitCode,base_quantity AS BaseQuantity,price AS Price,
+                           barcode AS Barcode,is_active AS IsActive,version AS Version FROM Management.product_presentations
+                    WHERE tenant_id=@TenantId AND product_id=@ProductId AND id=@Id
+                    """,args,tx);
+                if(old is null) return new(CatalogIssue.NotFound);
+                if(old.Version!=input.Version) return new(CatalogIssue.Conflict);
+                await c.ExecuteAsync("""
+                    UPDATE Management.product_presentations SET name=@Name,unit_code=@UnitCode,base_quantity=@BaseQuantity,
+                        price=@Price,barcode=@Barcode,is_active=@IsActive,version=version+1
+                    WHERE tenant_id=@TenantId AND product_id=@ProductId AND id=@Id
+                    """,args,tx);
+            }
+            else
+            {
+                if(await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.product_presentations WHERE tenant_id=@TenantId AND product_id=@ProductId",args,tx)>=100)
+                    return new(CatalogIssue.PresentationLimit);
+                await c.ExecuteAsync("""
+                    INSERT INTO Management.product_presentations(id,tenant_id,product_id,name,unit_code,base_quantity,price,barcode,is_active)
+                    VALUES(@Id,@TenantId,@ProductId,@Name,@UnitCode,@BaseQuantity,@Price,@Barcode,@IsActive)
+                    """,args,tx);
+            }
+            await Audit(c,tx,tenantId,actor,id.HasValue?"UPDATE":"CREATE","product_presentation",actual);
+            return new(CatalogIssue.None,actual);
+        });
+    }
 }

@@ -47,3 +47,6 @@ Unidad obligatoria para nuevas altas y edición; SKU opcional (columna nullable 
 ## Migración 0017 — impuesto decimal
 
 Convierte tax_percentage de INT a numeric(12,2) sin pérdida de valores enteros históricos ni NULL. Se conserva el valor predeterminado existente. La precisión de 12 dígitos evita desbordar incluso valores legados fuera del rango comercial; el contrato de catálogo acepta exclusivamente 0–100 % con hasta dos decimales y rechaza precisión adicional sin redondeo silencioso. No modifica precios, existencias ni campos de facturación fiscal.
+
+## Migración 0018 — presentaciones
+Tabla product_presentations vinculada por FK compuesta (product_id,tenant_id); nombre único normalizado por producto, código de barras no vacío único por tenant, factor positivo numeric(18,6), precio neto numeric(18,2), versión y activo. Máximo operativo 100 formatos por producto. El producto archivado no habilita venta de sus formatos; la unidad base queda protegida si tiene presentaciones. Sin stock separado, sin modificación de filas existentes.

@@ -32,4 +32,16 @@ public sealed class CatalogValidationTests
         Assert.False(CatalogValidation.Category(new(" ")));
         Assert.True(CatalogValidation.Category(new(" Bebidas ")));
     }
+
+    [Fact]
+    public void PresentationRequiresPositiveExactConversionAndPrice()
+    {
+        var input=new PresentationInput("Caja","box",24m,20m,"001234");
+        Assert.True(CatalogValidation.Presentation(input));
+        Assert.True(CatalogValidation.Presentation(input with {BaseQuantity=.125m,Barcode=null}));
+        Assert.False(CatalogValidation.Presentation(input with {BaseQuantity=0}));
+        Assert.False(CatalogValidation.Presentation(input with {BaseQuantity=.1234567m}));
+        Assert.False(CatalogValidation.Presentation(input with {Price=1.001m}));
+        Assert.False(CatalogValidation.Presentation(input with {UnitCode="unknown"}));
+    }
 }

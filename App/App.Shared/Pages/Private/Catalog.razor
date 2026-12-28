@@ -116,7 +116,7 @@
                 @if(tab=="products")
                 {
                     <form class="cg-catalog-filters" @onsubmit="Search" @onsubmit:preventDefault>
-                        <label>Buscar<input @bind="search" maxlength="200" placeholder="Nombre o SKU" /></label>
+                        <label>Buscar<input @bind="search" maxlength="200" placeholder="Nombre, SKU o código de barras" /></label>
                         <label>Estado<select @bind="state"><option value="all">Todos</option><option value="active">Activos</option><option value="archived">Archivados</option></select></label>
                         <button class="cg-catalog-primary cg-catalog-search" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" /> Buscar</button>
                     </form>
@@ -126,11 +126,11 @@
                     }
                     else
                     {
-                        <div class="cg-catalog-table"><table><thead><tr><th>Producto / SKU</th><th>Categoría</th><th>Unidad</th><th>Precio sin impuestos</th><th>Impuesto</th><th>Estado</th>@if(CanManage){<th>Acciones</th>}</tr></thead><tbody>
+                        <div class="cg-catalog-table"><table><thead><tr><th>Producto / SKU</th><th>Categoría</th><th>Unidad</th><th>Precio sin impuestos</th><th>Impuesto</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
                             @foreach(var p in listing.Products)
                             {
                                 <tr @key="p.Id"><td><strong>@p.Name</strong>@if(!string.IsNullOrWhiteSpace(p.Sku)){<small>@p.Sku</small>}</td><td>@(p.CategoryName??"Sin categoría")</td><td>@UnitLabel(p.UnitCode)</td><td>@p.BasePrice.ToString("N2") €</td><td>@(p.TaxPercentage is decimal rate?$"{rate:0.##}%":"Pendiente")</td><td><span class="cg-catalog-status @(p.IsActive?"enabled":"")">@(p.IsActive?"Activo":"Archivado")</span></td>
-                                @if(CanManage){<td><div class="cg-catalog-actions"><button type="button" class="cg-catalog-secondary" @onclick="() => EditProduct(p)" disabled="@busy">Editar</button><button type="button" class="cg-catalog-secondary" @onclick="() => AskProduct(p)" disabled="@busy">@(p.IsActive?"Archivar":"Reactivar")</button></div></td>}</tr>
+                                <td><div class="cg-catalog-actions"><a class="cg-catalog-secondary cg-catalog-link" href="@($"/catalog/products/{p.Id}/presentations")">Presentaciones</a>@if(CanManage){<button type="button" class="cg-catalog-secondary" @onclick="() => EditProduct(p)" disabled="@busy">Editar</button><button type="button" class="cg-catalog-secondary" @onclick="() => AskProduct(p)" disabled="@busy">@(p.IsActive?"Archivar":"Reactivar")</button>}</div></td></tr>
                             }
                         </tbody></table></div>
                     }
