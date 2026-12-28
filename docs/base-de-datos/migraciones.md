@@ -76,7 +76,7 @@ Añade historial con baseline explícito, altas y cambios reales; no representa 
 
 ### 0014 — Transferencia de propiedad
 
-Añade transferencias de propiedad auditadas y amplía el perfil Administrador estándar. Conserva los permisos anteriores de consulta en el perfil heredado para no elevar privilegios automáticamente.
+Añade transferencias de propiedad auditadas y amplía el perfil Administrador estándar. Conservó los permisos anteriores de consulta en un perfil transitorio para no elevar privilegios automáticamente; este perfil se retira en 0023.
 
 ### 0015 — Identificación y revocación de sesiones
 
@@ -98,3 +98,7 @@ Convierte `Management.products.tax_percentage` de `INT` a `numeric(12,2)` preser
 ### 0022 — Roles adicionales por membresía
 
 Añade `Security.tenant_user_additional_roles` y la vista `Security.effective_tenant_roles`. Conserva `Security.tenant_users.role_id` como perfil principal y no modifica las membresías existentes. Claves compuestas preservan aislamiento entre empresas; los roles adicionales son personalizados activos y no otorgan propiedad ni administración. Aplicar con `--cg-migrate` antes de iniciar la API actualizada, previa copia de seguridad. Ver [permisos operativos](../fases/fase-02/03-permisos-operativos.md).
+
+### 0023 — Retirada del administrador transitorio
+
+Migra solo el rol histórico `CG:LegacyAdministrator` a Consulta (`CG:Reader`) para membresías y las invitaciones pendientes vigentes; no añade permisos, reduce la consulta de equipo (`users.read`) y no crea roles nuevos. Revoca sesiones de las membresías afectadas y audita reasignaciones y retirada. Las invitaciones expiradas o históricas conservan estado e ID; su referencia al rol retirado se conserva en auditoría y queda nula en la fila. Si hay miembros o invitaciones vigentes con perfil inactivo, permisos adicionales en Consulta o relaciones adicionales anómalas, aborta la transacción y exige revisión explícita. Los roles personalizados convertidos y los demás perfiles no se alteran. Conserva los scripts 0014 y 0022 intactos. Ejecutar `--cg-migrate` con API detenida y backup previo; comprobar después las asignaciones en Usuarios y roles.
