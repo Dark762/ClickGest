@@ -18,6 +18,8 @@ namespace ClickGest.Domain.Interfaces
 
         Task<IReadOnlyList<RoleSummary>> GetAllForTenantAsync(Guid tenantId);
 
+        Task<IReadOnlyList<string>> GetMemberPermissionCodesAsync(Guid tenantId, Guid userId);
+
         Task<IReadOnlyList<string>> GetPermissionCodesAsync(Guid tenantId, Guid roleId);
     }
 }
