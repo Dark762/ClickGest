@@ -97,12 +97,37 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
     private string? onboardingToken;
     public bool HasOnboarding => !string.IsNullOrEmpty(onboardingToken);
     private bool initialized;
+    public bool IsWebHost => web is not null;
     public bool IsPlatformSession => current?.IsPlatformSession == true;
     public bool CanManageSubscription => current?.CanManageSubscription == true;
     public bool IsBillingOnly => current?.IsBillingOnly == true;
     private sealed record AuthMe(Guid UserId,string Email,string FullName,Guid? TenantId,string? TenantName,Guid? RoleId,string? RoleName,string[] Permissions,bool IsPlatformSession,bool CanManageSubscription,bool IsBillingOnly);
     public AuthTenant? Tenant => current?.Tenant;
     public AuthUser? User => current?.User;
+    // A native, process-memory-only read window. No credentials or private data
+    // are persisted by this lease, and it never authorizes server operations.
+    public DateTimeOffset? NativeCatalogReadUntil(Guid userId,Guid tenantId)
+    {
+        var reply=current;
+        var now=DateTimeOffset.UtcNow;
+        if(web is not null || platform?.Name is not ("mobile" or "desktop") || !initialized ||
+            reply is null || reply.IsPlatformSession || reply.IsBillingOnly || reply.User.Id!=userId ||
+            reply.Tenant?.Id!=tenantId || !reply.Tenant.Permissions.Contains("catalog.read",StringComparer.Ordinal) ||
+            reply.AccessTokenExpiresAt is not { } expiration || expiration<=now)
+            return null;
+        return expiration<now.AddMinutes(5)?expiration:now.AddMinutes(5);
+    }
+    // Web's local view is scoped to the currently open document, never stored.
+    public DateTimeOffset? WebCatalogReadUntil(Guid userId,Guid tenantId)
+    {
+        var reply=current;var now=DateTimeOffset.UtcNow;
+        if(web is null || !initialized || reply is null || reply.IsPlatformSession || reply.IsBillingOnly ||
+            reply.User.Id!=userId || reply.Tenant?.Id!=tenantId || !reply.Tenant.Permissions.Contains("catalog.read",StringComparer.Ordinal) ||
+            reply.AccessTokenExpiresAt is not { } expiration || state.WebExpiresAt is not { } sessionExpiration)
+            return null;
+        var until=new[]{expiration,sessionExpiration,now.AddMinutes(5)}.Min();
+        return until>now?until:null;
+    }
     public bool Has(string permission) => !IsBillingOnly && current?.Tenant?.Permissions.Contains(permission, StringComparer.Ordinal) == true;
     private AuthenticationState State()
     {

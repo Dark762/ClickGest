@@ -42,3 +42,6 @@ Plantilla delimitada por punto y coma, 500 altas máximo por operación, preview
 
 ## Entrega 2.1-D — directorios CSV
 Importación de altas de clientes comerciales y proveedores con tipo/documento opcional, plantilla propia, errores por fila, confirmación atómica, bloqueo compartido con escrituras de fichas, recibo idempotente por empresa/directorio y auditoría. Sin actualización masiva ni deducir identidad por nombre cuando no hay documento. Los códigos de documento se validan contra el maestro existente. Prueba operativa pendiente.
+
+## Entrega 2.1-A5 — spike inicial de lectura temporal
+Lectura de última consulta de catálogo en memoria MAUI, con tiempo acotado y sin escritura o almacenamiento privado persistente. Vista web local de la última página de productos bajo evento offline, sin recarga ni persistencia, independiente del circuito. La aceptación requiere ensayos en plataformas reales y resolver límites de reconexión y reapertura. Véase [estrategia offline](04-estrategia-offline.md).

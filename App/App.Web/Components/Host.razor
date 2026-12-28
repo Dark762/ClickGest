@@ -21,11 +21,18 @@
 <body>
     <Routes @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
     <ReconnectModal />
+    <dialog id="cg-offline-catalog-dialog" class="cg-offline-catalog-dialog" aria-labelledby="cg-offline-catalog-title">
+        <h1 id="cg-offline-catalog-title">Sin conexión</h1>
+        <p id="cg-offline-catalog-message"></p>
+        <div id="cg-offline-catalog-rows" class="cg-catalog-table"></div>
+        <button id="cg-offline-catalog-retry" type="button" class="cg-catalog-primary">Volver a conectar</button>
+    </dialog>
     <script src="_content/App.Shared/appearance.js"></script>
     <script src="_content/App.Shared/account-reset.js"></script>
     <script src="session.js"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="offline-register.js"></script>
+    <script src="offline-catalog.js"></script>
     <script src="/_content/MudBlazor/MudBlazor.min.js"></script>
 </body>
 
