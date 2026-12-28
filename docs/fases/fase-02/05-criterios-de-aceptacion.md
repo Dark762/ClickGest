@@ -5,7 +5,7 @@ Checklist nuevo: todo pendiente. Validación SaaS comunicada por el propietario 
 ## Primer corte 2.1-A
 - [ ] Migraciones ejecutadas sobre PostgreSQL nuevo y copia representativa, reejecución segura, preflight y datos históricos conservados.
 - [ ] Alta, consulta, filtro, edición, archivo y reactivación de categorías/productos con validaciones de SKU, unidad, precio, impuesto y referencias del tenant.
-- [ ] SKU duplicado dentro de empresa rechazado y permitido en otra; casos de normalización y SKU legados documentados.
+- [ ] SKU opcional: altas sin referencia, edición y borrado de la referencia, búsqueda por nombre; SKU informado duplicado dentro de empresa rechazado y permitido en otra; normalización y SKU legados documentados.
 - [ ] Cupo de producto coherente con pantalla de suscripción, incluido archivado; concurrencia alta/importación/downgrade sin exceder plan.
 - [ ] Autorización API por contexto y permiso, miembro sin permiso y operador SaaS sin tenant no acceden; pruebas directas cruzadas.
 - [ ] UI intuitiva en claro/oscuro/sistema, teclado, móvil, errores comprensibles, sin métricas inventadas; sin editar stock.

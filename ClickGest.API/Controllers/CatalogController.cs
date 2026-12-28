@@ -39,7 +39,7 @@ public sealed class CatalogController(ITenantContext tenant,ICatalogStore catalo
         CatalogIssue.None => created ? StatusCode(201,new { Id=result.Id }) : NoContent(),
         CatalogIssue.NotFound => NotFound(),
         CatalogIssue.Unavailable => StatusCode(403,new ProblemDetails { Title="No se puede gestionar el catálogo con el acceso o plan actual." }),
-        CatalogIssue.Invalid => BadRequest(new ProblemDetails { Title="Completa el nombre, SKU, unidad, precio e impuesto válidos." }),
+        CatalogIssue.Invalid => BadRequest(new ProblemDetails { Title="Completa el nombre, unidad, precio e impuesto válidos. La referencia (SKU) es opcional, con un máximo de 50 caracteres." }),
         CatalogIssue.InvalidCategory => BadRequest(new ProblemDetails { Title="Selecciona una categoría disponible de esta empresa." }),
         CatalogIssue.Capacity => Conflict(new ProblemDetails { Title="Has alcanzado el límite de productos de tu plan. Los archivados también cuentan." }),
         CatalogIssue.Duplicate => Conflict(new ProblemDetails { Title="Ya existe un producto con ese SKU o una categoría con ese nombre." }),

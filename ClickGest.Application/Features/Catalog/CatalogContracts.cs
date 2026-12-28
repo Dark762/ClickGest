@@ -17,7 +17,7 @@ public static class CatalogValidation
     public static bool Category(CategoryInput input) => !string.IsNullOrWhiteSpace(input.Name) && input.Name.Trim().Length <= 100;
     public static bool Product(ProductInput input) =>
         !string.IsNullOrWhiteSpace(input.Name) && input.Name.Trim().Length <= 200 &&
-        !string.IsNullOrWhiteSpace(input.Sku) && input.Sku.Trim().Length <= 50 &&
+        (input.Sku?.Trim().Length ?? 0) <= 50 &&
         input.UnitCode is not null && Units.Contains(input.UnitCode, StringComparer.Ordinal) &&
         input.BasePrice >= 0 && input.BasePrice <= 9999999999999999.99m &&
         decimal.Round(input.BasePrice,2) == input.BasePrice &&
