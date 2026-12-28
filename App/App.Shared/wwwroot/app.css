@@ -1171,3 +1171,13 @@ html, body { margin:0; background:var(--cg-bg); color:var(--cg-text); font-famil
 .cg-offline-catalog-dialog{width:min(920px,calc(100% - 32px));max-height:85dvh;padding:24px;border:1px solid var(--mud-palette-divider);border-radius:16px;background:var(--mud-palette-surface,#fff);color:var(--mud-palette-text-primary,#17153d);box-shadow:0 24px 80px #0005;overflow:auto}
 .cg-offline-catalog-dialog::backdrop{background:#121427cc}
 .cg-offline-catalog-dialog h1{font-size:1.55rem;margin:0 0 12px}.cg-offline-catalog-dialog p{margin:0 0 16px}.cg-offline-catalog-dialog .cg-catalog-table{margin-bottom:20px}
+
+/* Catalog export: filters, selection and download format. */
+.cg-export-filters { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.cg-export-selection { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 0; }
+.cg-export-selection label,.cg-export-option { display:flex; align-items:center; gap:8px; cursor:pointer; }
+.cg-export-selection input,.cg-export-option input,.cg-catalog-table input[type=checkbox] { accent-color:var(--mud-palette-primary); width:18px; height:18px; flex-shrink:0; }
+.cg-export-format { margin-top:16px; display:grid; gap:12px; }
+.cg-export-option { border:1px solid var(--cg-border); border-radius:12px; padding:12px 16px; }
+.cg-export-option:has(input:checked) { border-color:var(--mud-palette-primary); color:var(--mud-palette-primary); }
+@media(max-width: 760px) { .cg-export-filters { grid-template-columns:1fr; } }

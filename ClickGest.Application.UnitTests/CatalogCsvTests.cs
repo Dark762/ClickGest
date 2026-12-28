@@ -46,6 +46,32 @@ public sealed class CatalogCsvTests
         Assert.Null(Assert.Single(preview.Rows).Category);
     }
     [Fact]
+    public void CommercialReportIncludesGrossPriceAndSafeText()
+    {
+        ProductRow[] products=[new(Guid.NewGuid(),"=1+1","0007",null,null,"unit",2.50m,5.25m,true,1),
+            new(Guid.NewGuid(),"Pendiente",null,null,null,"kg",1m,null,false,1)];
+        Assert.Equal(2.63m,CatalogReport.PriceWithTax(products[0]));
+        Assert.Null(CatalogReport.PriceWithTax(products[1]));
+        var csv=System.Text.Encoding.UTF8.GetString(CatalogReport.Csv(products));
+        Assert.Contains("Precio con impuestos",csv);
+        Assert.Contains("\"'=1+1\";\"0007\"",csv);
+        Assert.Contains("2,63",csv);
+        Assert.NotEqual(CatalogReport.Hash(products),CatalogReport.Hash([products[0] with {BasePrice=3m},products[1]]));
+        using var buffer=new MemoryStream(CatalogReport.Excel(products));
+        using var zip=new System.IO.Compression.ZipArchive(buffer,System.IO.Compression.ZipArchiveMode.Read);
+        using var sheet=zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        System.Xml.Linq.XNamespace ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        var doc=System.Xml.Linq.XDocument.Load(sheet);
+        var cells=doc.Descendants(ns+"c").ToDictionary(x=>(string)x.Attribute("r")!);
+        Assert.Equal("inlineStr",(string?)cells["A2"].Attribute("t"));
+        Assert.Equal("=1+1",cells["A2"].Descendants(ns+"t").Single().Value);
+        Assert.Equal("0007",cells["B2"].Descendants(ns+"t").Single().Value);
+        Assert.Equal("n",(string?)cells["G2"].Attribute("t"));
+        Assert.Equal("2.63",cells["G2"].Element(ns+"v")?.Value);
+        Assert.Empty(doc.Descendants(ns+"f"));
+    }
+
+    [Fact]
     public void IncorrectSeparatorDirectiveIsRejected()
     {
         Assert.False(CatalogCsv.Parse("sep=,\n"+CatalogCsv.Header+"\nAgua;;;unit;1;10;true").CanConfirm);

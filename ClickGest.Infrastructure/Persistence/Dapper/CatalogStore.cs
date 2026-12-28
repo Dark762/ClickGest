@@ -143,6 +143,25 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
             return new(preview with {Errors=["Existe un SKU repetido. No se registró ningún producto."]},0);
         }
     }
+    public async Task<CatalogExportPreview> ExportPreviewAsync(Guid tenantId,string search,string state,Guid? categoryId,bool uncategorized)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);
+        var args=new {TenantId=tenantId,Search=search,State=state,CategoryId=categoryId,Uncategorized=uncategorized};
+        const string categoryFilter=" AND (NOT @Uncategorized OR p.category_id IS NULL) AND (@CategoryId IS NULL OR p.category_id=@CategoryId)";
+        var stats=await c.QuerySingleAsync<ExportStats>("""
+            SELECT count(*)::int AS Total,count(*) FILTER (WHERE is_active)::int AS Active,
+                count(*) FILTER (WHERE category_id IS NULL)::int AS Uncategorized
+            FROM Management.products WHERE tenant_id=@TenantId
+            """,args,tx);
+        var categories=(await c.QueryAsync<CategoryRow>("SELECT id AS Id,name AS Name,coalesce(is_active,false) AS IsActive,catalog_version AS Version FROM Management.categories WHERE tenant_id=@TenantId ORDER BY name,id",args,tx)).ToArray();
+        var matching=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.products p "+Filter+categoryFilter,args,tx);
+        ProductRow[] rows=matching>CatalogExportPreview.Limit?[]:
+            (await c.QueryAsync<ProductRow>(ProductFields+" "+Filter+categoryFilter+" ORDER BY p.name,p.id LIMIT 5000",args,tx)).ToArray();
+        tx.Commit();
+        return new(rows,categories,stats.Total,stats.Active,stats.Uncategorized,matching,CatalogReport.Hash(rows));
+    }
+    private sealed record ExportStats(int Total,int Active,int Uncategorized);
     public async Task<string?> ExportAsync(Guid tenantId,string search,string state)
     {
         using var c=await factory.CreateConnectionAsync();
