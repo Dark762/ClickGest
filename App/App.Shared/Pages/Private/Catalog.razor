@@ -4,6 +4,7 @@
 @implements IDisposable
 @inject AuthSession Session
 @using Microsoft.JSInterop
+@using App.Shared.Components
 @inject IJSRuntime JS
 
 <PageTitle>Catálogo | ClickGest</PageTitle>
@@ -122,7 +123,7 @@
                 }
                 else
                 {
-                    <p class="cg-catalog-muted">Solo la última página consultada. Los precios pueden haber cambiado.</p>
+                    <p class="cg-catalog-muted">Hasta 25 productos de la última página consultada. Los precios pueden haber cambiado.</p>
                     <div class="cg-catalog-table"><table><thead><tr><th>Producto / SKU</th><th>Categoría</th><th>Unidad</th><th>Precio sin impuestos</th><th>Impuesto</th><th>Estado</th></tr></thead><tbody>
                     @foreach(var row in cached.Page.Products){<tr><td><strong>@row.Name</strong><small>@row.Sku</small></td><td>@row.CategoryName</td><td>@UnitLabel(row.UnitCode)</td><td>@row.BasePrice.ToString("N2") €</td><td>@(row.TaxPercentage is decimal rate?$"{rate:0.##}%":"Pendiente")</td><td>@(row.IsActive?"Activo":"Archivado")</td></tr>}
                     </tbody></table></div>
@@ -155,18 +156,19 @@
                             }
                         </tbody></table></div>
                     }
-                    <div class="cg-catalog-pagination"><span>@(listing.Total==0?0:offset+1)–@Math.Min(offset+PageSize,listing.Total) de @listing.Total</span><div class="cg-catalog-actions"><button class="cg-catalog-secondary" type="button" @onclick="Previous" disabled="@(busy||offset==0)">Anterior</button><button class="cg-catalog-secondary" type="button" @onclick="Next" disabled="@(busy||offset+PageSize>=listing.Total)">Siguiente</button></div></div>
+                    <GridPaginator Label="Paginación de productos" Total="@listing.Total" Offset="@offset" PageSize="@pageSize" Disabled="@busy" PageChanged="GoProductPage" PageSizeChanged="ChangeProductPageSize" />
                 }
                 else
                 {
                     @if(listing.Categories.Length==0) { <div class="cg-catalog-empty"><MudIcon Icon="@Icons.Material.Filled.Category" Size="Size.Large" /><strong>Aún no hay categorías</strong><span>Crea una para organizar tu catálogo.</span></div> }
                     else { <div class="cg-catalog-table"><table><thead><tr><th>Categoría</th><th>Estado</th>@if(CanManage){<th>Acciones</th>}</tr></thead><tbody>
-                        @foreach(var c in listing.Categories)
+                        @foreach(var c in listing.Categories.Skip(categoryOffset).Take(categoryPageSize))
                         {
                             <tr @key="c.Id"><td><strong>@c.Name</strong></td><td><span class="cg-catalog-status @(c.IsActive?"enabled":"")">@(c.IsActive?"Activa":"Archivada")</span></td>
                             @if(CanManage){<td><div class="cg-catalog-actions"><button type="button" class="cg-catalog-secondary" @onclick="() => EditCategory(c)" disabled="@busy">Editar</button><button type="button" class="cg-catalog-secondary" @onclick="() => AskCategory(c)" disabled="@busy">@(c.IsActive?"Archivar":"Reactivar")</button></div></td>}</tr>
                         }
                     </tbody></table></div> }
+                    <GridPaginator Label="Paginación de categorías" Total="@listing.Categories.Length" Offset="@categoryOffset" PageSize="@categoryPageSize" Disabled="@busy" PageChanged="GoCategoryPage" PageSizeChanged="ChangeCategoryPageSize" />
                 }
             }
         </section>
@@ -179,15 +181,15 @@
     private sealed record CatalogPage(ProductRow[] Products,CategoryRow[] Categories,int Total,int Used,int? Limit);
     private sealed record Problem(string? Title);
     private static readonly (string Code,string Label)[] Units=[("unit","Unidad"),("box","Caja"),("pack","Paquete"),("kg","Kilogramo"),("l","Litro"),("m","Metro")];
-    private const int PageSize=25;
+    private int pageSize=25,categoryPageSize=25,categoryOffset;
     private Guid userId,tenantId;
     private CatalogPage? data;
-    private sealed record NativeSnapshot(CatalogPage Page,string Search,string State,int Offset,DateTimeOffset Captured,DateTimeOffset Until,long Started,TimeSpan Duration);
+    private sealed record NativeSnapshot(CatalogPage Page,string Search,string State,int Offset,int PageSize,DateTimeOffset Captured,DateTimeOffset Until,long Started,TimeSpan Duration);
     private NativeSnapshot? snapshot,offlineView;
     private readonly string webKey=Guid.NewGuid().ToString("N");
     private CancellationTokenSource? expiry;
     private bool CanUseSnapshot(NativeSnapshot value)=>SameIdentity&&CanRead&&
-        value.Search==appliedSearch&&value.State==appliedState&&value.Offset==offset&&
+        value.Search==appliedSearch&&value.State==appliedState&&value.Offset==offset&&value.PageSize==pageSize&&
         Session.NativeCatalogReadUntil(userId,tenantId) is not null&&DateTimeOffset.UtcNow<value.Until&&
         System.Diagnostics.Stopwatch.GetElapsedTime(value.Started)<value.Duration;
     private async Task ClearWebSnapshot()
@@ -218,8 +220,8 @@
         var now=DateTimeOffset.UtcNow;var duration=until-now;
         if(duration<=TimeSpan.Zero)return;
         // Bound memory and private data exposure. No disk, no IndexedDB.
-        var limited=page with {Categories=page.Categories.Take(250).ToArray()};
-        var entry=new NativeSnapshot(limited,appliedSearch,appliedState,offset,now,until,System.Diagnostics.Stopwatch.GetTimestamp(),duration);
+        var limited=page with {Products=page.Products.Take(25).ToArray(),Categories=page.Categories.Take(250).ToArray()};
+        var entry=new NativeSnapshot(limited,appliedSearch,appliedState,offset,pageSize,now,until,System.Diagnostics.Stopwatch.GetTimestamp(),duration);
         snapshot=entry;expiry=new CancellationTokenSource();
         _=ExpireSnapshot(entry,expiry.Token);
     }
@@ -268,18 +270,50 @@
     private void CloseEditor(){productEditor=categoryEditor=false;pendingProduct=null;pendingCategory=null;}
     private void ChangeTab(string value){tab=value;CloseEditor();notice=error=null;}
     private async Task Search(){appliedSearch=search.Trim();appliedState=state;offset=0;await Reload();}
-    private async Task Previous(){offset=Math.Max(0,offset-PageSize);await Reload();}
-    private async Task Next(){offset+=PageSize;await Reload();}
+    private static int LastOffset(int total,int size)=>total<=0?0:(total-1)/size*size;
+    private async Task GoProductPage(int next)
+    {
+        if(busy||data is null||!SameIdentity||!CanRead)return;
+        offset=Math.Clamp(next,0,LastOffset(data.Total,pageSize));await Reload();
+    }
+    private async Task ChangeProductPageSize(int size)
+    {
+        if(busy||data is null||!SameIdentity||!CanRead||size is not (10 or 25 or 50 or 100))return;
+        pageSize=size;offset=0;await Reload();
+    }
+    private void GoCategoryPage(int next)
+    {
+        if(busy||data is null||!SameIdentity||!CanRead)return;
+        CloseEditor();categoryOffset=Math.Clamp(next,0,LastOffset(data.Categories.Length,categoryPageSize));
+    }
+    private void ChangeCategoryPageSize(int size)
+    {
+        if(busy||data is null||!SameIdentity||!CanRead||size is not (10 or 25 or 50 or 100))return;
+        categoryPageSize=size;GoCategoryPage(0);
+    }
+    private async Task<CatalogPage?> FetchPage()
+    {
+        using var response=await Session.SendAsync(HttpMethod.Get,$"api/tenant/catalog?search={Uri.EscapeDataString(appliedSearch)}&state={appliedState}&offset={offset}&limit={pageSize}",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<CatalogPage>();
+    }
     private async Task Reload()
     {
         if(busy||!CanRead||!SameIdentity)return;
         busy=true;error=null;data=null;offlineView=null;CloseEditor();await ClearWebSnapshot();
         try
         {
-            using var response=await Session.SendAsync(HttpMethod.Get,$"api/tenant/catalog?search={Uri.EscapeDataString(appliedSearch)}&state={appliedState}&offset={offset}&limit={PageSize}",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
-            response.EnsureSuccessStatusCode();
-            var result=await response.Content.ReadFromJsonAsync<CatalogPage>();
-            if(SameIdentity&&CanRead){data=result;if(result is not null)await Remember(result);else ClearSnapshot();}
+            var result=await FetchPage();
+            if(result is not null&&SameIdentity&&CanRead&&offset>0&&offset>=result.Total)
+            {
+                offset=LastOffset(result.Total,pageSize);result=await FetchPage();
+            }
+            if(SameIdentity&&CanRead)
+            {
+                data=result;
+                if(result is not null){categoryOffset=Math.Min(categoryOffset,LastOffset(result.Categories.Length,categoryPageSize));await Remember(result);}
+                else ClearSnapshot();
+            }
         }
         catch(HttpRequestException ex) when(ex.StatusCode is null)
         {

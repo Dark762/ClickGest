@@ -1013,6 +1013,16 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var list=await owner.GetFromJsonAsync<CatalogTestPage>(root+"?search=tomate");
         Assert.Equal(3,list!.Total);
         Assert.All(list.Products,p=>Assert.Null(p.Sku));
+        // Direct jumps keep the same stable filter and total, not only sequential navigation.
+        var lastPage=(await owner.GetFromJsonAsync<CatalogTestPage>(root+"?search=tomate&limit=1&offset=2"))!;
+        Assert.Equal(3,lastPage.Total);
+        Assert.Equal(list.Products[2].Id,Assert.Single(lastPage.Products).Id);
+        var firstPage=(await owner.GetFromJsonAsync<CatalogTestPage>(root+"?search=tomate&limit=2&offset=0"))!;
+        Assert.Equal(3,firstPage.Total);
+        Assert.Equal(list.Products.Take(2).Select(p=>p.Id).ToArray(),firstPage.Products.Select(p=>p.Id).ToArray());
+        var emptyPage=(await owner.GetFromJsonAsync<CatalogTestPage>(root+"?search=tomate&limit=1&offset=3"))!;
+        Assert.Equal(3,emptyPage.Total);Assert.Empty(emptyPage.Products);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.GetAsync(root+"?limit=101")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+id,Product(" TOM-1 ",1))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/products",Product("tom-1"))).StatusCode);
         var bySku=await owner.GetFromJsonAsync<CatalogTestPage>(root+"?search=tom-1");

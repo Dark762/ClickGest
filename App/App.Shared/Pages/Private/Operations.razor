@@ -5,6 +5,7 @@
 @inject AuthSession Session
 @inject IJSRuntime JS
 @using App.Shared.Models.Operations
+@using App.Shared.Components
 
 <PageTitle>@Title | ClickGest</PageTitle>
 <main class="cg-team cg-operations">
@@ -483,26 +484,13 @@
         if(grid==paymentGrid){await ReloadPayments();return;}
         settingsProduct=null;editLot=null;await Reload();
     }
-    private async Task ChangeSize(GridState grid,ChangeEventArgs e,int total)
+    private async Task ChangeSize(GridState grid,int size,int total)
     {
-        if(Locked||!int.TryParse(e.Value?.ToString(),out var size)||size is not (10 or 25 or 50 or 100))return;
+        if(Locked||size is not (10 or 25 or 50 or 100))return;
         grid.Size=size;await GoPage(grid,0,total);
     }
-    private RenderFragment Pagination(GridState grid,int total)=>@<div class="cg-ops-pagination">
-        <div class="cg-ops-page-info">
-            <label>Filas por página <select aria-label="Filas por página" value="@grid.Size" @onchange="@(e=>ChangeSize(grid,e,total))" disabled="@Locked">
-                @foreach(var size in new[]{10,25,50,100}){<option value="@size">@size</option>}
-            </select></label>
-            <span class="cg-team-muted">@(total==0?"Sin registros":$"{grid.Offset+1}–{Math.Min(grid.Offset+grid.Size,total)} de {total}")</span>
-        </div>
-        <div class="cg-ops-page-buttons">
-            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FirstPage" Disabled="@(Locked||grid.Offset==0)" OnClick="@(()=>GoPage(grid,0,total))" aria-label="Primera página">Primera</MudButton>
-            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ChevronLeft" Disabled="@(Locked||grid.Offset==0)" OnClick="@(()=>GoPage(grid,grid.Offset-grid.Size,total))">Anterior</MudButton>
-            <span class="cg-ops-page-index">Página @(total==0?0:grid.Offset/grid.Size+1) de @(total==0?0:(total-1)/grid.Size+1)</span>
-            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ChevronRight" Disabled="@(Locked||grid.Offset+grid.Size>=total)" OnClick="@(()=>GoPage(grid,grid.Offset+grid.Size,total))">Siguiente</MudButton>
-            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" EndIcon="@Icons.Material.Filled.LastPage" Disabled="@(Locked||grid.Offset+grid.Size>=total)" OnClick="@(()=>GoPage(grid,LastOffset(total,grid.Size),total))" aria-label="Última página">Última</MudButton>
-        </div>
-    </div>;
+    private RenderFragment Pagination(GridState grid,int total)=>@<GridPaginator Total="@total" Offset="@grid.Offset" PageSize="@grid.Size" Disabled="@Locked"
+        PageChanged="@(next=>GoPage(grid,next,total))" PageSizeChanged="@(size=>ChangeSize(grid,size,total))" />;
     private RenderFragment OptionSearch()=>@<div class="cg-operations-toolbar">
         <input aria-label="Buscar producto para operación" placeholder="Buscar producto o SKU" @bind="optionSearch" disabled="@Locked" />
         <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Locked" OnClick="SearchOptions">Buscar productos</MudButton>
