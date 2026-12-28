@@ -198,7 +198,7 @@ Desarrollar cada módulo mediante casos de uso completos: dominio y reglas → m
 - **Fase 3 — envases retornables:** controlar entregas, devoluciones, roturas/ajustes y saldo de cajas, barriles o palés prestados por cliente, tipo de envase y almacén. Mantener movimientos separados del stock de mercancía vendida y distinguir préstamo, depósito y venta; no contabilizar depósitos como ventas por defecto.
 - **Fase 3 — promociones de distribución:** escalas de descuento por volumen y bonificaciones de mercancía tipo «10+1». Definir vigencia, prioridad, base de cálculo y compatibilidad; las unidades bonificadas consumen stock y quedan identificadas sin cargo, con tratamiento impositivo configurable y validado, no deducido por el precio cero. Las promociones automáticas quedan fuera del mínimo MVP.
 
-**Invariantes:** conversiones positivas y coherentes con una unidad base; SKU/código de barras único en el ámbito definido por tenant; precios, cantidades y redondeos con tipos decimales adecuados, nunca punto flotante binario para dinero. Preservar snapshots de SKU, presentación, precio, impuesto y coste en transacciones históricas cuando corresponda.
+**Invariantes:** conversiones positivas y coherentes con una unidad base; SKU opcional y único por tenant cuando se informa; código de barras único en el ámbito definido por tenant cuando se informa; precios, cantidades y redondeos con tipos decimales adecuados, nunca punto flotante binario para dinero. Preservar snapshots de SKU (si existe), presentación, precio, impuesto y coste en transacciones históricas cuando corresponda.
 
 ### 7.2. Clientes comerciales y tarifas
 

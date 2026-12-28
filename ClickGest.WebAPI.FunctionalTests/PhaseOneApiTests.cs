@@ -905,8 +905,41 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(1,await dbCheck.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.audit_logs WHERE tenant_id=@tenant AND entity_id=@product AND action_id='CREATE'",new {tenant=a.Tenant.Id,product}));
     }
 
+    [Fact]
+    public async Task CatalogAllowsOptionalSkuWithoutLosingUniquenessOrSearchByName()
+    {
+        await using var factory=Factory(); using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"CATALOG-NOSKU","catalog-nosku@example.com",credential);
+        using var owner=factory.CreateClient();
+        var login=await Login(anon,"catalog-nosku@example.com",credential);
+        Authenticate(owner,login);
+        const string root="/api/tenant/catalog";
+        object Product(string? sku,long version=0)=>new { Name="Tomate fresco",Sku=sku,UnitCode="kg",BasePrice=2.50m,TaxPercentage=4,Version=version };
+        using var omitted=await owner.PostAsJsonAsync(root+"/products",new {Name="Tomate cherry",UnitCode="kg",BasePrice=2.50m,TaxPercentage=4});
+        Assert.Equal(HttpStatusCode.Created,omitted.StatusCode);
+        using var blank=await owner.PostAsJsonAsync(root+"/products",Product(" \t "));
+        Assert.Equal(HttpStatusCode.Created,blank.StatusCode);
+        var id=(await blank.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        using var explicitNull=await owner.PostAsJsonAsync(root+"/products",Product(null));
+        Assert.Equal(HttpStatusCode.Created,explicitNull.StatusCode);
+        var list=await owner.GetFromJsonAsync<CatalogTestPage>(root+"?search=tomate");
+        Assert.Equal(3,list!.Total);
+        Assert.All(list.Products,p=>Assert.Null(p.Sku));
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+id,Product(" TOM-1 ",1))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/products",Product("tom-1"))).StatusCode);
+        var bySku=await owner.GetFromJsonAsync<CatalogTestPage>(root+"?search=tom-1");
+        Assert.Equal("TOM-1",Assert.Single(bySku!.Products).Sku);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+id,Product(null,2))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+id+"/state",new {IsActive=false,Version=3L})).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+id+"/state",new {IsActive=true,Version=4L})).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync(root+"/products",Product("tom-1"))).StatusCode);
+        await using var c=new NpgsqlConnection(db.ConnectionString);
+        Assert.Equal(3,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.products WHERE tenant_id=@tenant AND sku IS NULL",new {tenant=login.Tenant!.Id}));
+    }
+
     private sealed record CatalogCreated(Guid Id);
-    private sealed record CatalogTestProduct(Guid Id);
+    private sealed record CatalogTestProduct(Guid Id,string? Sku);
     private sealed record CatalogTestPage(CatalogTestProduct[] Products,int Total,int Used,int? Limit);
 
 }

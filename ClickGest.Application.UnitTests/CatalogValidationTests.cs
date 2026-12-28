@@ -10,7 +10,12 @@ public sealed class CatalogValidationTests
     {
         var valid=new ProductInput("Aceite","ACE-1",null,"unit",3.50m,21);
         Assert.True(CatalogValidation.Product(valid));
-        Assert.False(CatalogValidation.Product(valid with { Sku=" " }));
+        Assert.True(CatalogValidation.Product(valid with { Sku=null }));
+        Assert.True(CatalogValidation.Product(valid with { Sku="" }));
+        Assert.True(CatalogValidation.Product(valid with { Sku=" \t " }));
+        Assert.True(CatalogValidation.Product(valid with { Sku=new string('A',50) }));
+        Assert.False(CatalogValidation.Product(valid with { Sku=new string('A',51) }));
+        Assert.False(CatalogValidation.Product(valid with { Name=" " }));
         Assert.False(CatalogValidation.Product(valid with { UnitCode="unknown" }));
         Assert.False(CatalogValidation.Product(valid with { BasePrice=-1m }));
         Assert.False(CatalogValidation.Product(valid with { BasePrice=1.001m }));

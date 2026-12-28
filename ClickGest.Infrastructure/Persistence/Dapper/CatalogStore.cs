@@ -111,7 +111,7 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
         if(!CatalogValidation.Product(input)) return Task.FromResult(new CatalogResult(CatalogIssue.Invalid));
         return Write(tenantId,actor,async(c,tx)=>{
             var actual=id??Guid.NewGuid();
-            var args=new { TenantId=tenantId,Id=actual,Name=input.Name!.Trim(),Sku=input.Sku!.Trim(),input.CategoryId,input.UnitCode,input.BasePrice,input.TaxPercentage,input.IsActive,input.Version };
+            var args=new { TenantId=tenantId,Id=actual,Name=input.Name!.Trim(),Sku=string.IsNullOrWhiteSpace(input.Sku)?null:input.Sku.Trim(),input.CategoryId,input.UnitCode,input.BasePrice,input.TaxPercentage,input.IsActive,input.Version };
             if(id.HasValue)
             {
                 var old=await c.QuerySingleOrDefaultAsync<ProductRow>(ProductFields+" WHERE p.tenant_id=@TenantId AND p.id=@Id",args,tx);
