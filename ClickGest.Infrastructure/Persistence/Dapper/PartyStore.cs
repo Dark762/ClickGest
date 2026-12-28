@@ -25,6 +25,8 @@ public sealed class PartyStore(IDbConnectionFactory factory):IPartyStore
         var types=(await c.QueryAsync<DocumentType>("SELECT id AS Id,description AS Description FROM Management.document_types ORDER BY description,id")).ToArray();
         return new(rows,types,total);
     }
+    private static async Task<DocumentType[]> ImportDocumentTypes(IDbConnection c,IDbTransaction tx)=>
+        (await c.QueryAsync<DocumentType>("SELECT id AS Id,description AS Description FROM Management.document_types ORDER BY description,id",transaction:tx)).ToArray();
     private static async Task<PartyImportPreview> ValidateImport(IDbConnection c,IDbTransaction tx,PartyKind kind,Guid tenantId,PartyImportPreview parsed)
     {
         if(!parsed.CanConfirm)return parsed;
@@ -45,7 +47,7 @@ public sealed class PartyStore(IDbConnectionFactory factory):IPartyStore
     {
         using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
         if(!await LockAndAuthorize(c,tx,tenantId,actor,Map(kind).Permission))return null;
-        return await ValidateImport(c,tx,kind,tenantId,PartyCsv.Parse(csv));
+        return await ValidateImport(c,tx,kind,tenantId,PartyCsv.Parse(csv,await ImportDocumentTypes(c,tx)));
     }
     private sealed record Receipt(Guid ActorId,string Hash,int Count);
     public async Task<PartyImportResult?> ConfirmAsync(PartyKind kind,Guid tenantId,Guid actor,PartyImportRequest input)
@@ -53,7 +55,7 @@ public sealed class PartyStore(IDbConnectionFactory factory):IPartyStore
         var (table,name,entity,permission)=Map(kind);
         using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
         if(!await LockAndAuthorize(c,tx,tenantId,actor,permission))return null;
-        var parsed=PartyCsv.Parse(input.Csv);
+        var parsed=PartyCsv.Parse(input.Csv,await ImportDocumentTypes(c,tx));
         if(input.ConfirmationId is null||input.ConfirmationId==Guid.Empty||parsed.Hash!=input.PreviewHash)return new(parsed with {Errors=["La confirmación no coincide con la previsualización."]},0);
         var args=new {TenantId=tenantId,Directory=permission,ConfirmationId=input.ConfirmationId,Actor=actor};
         var receipt=await c.QuerySingleOrDefaultAsync<Receipt>("SELECT actor_id AS ActorId,payload_hash AS Hash,created_count AS Count FROM Management.party_imports WHERE tenant_id=@TenantId AND directory=@Directory AND confirmation_id=@ConfirmationId",args,tx);
