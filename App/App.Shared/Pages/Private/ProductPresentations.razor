@@ -1,0 +1,113 @@
+@page "/catalog/products/{ProductId:guid}/presentations"
+@layout WorkspaceLayout
+@attribute [Authorize]
+@implements IDisposable
+@inject AuthSession Session
+
+<PageTitle>Presentaciones | ClickGest</PageTitle>
+<main class="cg-team cg-catalog">
+    <nav class="cg-team-breadcrumb"><a href="/catalog"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Catálogo</a><span>/</span><span>Presentaciones</span></nav>
+    <header class="cg-team-hero">
+        <div class="cg-team-hero-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /></div>
+        <div class="cg-team-hero-copy"><h1>Presentaciones</h1><p>@(data?.ProductName ?? "Gestiona formatos de venta de un producto.")</p></div>
+    </header>
+    @if (!CanRead || !SameIdentity) { <MudAlert Severity="Severity.Warning" Class="mt-4">No tienes acceso a este producto.</MudAlert> }
+    else
+    {
+        @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert> }
+        @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
+        @if (busy) { <MudProgressLinear Indeterminate="true" Class="mt-4" /> }
+        @if (data is { } d)
+        {
+            <section class="cg-catalog-panel mt-4">
+                <div class="cg-catalog-heading"><div><h2>@d.ProductName</h2><p class="cg-catalog-muted">Unidad de stock: @UnitLabel(d.BaseUnit). Las presentaciones no tienen existencias independientes.</p></div>
+                    @if (CanManage && d.ProductActive && d.BaseUnit is not null) { <button type="button" class="cg-catalog-primary" disabled="@busy" @onclick="New"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> Nueva presentación</button> }
+                </div>
+                @if (!d.ProductActive) { <MudAlert Severity="Severity.Info">Producto archivado. Sus presentaciones no están disponibles para la venta.</MudAlert> }
+                @if (d.BaseUnit is null) { <MudAlert Severity="Severity.Info">Completa primero la unidad base del producto.</MudAlert> }
+            </section>
+            @if (editing && CanManage)
+            {
+                <section class="cg-catalog-panel cg-catalog-editor">
+                    <div class="cg-catalog-heading cg-catalog-editor-heading"><span class="cg-catalog-editor-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span><h2>@(editingId is null?"Nueva presentación":"Editar presentación")</h2></div>
+                    <form @onsubmit="Save" @onsubmit:preventDefault>
+                        <div class="cg-catalog-form">
+                            <label>Nombre<input required maxlength="100" @bind="name" placeholder="Ej. Caja de 24" /></label>
+                            <label>Formato<select required @bind="unit">@foreach(var u in Units){<option value="@u.Code">@u.Label</option>}</select></label>
+                            <label>Equivalencia en @UnitLabel(d.BaseUnit)<input required type="number" min="0.000001" step="0.000001" max="999999999999.999999" @bind="quantity" /></label>
+                            <label>Precio de la presentación (EUR, sin impuestos)<input required type="number" min="0" step="0.01" max="9999999999999999.99" @bind="price" /></label>
+                            <label>Código de barras (opcional)<input maxlength="80" @bind="barcode" /></label>
+                            <label>Estado<select @bind="active"><option value="true">Activa</option><option value="false">Archivada</option></select></label>
+                        </div>
+                        <div class="cg-catalog-editor-actions"><button class="cg-catalog-cancel" type="button" @onclick="Cancel" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /> Cancelar</button><button class="cg-catalog-primary" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" /> Guardar</button></div>
+                    </form>
+                </section>
+            }
+            <section class="cg-catalog-panel">
+                <div class="cg-catalog-heading"><h2>Formatos de venta</h2><button class="cg-catalog-secondary" type="button" @onclick="Reload" disabled="@busy">Actualizar</button></div>
+                @if(d.Presentations.Length==0){<div class="cg-catalog-empty"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /><strong>Sin presentaciones</strong><span>El producto conserva su unidad y precio base.</span></div>}
+                else {
+                    <div class="cg-catalog-table"><table><thead><tr><th>Presentación</th><th>Equivalencia</th><th>Precio sin impuestos</th><th>Código de barras</th><th>Estado</th>@if(CanManage){<th>Acciones</th>}</tr></thead><tbody>
+                        @foreach(var item in d.Presentations)
+                        {
+                            <tr @key="item.Id"><td><strong>@item.Name</strong><small>@UnitLabel(item.UnitCode)</small></td><td>@item.BaseQuantity.ToString("0.######") @UnitLabel(d.BaseUnit)</td><td>@item.Price.ToString("N2") €</td><td>@(item.Barcode??"—")</td><td><span class="cg-catalog-status @(item.IsActive && d.ProductActive?"enabled":"")">@(item.IsActive?(d.ProductActive?"Activa":"Producto archivado"):"Archivada")</span></td>
+                            @if(CanManage){<td><button class="cg-catalog-secondary" type="button" @onclick="() => Edit(item)" disabled="@busy">Editar</button></td>}</tr>
+                        }
+                    </tbody></table></div>
+                }
+            </section>
+        }
+        else if(!busy) { <MudButton OnClick="Reload" Variant="Variant.Outlined" Color="Color.Primary">Volver a cargar</MudButton> }
+    }
+</main>
+@code {
+    [Parameter] public Guid ProductId {get;set;}
+    private sealed record PresentationRow(Guid Id,string Name,string UnitCode,decimal BaseQuantity,decimal Price,string? Barcode,bool IsActive,long Version);
+    private sealed record PresentationPage(Guid ProductId,string ProductName,string? BaseUnit,bool ProductActive,PresentationRow[] Presentations);
+    private sealed record Problem(string? Title);
+    private static readonly (string Code,string Label)[] Units=[("unit","Unidad"),("box","Caja"),("pack","Paquete"),("kg","Kilogramo"),("l","Litro"),("m","Metro")];
+    private static string UnitLabel(string? code)=>Units.FirstOrDefault(x=>x.Code==code).Label??"Pendiente";
+    private Guid userId,tenantId;
+    private PresentationPage? data;
+    private string? error,notice;
+    private bool busy,editing,disposed,active=true;
+    private Guid? editingId;
+    private string name="",unit="box",barcode="";
+    private decimal quantity=1,price;
+    private long version;
+    private bool CanRead=>!Session.IsPlatformSession && !Session.IsBillingOnly && Session.Has("catalog.read");
+    private bool CanManage=>CanRead && Session.Has("catalog.manage");
+    private bool SameIdentity=>!disposed && userId!=Guid.Empty && tenantId!=Guid.Empty && userId==Session.User?.Id && tenantId==Session.Tenant?.Id;
+    private string Path=>$"api/tenant/catalog/products/{ProductId}/presentations";
+    protected override void OnInitialized(){userId=Session.User?.Id??Guid.Empty;tenantId=Session.Tenant?.Id??Guid.Empty;Session.AuthenticationStateChanged+=SessionChanged;}
+    protected override Task OnParametersSetAsync()=>Reload();
+    private void SessionChanged(Task<AuthenticationState> stateChange)=>_ = InvokeAsync(()=>{if(!SameIdentity||!CanRead){data=null;Cancel();}else if(!CanManage)Cancel();StateHasChanged();});
+    private void Cancel(){editing=false;editingId=null;name=barcode="";price=0;quantity=1;version=0;}
+    private void New(){Cancel();name="";unit="box";active=true;editing=true;}
+    private void Edit(PresentationRow item){Cancel();editingId=item.Id;name=item.Name;unit=item.UnitCode;quantity=item.BaseQuantity;price=item.Price;barcode=item.Barcode??"";active=item.IsActive;version=item.Version;editing=true;}
+    private async Task Reload()
+    {
+        if(busy||!SameIdentity||!CanRead)return;
+        busy=true;data=null;Cancel();error=null;var requested=ProductId;
+        try{using var response=await Session.SendAsync(HttpMethod.Get,Path,expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);response.EnsureSuccessStatusCode();var loaded=await response.Content.ReadFromJsonAsync<PresentationPage>();if(SameIdentity&&CanRead&&requested==ProductId)data=loaded;}
+        catch{if(SameIdentity)error="No se pudo consultar el producto y sus presentaciones.";}
+        finally{busy=false;}
+    }
+    private async Task Save()
+    {
+        if(busy||!SameIdentity||!CanManage||data?.ProductId!=ProductId)return;
+        busy=true;error=notice=null;bool saved=false;
+        try
+        {
+            using var response=await Session.SendAsync(editingId is null?HttpMethod.Post:HttpMethod.Put,editingId is null?Path:$"{Path}/{editingId}",
+                new {Name=name,UnitCode=unit,BaseQuantity=quantity,Price=price,Barcode=barcode,IsActive=active,Version=version},expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+            if(!SameIdentity||!CanRead){data=null;Cancel();return;}
+            if(response.IsSuccessStatusCode)saved=true;
+            else {string? title=null;try{title=(await response.Content.ReadFromJsonAsync<Problem>())?.Title;}catch{}error=title??"No se pudo guardar la presentación.";}
+        }
+        catch{data=null;Cancel();if(SameIdentity)error="No se pudo confirmar la operación. Actualiza antes de reintentar.";}
+        finally{busy=false;}
+        if(saved&&SameIdentity){await Reload();if(data is not null)notice="Presentación guardada.";}
+    }
+    public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;data=null;}
+}
