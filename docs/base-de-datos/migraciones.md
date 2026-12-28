@@ -93,3 +93,8 @@ Convierte `Management.products.tax_percentage` de `INT` a `numeric(12,2)` preser
 ## Ejecución formal desde el corte de consolidación
 
 `dotnet run --project ClickGest.API -- --cg-migrate` registra cada archivo y su checksum bajo bloqueo; reejecución segura. `--cg-init-db` solo para una base vacía. Probar primero sobre copia con backup. Ver [validación operativa de Fase 01](../fases/fase-00-01/04-validacion-operativa.md).
+
+
+### 0022 — Roles adicionales por membresía
+
+Añade `Security.tenant_user_additional_roles` y la vista `Security.effective_tenant_roles`. Conserva `Security.tenant_users.role_id` como perfil principal y no modifica las membresías existentes. Claves compuestas preservan aislamiento entre empresas; los roles adicionales son personalizados activos y no otorgan propiedad ni administración. Aplicar con `--cg-migrate` antes de iniciar la API actualizada, previa copia de seguridad. Ver [permisos operativos](../fases/fase-02/03-permisos-operativos.md).

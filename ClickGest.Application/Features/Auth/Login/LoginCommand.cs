@@ -136,7 +136,7 @@ namespace ClickGest.Application.Features.Auth.Login
 
             Guid roleId = selected.RoleId.Value;
             IReadOnlyList<string> permissions =
-                billingOnly ? Array.Empty<string>() : await _uow.Roles.GetPermissionCodesAsync(selected.TenantId, roleId);
+                billingOnly ? Array.Empty<string>() : await _uow.Roles.GetMemberPermissionCodesAsync(selected.TenantId, user.Id);
 
             DateTimeOffset now = _timeProvider.GetUtcNow();
             Guid sessionId = Guid.NewGuid();

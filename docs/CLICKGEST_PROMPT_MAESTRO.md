@@ -119,7 +119,7 @@ Respeta y clarifica la semántica del modelo actual:
 - **Customer (cliente del SaaS):** titular contractual de una suscripción; puede ser propietario de uno o varios tenants empresariales. No es el cliente comprador del mayorista.
 - **Tenant:** empresa operadora, con datos, configuración y límites independientes.
 - **User:** identidad de acceso única, interna al SaaS.
-- **TenantUser:** membresía y rol del usuario en una empresa. Validar que el rol corresponda al mismo tenant.
+- **TenantUser:** una membresía por usuario y empresa, con un rol principal y roles personalizados adicionales opcionales (desde migración 0022). Validar que todos correspondan al mismo tenant; los permisos operativos efectivos son la unión de roles activos y no duplican plazas de suscripción.
 - **BusinessClient:** comprador o establecimiento comercial de un tenant. Puede tener cuentas de acceso al portal B2B separadas o vinculadas mediante un diseño autorizado, con alcance restringido al cliente y sus establecimientos.
 - **Warehouse / Branch:** almacén o sede de un tenant. Pertenecen a una empresa y nunca se usarán como sustituto de TenantId.
 
@@ -581,3 +581,10 @@ La referencia de éxito no es construir muchas pantallas: es convertir ClickGest
 
 ### Presentación del catálogo de roles (Fase 1)
 - Los perfiles estándar son protegidos; los perfiles personalizados solo muestran permisos administrativos delegables en el editor, con los reservados en una sección informativa. Los perfiles operativos planificados no son asignables. Los recuentos se calculan sobre membresías de la empresa por rol y solo se devuelven a usuarios autorizados a consultar el equipo (`users.read`); no cuentan invitaciones ni se exponen datos de otras empresas. El perfil heredado `CG:LegacyAdministrator` se muestra como Administrador anterior; cambiar su nombre requiere guardar expresamente y no otorga permisos adicionales. La consulta de acceso efectivo distingue permisos permitidos, no concedidos y acciones reservadas por perfil.
+
+
+### Refuerzo de roles durante Fase 02 (migración 0022)
+- La gestión de roles personalizados incluye edición, duplicado, archivo y reactivación sin borrado físico. Impedir el archivo si existe una membresía asignada (principal o adicional) o una invitación pendiente no caducada. Los perfiles heredados se muestran por separado; conservar accesos existentes, impedir nuevas asignaciones y permitir conversión explícita a un rol personalizado.
+- Mantener un perfil principal por miembro; permitir roles personalizados adicionales activos, únicos y de la misma empresa. Los permisos delegables se acumulan sin duplicar plazas del plan. Propietario y Administrador estándar son exclusivos; no se conceden como roles adicionales ni alteran la transferencia de propiedad, titularidad contractual o autorización SaaS. Una invitación inicial conserva un rol principal; los roles adicionales se asignan posteriormente.
+- Recalcular accesos en servidor y revocar sesiones cuando cambien los permisos o asignaciones; registrar auditoría de antes/después. No permitir modificaciones offline de seguridad sin respuesta del servidor.
+- Ver [permisos operativos de Fase 02](fases/fase-02/03-permisos-operativos.md), [backlog](fases/fase-02/01-backlog.md) y [migraciones](base-de-datos/migraciones.md). No altera el checklist histórico de Fase 01.

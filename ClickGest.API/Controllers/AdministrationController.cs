@@ -31,6 +31,18 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
         return await store.UpdateRoleAsync(tenant.TenantId, tenant.UserId, id, request) ? NoContent() : BadRequest();
     }
 
+    [HttpPut("roles/{id:guid}/state"), Authorize(Policy = PermissionCodes.RolesManage)]
+    public async Task<IActionResult> SetRoleState(Guid id, SetRoleStateRequest request)
+    {
+        if (!Manager) return Forbid();
+        return await store.SetRoleStateAsync(tenant.TenantId, tenant.UserId, id, request.IsActive) switch
+        {
+            RoleStateResult.Updated => NoContent(),
+            RoleStateResult.InUse => Conflict(new ProblemDetails { Title = "El rol está en uso. Reasigna sus usuarios y cancela las invitaciones pendientes antes de archivarlo." }),
+            _ => NotFound()
+        };
+    }
+
     [HttpPost("roles"), Authorize(Policy = PermissionCodes.RolesManage)]
     public async Task<IActionResult> CreateRole(CreateRoleRequest request)
     {
@@ -68,6 +80,12 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     {
         if (!Manager) return Forbid();
         return await store.AssignRoleAsync(tenant.TenantId, tenant.UserId, userId, request.RoleId) ? NoContent() : NotFound();
+    }
+    [HttpPut("members/{userId:guid}/roles"), Authorize(Policy = PermissionCodes.UsersManage)]
+    public async Task<IActionResult> AssignRoles(Guid userId, AssignRolesRequest request)
+    {
+        if (!Manager) return Forbid();
+        return await store.AssignRolesAsync(tenant.TenantId, tenant.UserId, userId, request) ? NoContent() : BadRequest();
     }
     [HttpDelete("members/{userId:guid}"), Authorize(Policy = PermissionCodes.UsersManage)]
     public async Task<IActionResult> Remove(Guid userId)

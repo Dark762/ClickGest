@@ -60,7 +60,7 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
             WHERE m.tenant_id=@TenantId AND m.user_id=@Actor
             AND ((c.status_id='trialing' AND c.trial_end_date>now()) OR (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now())))
             AND (SELECT count(DISTINCT p.code) FROM Security.role_permissions rp JOIN Security.permissions p ON p.id=rp.permission_id
-               WHERE rp.role_id=r.id AND p.is_active AND p.code IN ('catalog.read','catalog.manage'))=2)
+               WHERE rp.role_id IN (SELECT er.role_id FROM Security.effective_tenant_roles er WHERE er.tenant_id=m.tenant_id AND er.user_id=m.user_id) AND p.is_active AND p.code IN ('catalog.read','catalog.manage'))=2)
             """,args,tx);
     }
     private static Task Audit(IDbConnection c,IDbTransaction tx,Guid tenantId,Guid actor,string action,string entity,Guid id) =>

@@ -128,6 +128,20 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
             return rows.ToList();
         }
 
+        public async Task<IReadOnlyList<string>> GetMemberPermissionCodesAsync(Guid tenantId, Guid userId)
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            var rows = await connection.QueryAsync<string>("""
+                SELECT DISTINCT p.code FROM Security.effective_tenant_roles er
+                JOIN Security.role_permissions rp ON rp.role_id=er.role_id
+                JOIN Security.permissions p ON p.id=rp.permission_id AND p.is_active
+                WHERE er.tenant_id=@TenantId AND er.user_id=@UserId
+                  AND (p.code=ANY(@Assignable) OR EXISTS(SELECT 1 FROM Security.tenant_users m WHERE m.tenant_id=er.tenant_id AND m.user_id=er.user_id AND m.role_id=er.role_id))
+                ORDER BY p.code
+                """, new { TenantId = tenantId, UserId = userId, Assignable = ClickGest.Application.Features.Administration.RoleCatalog.Permissions.Where(p => p.Assignable).Select(p => p.Code).ToArray() });
+            return rows.ToList();
+        }
+
         public async Task<IReadOnlyList<string>> GetPermissionCodesAsync(Guid tenantId, Guid roleId)
         {
             using var connection = _connectionFactory.CreateConnection();

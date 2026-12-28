@@ -52,3 +52,8 @@ Plantillas Excel (.xlsx) de una hoja con cabecera por celda, ancho de columnas y
 **Refinamiento de plantillas:** listas dinámicas de categorías activas del tenant, unidades con descripciones y tipos de documento del catálogo del sistema, en hoja auxiliar oculta (solo datos de la hoja Datos se importan). Se mantienen los códigos CSV históricos. Una categoría vacía se registra como NULL y se informa de la cantidad sin categoría antes de confirmar; una categoría inexistente o archivada bloquea la fila. Sin migración.
 
 **Exportación comercial del catálogo:** pestañas independientes, filtros de búsqueda/categoría/estado, resumen del tenant y vista previa paginada (hasta 5.000 coincidencias; si se supera, exige refinar). Selección individual o total y descarga directa XLSX/CSV con precio base, porcentaje, precio con impuestos (vacío si pendiente), unidades descriptivas y estado. El servidor revalida el conjunto y hash de vista previa y la selección antes de exportar; conserva la API CSV anterior, permisos y aislamiento. El informe no sustituye una plantilla de alta ni es un documento fiscal. Sin migración. Prueba de descarga en MAUI pendiente.
+
+
+## Refuerzo transversal — gestión de roles antes de 2.2 (0022)
+
+Ciclo de vida de perfiles personalizados y heredados, archivo protegido y múltiples roles por usuario sin duplicar plazas. Ver [permisos operativos](03-permisos-operativos.md). Validación de CI y prueba local pendientes del cierre de este cambio; sin adelantar permisos de módulos aún no implementados.

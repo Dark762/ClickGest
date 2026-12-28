@@ -49,7 +49,7 @@ namespace ClickGest.Application.Features.Auth.Me
             }
 
             IReadOnlyList<string> permissions =
-                _tenant.IsBillingOnly ? Array.Empty<string>() : await _uow.Roles.GetPermissionCodesAsync(membership.TenantId, membership.RoleId.Value);
+                _tenant.IsBillingOnly ? Array.Empty<string>() : await _uow.Roles.GetMemberPermissionCodesAsync(membership.TenantId, user.Id);
 
             return Result<MeResponse>.Success(new MeResponse(
                 user.Id,
