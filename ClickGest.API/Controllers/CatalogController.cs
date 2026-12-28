@@ -19,7 +19,15 @@ public sealed class CatalogController(ITenantContext tenant,ICatalogStore catalo
         return Ok(await catalog.ListAsync(tenant.TenantId,search?.Trim()??"",state,offset,limit));
     }
     [HttpGet("template")]
-    public IActionResult Template()=>File(System.Text.Encoding.UTF8.GetBytes(CatalogCsv.Header+"\r\n"),"text/csv; charset=utf-8","clickgest-plantilla-productos.csv");
+    public IActionResult Template()=>File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(ImportCsvDialect.ExcelTemplate(CatalogCsv.Header))).ToArray(),"text/csv; charset=utf-8","clickgest-plantilla-productos.csv");
+    [HttpGet("template.xlsx"),Authorize(Policy=PermissionCodes.CatalogManage)]
+    public IActionResult ExcelTemplate()=>File(ImportWorkbook.Template(CatalogCsv.Header,true),ImportWorkbook.Mime,"clickgest-plantilla-productos.xlsx");
+    [HttpPost("import/workbook"),Authorize(Policy=PermissionCodes.CatalogManage),RequestSizeLimit(1024*1024)]
+    public IActionResult Workbook(ImportWorkbookRequest input)
+    {
+        try{return Ok(new {Csv=ImportWorkbook.ToCsv(input.Workbook,CatalogCsv.Header)});}
+        catch(InvalidDataException ex){return BadRequest(new ProblemDetails{Title=ex.Message});}
+    }
     [HttpGet("export")]
     public async Task<IActionResult> Export(string? search=null,string state="all")
     {
