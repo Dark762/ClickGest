@@ -36,3 +36,6 @@ Formatos de venta por producto, conversión positiva decimal a su unidad base, p
 
 ## Entrega 2.1-C — directorios comerciales
 Clientes comerciales y proveedores son fichas independientes de los clientes SaaS. Datos opcionales de contacto, dirección y documento; permisos de lectura/gestión independientes por área, edición versionada y archivado lógico. No se afirma validación fiscal del documento; completar los datos necesarios al emitir albarán valorado. La prueba de interfaz y los bloques D/E y A5 siguen pendientes.
+
+## Entrega 2.1-D/E — primer corte CSV de productos
+Plantilla delimitada por punto y coma, 500 altas máximo por operación, preview con errores de fila, revalidación de cuota/categoría/SKU dentro de transacción con bloqueo de cliente y empresa, recibo idempotente por empresa y confirmación, auditoría por producto. Exportación de productos filtrada (hasta 5000, no truncada silenciosamente) con escape de fórmulas. No actualiza productos existentes; SKU ausente permitido; el recibo protege reintentos de la misma confirmación, no deduplica altas legítimas sin SKU. Pendientes: importación de clientes/proveedores/presentaciones y validar descarga en MAUI, y acceso offline autorizado A5.

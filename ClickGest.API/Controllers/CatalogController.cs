@@ -18,6 +18,27 @@ public sealed class CatalogController(ITenantContext tenant,ICatalogStore catalo
         if(offset<0 || offset>1000000 || limit<1 || limit>100 || state is not ("all" or "active" or "archived") || (search?.Length??0)>200) return BadRequest();
         return Ok(await catalog.ListAsync(tenant.TenantId,search?.Trim()??"",state,offset,limit));
     }
+    [HttpGet("template")]
+    public IActionResult Template()=>File(System.Text.Encoding.UTF8.GetBytes(CatalogCsv.Header+"\r\n"),"text/csv; charset=utf-8","clickgest-plantilla-productos.csv");
+    [HttpGet("export")]
+    public async Task<IActionResult> Export(string? search=null,string state="all")
+    {
+        if(state is not ("all" or "active" or "archived")||(search?.Length??0)>200)return BadRequest();
+        var csv=await catalog.ExportAsync(tenant.TenantId,search?.Trim()??"",state);
+        return csv is null?BadRequest(new ProblemDetails{Title="Más de 5000 productos. Reduce la búsqueda o el filtro."}):File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(),"text/csv; charset=utf-8","clickgest-productos.csv");
+    }
+    [HttpPost("import/preview"),Authorize(Policy=PermissionCodes.CatalogManage),RequestSizeLimit(4*1024*1024)]
+    public async Task<IActionResult> Preview(CatalogImportRequest input)
+    {
+        var preview=await catalog.PreviewImportAsync(tenant.TenantId,tenant.UserId,input.Csv);
+        return preview is null?Forbid():Ok(preview);
+    }
+    [HttpPost("import/confirm"),Authorize(Policy=PermissionCodes.CatalogManage),RequestSizeLimit(4*1024*1024)]
+    public async Task<IActionResult> Confirm(CatalogImportRequest input)
+    {
+        var result=await catalog.ConfirmImportAsync(tenant.TenantId,tenant.UserId,input);
+        return result is null?Forbid():result.Created==0?Conflict(result):Ok(result);
+    }
     [HttpPost("categories"),Authorize(Policy=PermissionCodes.CatalogManage)]
     public async Task<IActionResult> CreateCategory(CategoryInput input) =>
         Result(await catalog.SaveCategoryAsync(tenant.TenantId,tenant.UserId,null,input),true);

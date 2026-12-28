@@ -1037,6 +1037,40 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     private sealed record PartyTestRow(Guid Id,bool IsActive);
     private sealed record PartyTestPage(PartyTestRow[] Rows,int Total);
 
+    [Fact]
+    public async Task ProductImportIsAtomicAndIdempotentAndExportIsTenantScoped()
+    {
+        await using var factory=Factory();using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"CSV-A","csv-a@example.com",credential);
+        await Register(anon,"CSV-B","csv-b@example.com",credential);
+        using var owner=factory.CreateClient();using var other=factory.CreateClient();
+        Authenticate(owner,await Login(anon,"csv-a@example.com",credential));
+        Authenticate(other,await Login(anon,"csv-b@example.com",credential));
+        const string root="/api/tenant/catalog";
+        const string header="Nombre;SKU;Categoria;Unidad;Precio;Impuesto;Activo\n";
+        string csv=header+"=1+1;CSV-1;;unit;2.50;5.25;true\nTomate;;;kg;1;4;true";
+        using var previewResponse=await owner.PostAsJsonAsync(root+"/import/preview",new {Csv=csv});
+        Assert.Equal(HttpStatusCode.OK,previewResponse.StatusCode);
+        var preview=await previewResponse.Content.ReadFromJsonAsync<CsvPreview>();
+        Assert.True(preview!.CanConfirm);
+        var key=Guid.NewGuid();var confirm=new {Csv=csv,ConfirmationId=key,PreviewHash=preview.Hash};
+        Assert.Equal(HttpStatusCode.OK,(await owner.PostAsJsonAsync(root+"/import/confirm",confirm)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await owner.PostAsJsonAsync(root+"/import/confirm",confirm)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/import/confirm",new {Csv=csv,ConfirmationId=Guid.NewGuid(),PreviewHash=preview.Hash})).StatusCode);
+        var list=await owner.GetFromJsonAsync<CatalogTestPage>(root);
+        Assert.Equal(2,list!.Total);
+        var exported=await owner.GetStringAsync(root+"/export");
+        Assert.Contains("'=1+1",exported);
+        Assert.DoesNotContain("CSV-1",await other.GetStringAsync(root+"/export"));
+        var invalid=header+"Valid;NEW-1;;unit;2;21;true\nBad;NEW-2;;missing;1;100;true";
+        var bad=await (await owner.PostAsJsonAsync(root+"/import/preview",new {Csv=invalid})).Content.ReadFromJsonAsync<CsvPreview>();
+        Assert.False(bad!.CanConfirm);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/import/confirm",new {Csv=invalid,ConfirmationId=Guid.NewGuid(),PreviewHash=bad.Hash})).StatusCode);
+        Assert.Equal(2,(await owner.GetFromJsonAsync<CatalogTestPage>(root))!.Total);
+    }
+    private sealed record CsvPreview(string Hash,bool CanConfirm);
+
     private sealed record CatalogCreated(Guid Id);
     private sealed record CatalogTestProduct(Guid Id,string? Sku,decimal? TaxPercentage);
     private sealed record CatalogTestPage(CatalogTestProduct[] Products,int Total,int Used,int? Limit);
