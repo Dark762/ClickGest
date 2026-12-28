@@ -33,6 +33,37 @@ public sealed class CatalogController(ITenantContext tenant,ICatalogStore catalo
         try{return Ok(new {Csv=ImportWorkbook.ToCsv(input.Workbook,CatalogCsv.Header)});}
         catch(InvalidDataException ex){return BadRequest(new ProblemDetails{Title=ex.Message});}
     }
+    [HttpGet("export/preview")]
+    public async Task<IActionResult> ExportPreview(string? search=null,string state="all",string category="all")
+    {
+        if(!ExportFilter(search,state,category,out var categoryId))return BadRequest();
+        return Ok(await catalog.ExportPreviewAsync(tenant.TenantId,search?.Trim()??"",state,categoryId,category=="none"));
+    }
+    [HttpPost("export/download"),RequestSizeLimit(512*1024)]
+    public async Task<IActionResult> ExportDownload(CatalogExportRequest input)
+    {
+        var ids=input.Ids;
+        if(!ExportFilter(input.Search,input.State,input.Category,out var categoryId)||
+            input.Format is not ("xlsx" or "csv")||input.PreviewHash?.Length!=64||
+            ids is null||ids.Length is <1 or >CatalogExportPreview.Limit||ids.Any(x=>x==Guid.Empty)||ids.Distinct().Count()!=ids.Length)
+            return BadRequest(new ProblemDetails{Title="Selecciona los productos y revisa los filtros."});
+        var preview=await catalog.ExportPreviewAsync(tenant.TenantId,input.Search?.Trim()??"",input.State!,categoryId,input.Category=="none");
+        if(preview.TooMany||preview.Hash!=input.PreviewHash)
+            return Conflict(new ProblemDetails{Title="El catálogo ha cambiado. Actualiza la vista previa antes de exportar."});
+        var selection=ids.ToHashSet();
+        var rows=preview.Products.Where(x=>selection.Contains(x.Id)).ToArray();
+        if(rows.Length!=ids.Length)return BadRequest(new ProblemDetails{Title="La selección no corresponde a la vista previa."});
+        return input.Format=="xlsx"?File(CatalogReport.Excel(rows),ImportWorkbook.Mime,"clickgest-catalogo.xlsx"):
+            File(CatalogReport.Csv(rows),"text/csv; charset=utf-8","clickgest-catalogo.csv");
+    }
+    private static bool ExportFilter(string? search,string? state,string? category,out Guid? categoryId)
+    {
+        categoryId=null;
+        if((search?.Length??0)>200||state is not ("all" or "active" or "archived"))return false;
+        if(category is "all" or "none")return true;
+        if(!Guid.TryParse(category,out var id)||id==Guid.Empty)return false;
+        categoryId=id;return true;
+    }
     [HttpGet("export")]
     public async Task<IActionResult> Export(string? search=null,string state="all")
     {
