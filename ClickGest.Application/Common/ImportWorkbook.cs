@@ -57,17 +57,7 @@ public static class ImportWorkbook
                     new XElement(S+"sheet",new XAttribute("name","Listas"),new XAttribute("sheetId",2),new XAttribute("state","hidden"),new XAttribute(R+"id","rId3"))),
                 new XElement(S+"definedNames",lists.Select((list,i)=>new XElement(S+"definedName",new XAttribute("name",list.Name),
                     $"'Listas'!${(char)('A'+i)}$1:${(char)('A'+i)}${Math.Max(1,list.Values.Length)}")))));
-            var styles=XElement.Parse("""
-                <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-                  <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts>
-                  <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4338CA"/><bgColor indexed="64"/></patternFill></fill></fills>
-                  <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
-                  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-                  <cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>
-                  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-                </styleSheet>
-                """);
-            Write("xl/styles.xml",styles);
+            Write("xl/styles.xml",Styles());
             var cols=new XElement(S+"cols",fields.Select((name,i)=>new XElement(S+"col",
                 new XAttribute("min",i+1),new XAttribute("max",i+1),
                 new XAttribute("width",name=="Nombre"||name=="Direccion"||name=="TipoDocumento"||name=="Categoria"?32:name=="Correo"?29:17),
@@ -89,6 +79,68 @@ public static class ImportWorkbook
                 new XElement(S+"sheetViews",new XElement(S+"sheetView",new XAttribute("workbookViewId",0),
                     new XElement(S+"pane",new XAttribute("ySplit",1),new XAttribute("topLeftCell","A2"),new XAttribute("activePane","bottomLeft"),new XAttribute("state","frozen")))),
                 cols,new XElement(S+"sheetData",row),validation));
+        }
+        return buffer.ToArray();
+    }
+
+    private static XElement Styles()=>XElement.Parse("""
+        <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+          <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts>
+          <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4338CA"/><bgColor indexed="64"/></patternFill></fill></fills>
+          <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+          <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+          <cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>
+          <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+        </styleSheet>
+        """);
+
+    // Report cells are either explicit inline text or numbers, never formulas.
+    public static byte[] Report(string header,IEnumerable<object?[]> data)
+    {
+        var fields=header.Split(';');
+        using var buffer=new MemoryStream();
+        using(var zip=new ZipArchive(buffer,ZipArchiveMode.Create,true))
+        {
+            void Write(string path,XElement xml){using var output=zip.CreateEntry(path).Open();xml.Save(output);}
+            XElement Override(string path,string content)=>new(C+"Override",new XAttribute("PartName",path),new XAttribute("ContentType",content));
+            Write("[Content_Types].xml",new XElement(C+"Types",
+                new XElement(C+"Default",new XAttribute("Extension","rels"),new XAttribute("ContentType","application/vnd.openxmlformats-package.relationships+xml")),
+                new XElement(C+"Default",new XAttribute("Extension","xml"),new XAttribute("ContentType","application/xml")),
+                Override("/xl/workbook.xml","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"),
+                Override("/xl/worksheets/sheet1.xml","application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"),
+                Override("/xl/styles.xml","application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml")));
+            XElement Rel(string id,string type,string target)=>new(P+"Relationship",new XAttribute("Id",id),new XAttribute("Type",R.NamespaceName+"/"+type),new XAttribute("Target",target));
+            Write("_rels/.rels",new XElement(P+"Relationships",Rel("rId1","officeDocument","xl/workbook.xml")));
+            Write("xl/_rels/workbook.xml.rels",new XElement(P+"Relationships",Rel("rId1","worksheet","worksheets/sheet1.xml"),Rel("rId2","styles","styles.xml")));
+            Write("xl/workbook.xml",new XElement(S+"workbook",new XAttribute(XNamespace.Xmlns+"r",R.NamespaceName),
+                new XElement(S+"bookViews",new XElement(S+"workbookView")),
+                new XElement(S+"sheets",new XElement(S+"sheet",new XAttribute("name","Catálogo"),new XAttribute("sheetId",1),new XAttribute(R+"id","rId1")))));
+            var styles=Styles();
+            var xfs=styles.Element(S+"cellXfs")!;
+            xfs.SetAttributeValue("count",4);
+            xfs.Add(new XElement(S+"xf",new XAttribute("numFmtId",2),new XAttribute("fontId",0),new XAttribute("fillId",0),new XAttribute("borderId",0),new XAttribute("xfId",0),new XAttribute("applyNumberFormat",1)));
+            Write("xl/styles.xml",styles);
+            XElement TextCell(string address,string value,int style)=>new(S+"c",new XAttribute("r",address),new XAttribute("t","inlineStr"),new XAttribute("s",style),
+                new XElement(S+"is",new XElement(S+"t",new XAttribute(XNamespace.Xml+"space","preserve"),value)));
+            var rows=new XElement(S+"sheetData",new XElement(S+"row",new XAttribute("r",1),new XAttribute("ht",23),new XAttribute("customHeight",1),
+                fields.Select((x,i)=>TextCell($"{(char)('A'+i)}1",x,2))));
+            int r=1;
+            foreach(var values in data)
+            {
+                r++;
+                if(values.Length!=fields.Length||r>5001)throw new InvalidDataException("El informe supera el límite permitido.");
+                rows.Add(new XElement(S+"row",new XAttribute("r",r),values.Select((x,i)=>{
+                    var address=$"{(char)('A'+i)}{r}";
+                    return x is decimal n?new XElement(S+"c",new XAttribute("r",address),new XAttribute("t","n"),new XAttribute("s",3),
+                        new XElement(S+"v",n.ToString(CultureInfo.InvariantCulture))):TextCell(address,x as string??"",1);
+                })));
+            }
+            var cols=new XElement(S+"cols",fields.Select((name,i)=>new XElement(S+"col",new XAttribute("min",i+1),new XAttribute("max",i+1),
+                new XAttribute("width",name=="Nombre"?36:name=="Categoria"?25:Math.Max(17,name.Length+3)),new XAttribute("customWidth",1))));
+            Write("xl/worksheets/sheet1.xml",new XElement(S+"worksheet",
+                new XElement(S+"sheetViews",new XElement(S+"sheetView",new XAttribute("workbookViewId",0),
+                    new XElement(S+"pane",new XAttribute("ySplit",1),new XAttribute("topLeftCell","A2"),new XAttribute("activePane","bottomLeft"),new XAttribute("state","frozen")))),
+                cols,rows,new XElement(S+"autoFilter",new XAttribute("ref",$"A1:{(char)('A'+fields.Length-1)}{r}"))));
         }
         return buffer.ToArray();
     }
