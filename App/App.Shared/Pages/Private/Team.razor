@@ -369,7 +369,7 @@
                                 {
                                     <div class="cg-team-role-page-controls" aria-label="Paginación">
                                         <MudButton Size="Size.Small" Color="Color.Primary" Disabled="@(page <= 1)" OnClick="@(() => rolePage = page - 1)">Anterior</MudButton>
-                                        <span>Página @page de @pageCount</span>
+                                        <span>Página @(page) de @pageCount</span>
                                         <MudButton Size="Size.Small" Color="Color.Primary" Disabled="@(page >= pageCount)" OnClick="@(() => rolePage = page + 1)">Siguiente</MudButton>
                                     </div>
                                 }
@@ -625,7 +625,7 @@
     private static string RoleActionHint(Role role) =>
         role.MemberCount is null || role.PendingInvitationCount is null ? "No se pudo verificar el uso del rol." :
         role.MemberCount > 0 || role.PendingInvitationCount > 0 ? "Reasigna los usuarios y cancela las invitaciones vigentes antes de archivar o eliminar." :
-        role.HasUsageHistory != false ? "Conserva su historial. Puedes archivarlo, pero no eliminarlo." :
+        role.HasUsageHistory != false ? (role.IsActive ? "Conserva su historial. Puedes archivarlo, pero no eliminarlo." : "Conserva su historial. No se puede eliminar.") :
         "Sin uso previo. Puedes archivarlo o eliminarlo definitivamente.";
     private bool ValidRoleName => !string.IsNullOrWhiteSpace(roleName) && roleName.Trim().Length <= 50 && (roleDescription?.Trim().Length ?? 0) <= 255
         && !roleName.Trim().Equals("Owner", StringComparison.OrdinalIgnoreCase)
