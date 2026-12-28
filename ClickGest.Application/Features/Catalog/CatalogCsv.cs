@@ -10,6 +10,7 @@ public sealed record CatalogImportRequest(string? Csv,Guid? ConfirmationId=null,
 public sealed record CatalogImportLine(int Row,string? Name,string? Sku,string? Category,string? UnitCode,decimal? Price,decimal? Tax,bool IsActive,string[] Errors);
 public sealed record CatalogImportPreview(string Hash,CatalogImportLine[] Rows,string[] Errors)
 {
+    public int UncategorizedCount => Rows.Count(x=>x.Errors.Length==0&&x.Category is null);
     public bool CanConfirm => Rows.Length>0 && Errors.Length==0 && Rows.All(x=>x.Errors.Length==0);
 }
 public sealed record CatalogImportResult(CatalogImportPreview Preview,int Created,bool Replayed=false);
@@ -35,7 +36,7 @@ public static class CatalogCsv
                 var fields=parser.ReadFields();
                 if(fields is null||fields.Length!=7){rows.Add(new(line,null,null,null,null,null,null,true,["Se requieren siete columnas."]));continue;}
                 string? Clean(string value)=>string.IsNullOrWhiteSpace(value)?null:value.Trim();
-                var name=Clean(fields[0]);var sku=Clean(fields[1]);var cat=Clean(fields[2]);var unit=Clean(fields[3]);
+                var name=Clean(fields[0]);var sku=Clean(fields[1]);var cat=Clean(fields[2]);var unit=CatalogValidation.ImportUnit(Clean(fields[3]));
                 var rowErrors=new List<string>();
                 bool priceOk=TryDecimal(fields[4],out var price);
                 bool taxOk=TryDecimal(fields[5],out var tax);
