@@ -590,3 +590,7 @@ La referencia de éxito no es construir muchas pantallas: es convertir ClickGest
 - Ver [permisos operativos de Fase 02](fases/fase-02/03-permisos-operativos.md), [backlog](fases/fase-02/01-backlog.md) y [migraciones](base-de-datos/migraciones.md). No altera el checklist histórico de Fase 01.
 
 **Ciclo de vida de roles (0024):** edición/duplicación en diálogo, copia sin membresías ni invitaciones, confirmación de archivo/reactivación/borrado y recuentos de uso. La eliminación de perfiles personalizados se valida en servidor mediante una marca permanente de uso e historial conservador; los perfiles estándar permanecen protegidos. Ver [permisos operativos](fases/fase-02/03-permisos-operativos.md).
+
+### Fase 02 — incremento operativo 0025
+
+Se incorpora un primer corte integrado 2.2–2.5: almacén, inventario por lote, recepción y ajustes, reserva FEFO, preparación y entrega parcial, albaranes comerciales no fiscales con serie y snapshots, devolución completa sin cobro, registro de cobros y exportación CSV/XLSX e indicadores reales. Ver el backlog y los criterios de aceptación de Fase 02 para sus límites, verificación y pendientes; no cambia el stack ni el checklist histórico SaaS. El motor offline persistente, devoluciones parciales/reembolsos, piloto y pruebas locales Web/MAUI no se declaran cerrados. No habilita facturación fiscal ni publicación automática.

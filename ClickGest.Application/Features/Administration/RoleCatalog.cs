@@ -18,7 +18,17 @@ public static class RoleCatalog
         new(PermissionCodes.ClientsRead, "Clientes", "Consultar", "Ver clientes comerciales.", true),
         new(PermissionCodes.ClientsManage, "Clientes", "Gestionar", "Crear, editar y archivar clientes comerciales.", true),
         new(PermissionCodes.SuppliersRead, "Proveedores", "Consultar", "Ver proveedores.", true),
-        new(PermissionCodes.SuppliersManage, "Proveedores", "Gestionar", "Crear, editar y archivar proveedores.", true)
+        new(PermissionCodes.SuppliersManage, "Proveedores", "Gestionar", "Crear, editar y archivar proveedores.", true),
+        new(PermissionCodes.InventoryRead, "Inventario", "Consultar", "Consultar existencias, lotes y movimientos.", true),
+        new(PermissionCodes.InventoryManage, "Inventario", "Gestionar", "Recepcionar, ajustar y bloquear lotes.", true),
+        new(PermissionCodes.OrdersRead, "Pedidos", "Consultar", "Consultar pedidos y reservas.", true),
+        new(PermissionCodes.OrdersManage, "Pedidos", "Gestionar", "Crear, preparar y cancelar pedidos.", true),
+        new(PermissionCodes.DeliveryNotesRead, "Albaranes", "Consultar", "Consultar albaranes comerciales no fiscales.", true),
+        new(PermissionCodes.DeliveryNotesManage, "Albaranes", "Gestionar", "Confirmar entrega y devolución.", true),
+        new(PermissionCodes.CollectionsRead, "Cobros", "Consultar", "Consultar pagos comerciales.", true),
+        new(PermissionCodes.CollectionsManage, "Cobros", "Gestionar", "Registrar cobros.", true),
+        new(PermissionCodes.ReportsRead, "Informes", "Consultar", "Consultar indicadores autorizados.", true),
+        new(PermissionCodes.ReportsExport, "Informes", "Exportar", "Exportar operaciones autorizadas.", true)
     ];
     public static IReadOnlyList<FutureRoleDto> FutureRoles { get; } =
     [
@@ -38,5 +48,10 @@ public static class RoleCatalog
         (!request.Permissions.Contains(PermissionCodes.CatalogManage) || request.Permissions.Contains(PermissionCodes.CatalogRead)) &&
         (!request.Permissions.Contains(PermissionCodes.ClientsManage) || request.Permissions.Contains(PermissionCodes.ClientsRead)) &&
         (!request.Permissions.Contains(PermissionCodes.SuppliersManage) || request.Permissions.Contains(PermissionCodes.SuppliersRead)) &&
+        (!request.Permissions.Contains(PermissionCodes.InventoryManage) || request.Permissions.Contains(PermissionCodes.InventoryRead)) &&
+        (!request.Permissions.Contains(PermissionCodes.OrdersManage) || request.Permissions.Contains(PermissionCodes.OrdersRead)) &&
+        (!request.Permissions.Contains(PermissionCodes.DeliveryNotesManage) || request.Permissions.Contains(PermissionCodes.DeliveryNotesRead)) &&
+        (!request.Permissions.Contains(PermissionCodes.CollectionsManage) || request.Permissions.Contains(PermissionCodes.CollectionsRead)) &&
+        (!request.Permissions.Contains(PermissionCodes.ReportsExport) || request.Permissions.Contains(PermissionCodes.ReportsRead)) &&
         request.Permissions.All(code => Permissions.Any(p => p.Assignable && p.Code == code));
 }

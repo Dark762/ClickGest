@@ -1233,3 +1233,23 @@ html, body { margin:0; background:var(--cg-bg); color:var(--cg-text); font-famil
     .cg-team-role-search { grid-column:auto; }
     .cg-team-custom-table td .cg-team-custom-actions { justify-content:flex-start; }
 }
+
+/* Operational modules: shared Web / MAUI layout and theme tokens. */
+.cg-operations { display:grid; gap:16px; }
+.cg-operations .cg-team-panel { display:grid; gap:16px; }
+.cg-operations .cg-team-panel-head { margin:0; }
+.cg-operations-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.cg-operations-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:14px; align-items:end; }
+.cg-operations-fields label { display:grid; gap:5px; font-size:13px; font-weight:650; color:var(--cg-text); min-width:0; }
+.cg-operations input:not([type=checkbox]),.cg-operations select { width:100%; min-width:0; min-height:42px; border:1px solid var(--cg-team-line); border-radius:10px; background:var(--cg-surface); color:var(--cg-text); padding:8px 11px; font:inherit; font-weight:400; }
+.cg-operations-toolbar input { flex:1 1 200px; max-width:440px; }
+.cg-operations input:focus-visible,.cg-operations select:focus-visible { outline:2px solid var(--cg-team-violet); outline-offset:2px; }
+.cg-operations .cg-team-table td input { max-width:130px; }
+.cg-operations-totals { display:flex; flex-wrap:wrap; gap:12px; }
+.cg-operations-totals span { flex:1 1 135px; display:grid; gap:5px; padding:14px; border-radius:10px; border:1px solid var(--cg-team-line); background:var(--cg-team-soft); color:var(--cg-muted); font-size:13px; }
+.cg-operations-totals strong { font-size:20px; color:var(--cg-text); }
+.cg-operations-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); gap:14px; }
+.cg-operations-stats h2 { font-size:24px; color:var(--cg-team-violet); }
+.cg-ops-check { display:flex; align-items:center; gap:8px; padding:5px 0; }
+.cg-operations .cg-team-inline-form { margin:0; }
+.cg-operations .cg-team-table td { min-width:0; }
