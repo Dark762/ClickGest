@@ -938,8 +938,36 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(3,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.products WHERE tenant_id=@tenant AND sku IS NULL",new {tenant=login.Tenant!.Id}));
     }
 
+    [Fact]
+    public async Task CatalogPersistsDecimalTaxRatesWithoutRounding()
+    {
+        await using var factory=Factory(); using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"CATALOG-TAX","catalog-tax@example.com",credential);
+        using var owner=factory.CreateClient();
+        var login=await Login(anon,"catalog-tax@example.com",credential);
+        Authenticate(owner,login);
+        const string root="/api/tenant/catalog";
+        object Product(decimal? tax,long version=0)=>new {Name="Producto decimal",UnitCode="unit",BasePrice=2.50m,TaxPercentage=tax,Version=version};
+        using var created=await owner.PostAsJsonAsync(root+"/products",Product(5.25m));
+        Assert.Equal(HttpStatusCode.Created,created.StatusCode);
+        var id=(await created.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        var list=await owner.GetFromJsonAsync<CatalogTestPage>(root);
+        Assert.Equal(5.25m,Assert.Single(list!.Products).TaxPercentage);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PutAsJsonAsync(root+"/products/"+id,Product(5.251m,1))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PutAsJsonAsync(root+"/products/"+id,Product(null,1))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PutAsJsonAsync(root+"/products/"+id,Product(100.01m,1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+id,Product(21.75m,1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+id+"/state",new {IsActive=false,Version=2L})).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+id+"/state",new {IsActive=true,Version=3L})).StatusCode);
+        var updated=await owner.GetFromJsonAsync<CatalogTestPage>(root);
+        Assert.Equal(21.75m,Assert.Single(updated!.Products).TaxPercentage);
+        await using var c=new NpgsqlConnection(db.ConnectionString);
+        Assert.Equal(21.75m,await c.ExecuteScalarAsync<decimal>("SELECT tax_percentage FROM Management.products WHERE tenant_id=@tenant AND id=@id",new {tenant=login.Tenant!.Id,id}));
+    }
+
     private sealed record CatalogCreated(Guid Id);
-    private sealed record CatalogTestProduct(Guid Id,string? Sku);
+    private sealed record CatalogTestProduct(Guid Id,string? Sku,decimal? TaxPercentage);
     private sealed record CatalogTestPage(CatalogTestProduct[] Products,int Total,int Used,int? Limit);
 
 }

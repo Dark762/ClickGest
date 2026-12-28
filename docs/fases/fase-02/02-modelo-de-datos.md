@@ -6,7 +6,7 @@ Propuesta de evolución, no DDL ejecutado. Revisar [scripts vigentes](../../../C
 | Tabla Management | Situación observada |
 | --- | --- |
 | categories | UUID, tenant_id, nombre, activo |
-| products | UUID, tenant_id, categoría/proveedor opcionales, nombre, SKU opcional, base_price decimal(18,2), tax_percentage entero, current_stock entero, activo, creación |
+| products | UUID, tenant_id, categoría/proveedor opcionales, nombre, SKU opcional, base_price decimal(18,2), tax_percentage numeric(12,2), current_stock entero, activo, creación |
 | suppliers / business_clients | UUID, tenant_id, nombre, tax_id opcional, activo |
 | sales / sale_items | Modelo legado con invoice_number, totales y cantidades enteras; no es una solución fiscal validada |
 | inventory_logs | Cantidad y balances enteros; sin lotes/FEFO/reservas |
@@ -42,4 +42,8 @@ GROUP BY tenant_id, lower(btrim(sku)) HAVING count(*)>1;
 SELECT tenant_id, lower(btrim(name)) AS normalized_name, count(*)
 FROM Management.categories GROUP BY tenant_id, lower(btrim(name)) HAVING count(*)>1;
 ```
-Unidad obligatoria para nuevas altas y edición; SKU opcional (columna nullable e índice parcial existentes, sin nueva migración). La unidad faltante en registros legados se muestra como pendiente. No cambia precisión ni valores de base_price; nuevas altas definen precio neto comercial, en EUR, con hasta dos decimales, no fiscal. Validar semántica de precios existentes antes de venta. Mantiene tax_percentage existente sin inventar perfiles fiscales; nuevos datos requieren porcentaje entero entre 0 y 100. No modifica current_stock. No se aplica DDL a la base del propietario desde GitHub.
+Unidad obligatoria para nuevas altas y edición; SKU opcional (columna nullable e índice parcial existentes, sin nueva migración). La unidad faltante en registros legados se muestra como pendiente. No cambia precisión ni valores de base_price; nuevas altas definen precio neto comercial, en EUR, con hasta dos decimales, no fiscal. Validar semántica de precios existentes antes de venta. La migración 0016 mantenía tax_percentage entero; a partir de 0017 las altas y ediciones requieren porcentaje decimal entre 0 y 100, hasta dos decimales. No introduce perfiles fiscales. No modifica current_stock. No se aplica DDL a la base del propietario desde GitHub.
+
+## Migración 0017 — impuesto decimal
+
+Convierte tax_percentage de INT a numeric(12,2) sin pérdida de valores enteros históricos ni NULL. Se conserva el valor predeterminado existente. La precisión de 12 dígitos evita desbordar incluso valores legados fuera del rango comercial; el contrato de catálogo acepta exclusivamente 0–100 % con hasta dos decimales y rechaza precisión adicional sin redondeo silencioso. No modifica precios, existencias ni campos de facturación fiscal.

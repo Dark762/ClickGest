@@ -82,6 +82,14 @@ Añade transferencias de propiedad auditadas y amplía el perfil Administrador e
 
 Añade identidad lógica de sesión y metadatos declarativos de dispositivo; las sesiones históricas pueden quedar sin identificar. La revocación de otras sesiones preserva la actual.
 
+### 0016 — Catálogo inicial
+
+Añade unidad base, versión de edición, índices únicos normalizados y permisos de catálogo; mantiene SKU opcional y valores históricos.
+
+### 0017 — Porcentaje de impuesto decimal
+
+Convierte `Management.products.tax_percentage` de `INT` a `numeric(12,2)` preservando valores enteros, NULL y el predeterminado. El backend valida 0–100 % y hasta dos decimales; no redondea una entrada de precisión superior. Aplicar con el ejecutor formal antes de arrancar la API actualizada, tras backup y prueba en una copia. El cambio puede adquirir un bloqueo de tabla; no revertir a INT si existen porcentajes fraccionarios. El bootstrap histórico conserva INT y el ejecutor aplica 0017 en instalaciones nuevas.
+
 ## Ejecución formal desde el corte de consolidación
 
 `dotnet run --project ClickGest.API -- --cg-migrate` registra cada archivo y su checksum bajo bloqueo; reejecución segura. `--cg-init-db` solo para una base vacía. Probar primero sobre copia con backup. Ver [validación operativa de Fase 01](../fases/fase-00-01/04-validacion-operativa.md).

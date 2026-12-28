@@ -2,11 +2,11 @@ namespace ClickGest.Application.Features.Catalog;
 
 public sealed record CategoryRow(Guid Id, string Name, bool IsActive, long Version);
 public sealed record ProductRow(Guid Id, string Name, string? Sku, Guid? CategoryId, string? CategoryName,
-    string? UnitCode, decimal BasePrice, int? TaxPercentage, bool IsActive, long Version);
+    string? UnitCode, decimal BasePrice, decimal? TaxPercentage, bool IsActive, long Version);
 public sealed record CatalogPage(ProductRow[] Products, CategoryRow[] Categories, int Total, int Used, int? Limit);
 public sealed record CategoryInput(string? Name, bool IsActive = true, long Version = 0);
 public sealed record ProductInput(string? Name, string? Sku, Guid? CategoryId, string? UnitCode, decimal BasePrice,
-    int? TaxPercentage, bool IsActive = true, long Version = 0);
+    decimal? TaxPercentage, bool IsActive = true, long Version = 0);
 public sealed record CatalogStateInput(bool IsActive, long Version);
 public enum CatalogIssue { None, NotFound, Conflict, Duplicate, InvalidCategory, CategoryInUse, Capacity, Unavailable, Invalid }
 public sealed record CatalogResult(CatalogIssue Issue, Guid? Id = null);
@@ -21,7 +21,8 @@ public static class CatalogValidation
         input.UnitCode is not null && Units.Contains(input.UnitCode, StringComparer.Ordinal) &&
         input.BasePrice >= 0 && input.BasePrice <= 9999999999999999.99m &&
         decimal.Round(input.BasePrice,2) == input.BasePrice &&
-        input.TaxPercentage is >= 0 and <= 100 && input.CategoryId != Guid.Empty;
+        input.TaxPercentage is decimal rate && rate is >= 0m and <= 100m &&
+        decimal.Round(rate,2) == rate && input.CategoryId != Guid.Empty;
 }
 
 public interface ICatalogStore

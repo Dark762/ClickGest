@@ -191,7 +191,7 @@ Desarrollar cada módulo mediante casos de uso completos: dominio y reglas → m
 - Categorías/subcategorías, marcas, variantes, SKU y códigos de barras.
 - Fotografías, nombre, descripción, estado activo/inactivo.
 - Unidades de medida y presentaciones (unidad, caja, paquete, kilogramo, palé), conversiones y cantidades decimales cuando el negocio las requiera.
-- Coste de compra, precio de venta, impuestos configurables, margen, stock mínimo y proveedor/es.
+- Coste de compra, precio de venta, impuestos configurables (porcentaje decimal, hasta dos decimales en el catálogo inicial), margen, stock mínimo y proveedor/es.
 - Búsqueda, filtros, paginación, gestión masiva, importación CSV y exportación en formatos apropiados.
 - **MVP (Fase 2):** identificar si el artículo requiere lote y fecha de caducidad; permitir descuentos de línea explícitos y cantidades decimales en unidades admitidas. El inventario y los documentos conservan esa trazabilidad.
 - **Fase 3 — peso variable:** artículos almacenados por caja/unidad y tarificados por kg de peso neto real medido en preparación; mantener cantidad logística y peso neto por separado, precio y unidad de facturación comercial, peso estimado inicial y real auditado. Recalcular y validar el total antes de confirmar el despacho/albarán. Empezar por captura manual del peso; básculas conectadas solo como ampliación opcional.
