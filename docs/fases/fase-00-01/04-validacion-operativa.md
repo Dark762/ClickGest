@@ -57,3 +57,5 @@ marcar el checklist del commit nuevo.
 - Mi cuenta: comprobar pestañas, edición, cambio de contraseña, identificación de nuevos accesos y revocación masiva conservando el acceso actual; comprobar que una renovación conserva el dispositivo y que la preferencia visual se sincroniza por plataforma. Los accesos anteriores pueden figurar sin identificar.
 
 - Roles: comprobar nombre visible del perfil heredado Administrador anterior, recuento de membresías por rol (solo con `users.read`, sin contar invitaciones), acceso efectivo concedido/no concedido, acciones protegidas del propietario y separación de perfiles planificados. Editar o guardar el perfil anterior con nombre propio no lo promociona al Administrador estándar. No se requiere migración ni se amplían privilegios.
+
+> Nota posterior (Fase 02, migración 0023): la comprobación histórica del perfil Administrador anterior queda sustituida en versiones actuales por verificar que no aparece y que las membresías afectadas conservan acceso de Consulta sin privilegios de administración. El checklist histórico permanece como evidencia de Fase 01.
