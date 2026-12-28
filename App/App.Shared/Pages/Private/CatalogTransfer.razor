@@ -4,6 +4,7 @@
 @implements IDisposable
 @using Microsoft.AspNetCore.Components.Forms
 @inject AuthSession Session
+@inject IJSRuntime JS
 
 <PageTitle>Importar y exportar | ClickGest</PageTitle>
 <main class="cg-team cg-catalog">
@@ -16,6 +17,13 @@
         @if(notice is not null){<MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert>}
         @if(busy){<MudProgressLinear Indeterminate="true" Class="mt-4" />}
         @if(CanManage)
+        {
+            <div class="cg-catalog-tabs" role="group" aria-label="Importación y exportación">
+                <button type="button" class="@(tab=="import"?"active":"")" aria-pressed="@(tab=="import")" disabled="@busy" @onclick='() => ChangeTab("import")'><MudIcon Icon="@Icons.Material.Filled.Upload" Size="Size.Small" /> Importar productos</button>
+                <button type="button" class="@(tab=="export"?"active":"")" aria-pressed="@(tab=="export")" disabled="@busy" @onclick='() => ChangeTab("export")'><MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Small" /> Exportar catálogo</button>
+            </div>
+        }
+        @if(CanManage && tab=="import")
         {
             <section class="cg-catalog-panel mt-4">
                 <div class="cg-catalog-heading"><h2>Importar productos</h2><div class="cg-catalog-actions">
@@ -44,12 +52,65 @@
                 </section>
             }
         }
-        <section class="cg-catalog-panel mt-4">
-            <div class="cg-catalog-heading"><h2>Exportar catálogo</h2></div>
-            <p class="cg-catalog-muted">CSV de hasta 5000 productos por descarga. Los valores con apariencia de fórmula se escapan para hojas de cálculo.</p>
-            <div class="cg-catalog-form"><label>Buscar<input maxlength="200" @bind="search" @bind:after="ClearExport" /></label><label>Estado<select @bind="state" @bind:after="ClearExport"><option value="all">Todos</option><option value="active">Activos</option><option value="archived">Archivados</option></select></label></div>
-            <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-primary" @onclick="Export" disabled="@busy">Preparar CSV</button>@if(exportUrl is not null){<a class="cg-catalog-secondary cg-catalog-link" href="@exportUrl" download="clickgest-productos.csv">Descargar CSV</a>}</div>
-        </section>
+        @if(tab=="export" || !CanManage)
+        {
+            @if(exportPreview is { } stats)
+            {
+                <section class="cg-catalog-summary" aria-label="Resumen del catálogo">
+                    <div><MudIcon Icon="@Icons.Material.Filled.Inventory2" /><span>Productos registrados<strong>@stats.Total</strong></span></div>
+                    <div><MudIcon Icon="@Icons.Material.Filled.CheckCircle" /><span>Productos activos<strong>@stats.Active</strong></span></div>
+                    <div><MudIcon Icon="@Icons.Material.Filled.Category" /><span>Sin categoría<strong>@stats.Uncategorized</strong></span></div>
+                </section>
+            }
+            <section class="cg-catalog-panel mt-4">
+                <div class="cg-catalog-heading"><h2>Selecciona los productos que deseas exportar</h2></div>
+                <form @onsubmit="LoadExport" @onsubmit:preventDefault>
+                    <div class="cg-catalog-form cg-export-filters">
+                        <label>Buscar por nombre o referencia<input maxlength="200" placeholder="Buscar producto..." @bind="search" @bind:event="oninput" @bind:after="InvalidateExport" disabled="@busy" /></label>
+                        <label>Categoría<select @bind="category" @bind:after="InvalidateExport" disabled="@busy"><option value="all">Todas</option><option value="none">Sin categoría</option>@foreach(var item in exportCategories){<option value="@item.Id">@item.Name @(!item.IsActive?"(archivada)":"")</option>}</select></label>
+                        <label>Estado<select @bind="state" @bind:after="InvalidateExport" disabled="@busy"><option value="all">Todos</option><option value="active">Activos</option><option value="archived">Archivados</option></select></label>
+                    </div>
+                    <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-cancel" @onclick="ResetFilters" disabled="@busy">Limpiar filtros</button><button type="submit" class="cg-catalog-primary" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" /> Buscar</button></div>
+                </form>
+            </section>
+            @if(exportPreview is { } listing)
+            {
+                <section class="cg-catalog-panel mt-4">
+                    <div class="cg-catalog-heading"><div><h2>Vista previa</h2><p class="cg-catalog-muted">@listing.Matching productos encontrados</p></div><div class="cg-catalog-actions"><button type="button" class="cg-catalog-secondary" @onclick="LoadExport" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" /> Actualizar</button></div></div>
+                    @if(listing.TooMany)
+                    {
+                        <MudAlert Severity="Severity.Info">Hay más de 5.000 resultados. Reduce la búsqueda o aplica filtros para poder seleccionar y exportar.</MudAlert>
+                    }
+                    else if(listing.Products.Length==0)
+                    {
+                        <div class="cg-catalog-empty"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /><strong>No se encontraron productos</strong><span>Prueba otros filtros.</span></div>
+                    }
+                    else
+                    {
+                        <div class="cg-export-selection">
+                            <label><input type="checkbox" checked="@(selected.Count==listing.Products.Length)" @onchange="SelectAll" disabled="@busy" /> Seleccionar todos los resultados (@listing.Products.Length)</label>
+                            <span class="cg-catalog-muted">@selected.Count seleccionados</span>
+                        </div>
+                        <div class="cg-catalog-table"><table><thead><tr><th>Seleccionar</th><th>Producto / SKU</th><th>Categoría</th><th>Unidad</th><th>Precio base</th><th>Impuesto</th><th>Precio con impuestos</th><th>Estado</th></tr></thead><tbody>
+                            @foreach(var product in listing.Products.Skip(exportPage*PageSize).Take(PageSize))
+                            {
+                                <tr @key="product.Id"><td><input type="checkbox" aria-label="@($"Seleccionar {product.Name}")" checked="@selected.Contains(product.Id)" @onchange="e => ToggleProduct(product.Id,e)" disabled="@busy" /></td><td><strong>@product.Name</strong><small>@product.Sku</small></td><td>@(product.CategoryName??"Sin categoría")</td><td>@UnitLabel(product.UnitCode)</td><td>@product.BasePrice.ToString("N2") €</td><td>@(product.TaxPercentage is decimal rate?$"{rate:0.##}%":"Pendiente")</td><td>@GrossLabel(product)</td><td><span class="cg-catalog-status @(product.IsActive?"enabled":"")">@(product.IsActive?"Activo":"Archivado")</span></td></tr>
+                            }
+                        </tbody></table></div>
+                        <div class="cg-export-selection"><span class="cg-catalog-muted">@((exportPage*PageSize)+1)–@Math.Min((exportPage+1)*PageSize,listing.Products.Length) de @listing.Products.Length</span><div class="cg-catalog-actions"><button class="cg-catalog-secondary" type="button" disabled="@(busy||exportPage==0)" @onclick="() => { exportPage--; }">Anterior</button><button class="cg-catalog-secondary" type="button" disabled="@(busy||(exportPage+1)*PageSize>=listing.Products.Length)" @onclick="() => { exportPage++; }">Siguiente</button></div></div>
+                        <div class="cg-export-format"><strong>Formato de exportación</strong><div class="cg-catalog-actions">
+                            <label class="cg-export-option"><input type="radio" name="exportFormat" value="xlsx" checked="@(format=="xlsx")" @onchange='() => { format="xlsx"; }' disabled="@busy" /><MudIcon Icon="@Icons.Material.Filled.GridOn" Size="Size.Small" /> Excel (.xlsx)</label>
+                            <label class="cg-export-option"><input type="radio" name="exportFormat" value="csv" checked="@(format=="csv")" @onchange='() => { format="csv"; }' disabled="@busy" /><MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Small" /> CSV (.csv)</label>
+                        </div></div>
+                        <div class="cg-catalog-editor-actions"><button class="cg-catalog-primary" type="button" @onclick="Export" disabled="@(busy||selected.Count==0)"><MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Small" /> Exportar @selected.Count @(selected.Count==1?"producto":"productos")</button></div>
+                    }
+                </section>
+            }
+            else if(!busy)
+            {
+                <section class="cg-catalog-panel mt-4"><div class="cg-catalog-empty"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Large" /><strong>Consulta los productos</strong><span>Pulsa Buscar para ver los resultados de los filtros actuales.</span></div></section>
+            }
+        }
     }
 </main>
 @code {
@@ -63,16 +124,54 @@
     private string? templateUrl;
     private sealed record WorkbookResult(string Csv);
     private sealed record WorkbookProblem(string? Title);
-    private string csv="",search="",state="all";
-    private string? error,notice,exportUrl;
+    private string csv="",search="",state="all",category="all",format="xlsx",tab="import";
+    private string? error,notice;
+    private const int PageSize=25;
+    private int exportPage;
+    private sealed record ExportCategory(Guid Id,string Name,bool IsActive);
+    private sealed record ExportProduct(Guid Id,string Name,string? Sku,string? CategoryName,string? UnitCode,decimal BasePrice,decimal? TaxPercentage,bool IsActive);
+    private sealed record ExportPreview(ExportProduct[] Products,ExportCategory[] Categories,int Total,int Active,int Uncategorized,int Matching,string Hash,bool TooMany);
+    private ExportPreview? exportPreview;
+    private ExportCategory[] exportCategories=[];
+    private readonly HashSet<Guid> selected=[];
+    private static string UnitLabel(string? code)=>code switch {"unit"=>"Unidad","box"=>"Caja","pack"=>"Paquete","kg"=>"Kilogramo","l"=>"Litro","m"=>"Metro",_=>code??"Pendiente"};
+    private static string GrossLabel(ExportProduct p)=>p.TaxPercentage is decimal rate?$"{decimal.Round(p.BasePrice*(1+rate/100),2,MidpointRounding.AwayFromZero):N2} €":"Pendiente";
     private ImportPreview? preview;
     private bool SameIdentity=>!disposed&&userId!=Guid.Empty&&tenantId!=Guid.Empty&&Session.User?.Id==userId&&Session.Tenant?.Id==tenantId;
     private bool CanRead=>!Session.IsPlatformSession&&!Session.IsBillingOnly&&Session.Has("catalog.read");
     private bool CanManage=>CanRead&&Session.Has("catalog.manage");
-    protected override async Task OnInitializedAsync(){userId=Session.User?.Id??Guid.Empty;tenantId=Session.Tenant?.Id??Guid.Empty;Session.AuthenticationStateChanged+=SessionChanged;await LoadTemplate();}
-    private void SessionChanged(Task<AuthenticationState> stateChange)=>_ = InvokeAsync(()=>{if(!SameIdentity||!CanRead){Clear();ClearExport();}else if(!CanManage)Clear();StateHasChanged();});
+    protected override async Task OnInitializedAsync(){userId=Session.User?.Id??Guid.Empty;tenantId=Session.Tenant?.Id??Guid.Empty;Session.AuthenticationStateChanged+=SessionChanged;if(CanManage)await LoadTemplate();else{tab="export";await LoadExport();}}
+    private void SessionChanged(Task<AuthenticationState> stateChange)=>_ = InvokeAsync(()=>{if(!SameIdentity||!CanRead){Clear();ClearExport();templateUrl=null;}else if(!CanManage){Clear();templateUrl=null;tab="export";}StateHasChanged();});
     private static string DataUrl(string value)=>"data:text/csv;charset=utf-8;base64,"+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("\uFEFF"+value));
-    private void ClearExport()=>exportUrl=null;
+    private void ClearExport(){exportPreview=null;exportCategories=[];selected.Clear();exportPage=0;}
+    private void InvalidateExport(){exportPreview=null;selected.Clear();exportPage=0;error=notice=null;}
+    private async Task ChangeTab(string value)
+    {
+        if(busy||!SameIdentity||!CanRead)return;
+        tab=value;error=notice=null;
+        if(tab=="export")await LoadExport();
+    }
+    private async Task ResetFilters(){search="";state="all";category="all";await LoadExport();}
+    private void SelectAll(ChangeEventArgs e)
+    {
+        selected.Clear();
+        if(e.Value is true&&exportPreview is { } current)selected.UnionWith(current.Products.Select(x=>x.Id));
+    }
+    private void ToggleProduct(Guid id,ChangeEventArgs e){if(e.Value is true)selected.Add(id);else selected.Remove(id);}
+    private async Task LoadExport()
+    {
+        if(busy||!SameIdentity||!CanRead)return;
+        busy=true;InvalidateExport();
+        try
+        {
+            using var response=await Session.SendAsync(HttpMethod.Get,$"{Root}/export/preview?search={Uri.EscapeDataString(search)}&state={state}&category={Uri.EscapeDataString(category)}",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+            response.EnsureSuccessStatusCode();
+            var loaded=await response.Content.ReadFromJsonAsync<ExportPreview>();
+            if(SameIdentity&&CanRead&&loaded is not null){exportPreview=loaded;exportCategories=loaded.Categories;selected.UnionWith(loaded.Products.Select(x=>x.Id));}
+        }
+        catch{if(SameIdentity)error="No se pudo consultar el catálogo. Comprueba la conexión e inténtalo de nuevo.";}
+        finally{busy=false;}
+    }
     private void Invalidate(){preview=null;confirmationId=Guid.Empty;notice=error=null;}
     private void Clear(){csv="";Invalidate();}
     private async Task LoadTemplate()
@@ -145,10 +244,26 @@
     }
     private async Task Export()
     {
-        if(busy||!SameIdentity||!CanRead)return;
-        busy=true;error=null;ClearExport();var requestedSearch=search;var requestedState=state;
-        try{using var response=await Session.SendAsync(HttpMethod.Get,$"{Root}/export?search={Uri.EscapeDataString(search)}&state={state}",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);response.EnsureSuccessStatusCode();var value=await response.Content.ReadAsStringAsync();if(SameIdentity&&CanRead&&requestedSearch==search&&requestedState==state)exportUrl=DataUrl(value.TrimStart('\uFEFF'));}
-        catch{if(SameIdentity)error="No se pudo preparar el CSV. Comprueba la conexión o reduce la búsqueda.";}
+        if(busy||!SameIdentity||!CanRead||exportPreview is not { } current||selected.Count==0)return;
+        busy=true;error=notice=null;
+        try
+        {
+            using var response=await Session.SendAsync(HttpMethod.Post,Root+"/export/download",new {Search=search,State=state,Category=category,Format=format,PreviewHash=current.Hash,Ids=selected.ToArray()},expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+            if(!SameIdentity||!CanRead)return;
+            if(!response.IsSuccessStatusCode)
+            {
+                var problem=await response.Content.ReadFromJsonAsync<WorkbookProblem>();
+                if(response.StatusCode==System.Net.HttpStatusCode.Conflict){InvalidateExport();}
+                error=problem?.Title??"No se pudo exportar la selección.";return;
+            }
+            await using var stream=await response.Content.ReadAsStreamAsync();
+            using var reference=new DotNetStreamReference(stream);
+            await using var module=await JS.InvokeAsync<IJSObjectReference>("import","./_content/App.Shared/catalog-download.js");
+            if(!SameIdentity||!CanRead)return;
+            await module.InvokeVoidAsync("download",reference,$"clickgest-catalogo.{format}",format=="xlsx"?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"text/csv;charset=utf-8");
+            if(SameIdentity&&CanRead)notice=$"Descarga iniciada: {selected.Count} productos.";
+        }
+        catch{if(SameIdentity)error="No se pudo descargar el archivo. Comprueba la conexión y vuelve a intentarlo.";}
         finally{busy=false;}
     }
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;Clear();ClearExport();}
