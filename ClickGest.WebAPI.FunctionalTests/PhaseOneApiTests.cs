@@ -1059,6 +1059,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Authenticate(owner,await Login(anon,"csv-a@example.com",credential));
         Authenticate(other,await Login(anon,"csv-b@example.com",credential));
         const string root="/api/tenant/catalog";
+        await CheckWorkbook(owner,root,"\"Nombre\";\"SKU\"");
         const string header="Nombre;SKU;Categoria;Unidad;Precio;Impuesto;Activo\n";
         string csv=header+"=1+1;CSV-1;;unit;2.50;5.25;true\nTomate;;;kg;1;4;true";
         using var previewResponse=await owner.PostAsJsonAsync(root+"/import/preview",new {Csv=csv});
@@ -1080,6 +1081,19 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/import/confirm",new {Csv=invalid,ConfirmationId=Guid.NewGuid(),PreviewHash=bad.Hash})).StatusCode);
         Assert.Equal(2,(await owner.GetFromJsonAsync<CatalogTestPage>(root))!.Total);
     }
+    private sealed record WorkbookResult(string Csv);
+    private static async Task CheckWorkbook(HttpClient owner,string root,string expected)
+    {
+        using var template=await owner.GetAsync(root+"/template.xlsx");
+        Assert.Equal(HttpStatusCode.OK,template.StatusCode);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",template.Content.Headers.ContentType?.MediaType);
+        var bytes=await template.Content.ReadAsByteArrayAsync();
+        using var converted=await owner.PostAsJsonAsync(root+"/import/workbook",new {Workbook=bytes});
+        Assert.Equal(HttpStatusCode.OK,converted.StatusCode);
+        Assert.StartsWith(expected,(await converted.Content.ReadFromJsonAsync<WorkbookResult>())!.Csv);
+        using var bad=await owner.PostAsJsonAsync(root+"/import/workbook",new {Workbook=new byte[]{1,2,3}});
+        Assert.Equal(HttpStatusCode.BadRequest,bad.StatusCode);
+    }
     private sealed record CsvPreview(string Hash,bool CanConfirm);
 
     [Fact]
@@ -1090,6 +1104,8 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         await Register(anon,"PCSV-A","pcsv-a@example.com",credential);
         using var owner=factory.CreateClient();Authenticate(owner,await Login(anon,"pcsv-a@example.com",credential));
         const string root="/api/tenant/parties/";
+        await CheckWorkbook(owner,root+"clients","\"Nombre\";\"TipoDocumento\"");
+        await CheckWorkbook(owner,root+"suppliers","\"Nombre\";\"TipoDocumento\"");
         const string header="Nombre;TipoDocumento;Documento;Contacto;Correo;Telefono;Direccion;Activo\n";
         string csv=header+"Empresa;;X123;;;;;true\nSin documento;;;;;;;true";
         var preview=await (await owner.PostAsJsonAsync(root+"clients/import/preview",new {Csv=csv})).Content.ReadFromJsonAsync<CsvPreview>();
