@@ -534,6 +534,63 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     }
 
     [Fact]
+    public async Task MultipleRolesCombinePermissionsAndPreventArchivingWhileInUse()
+    {
+        await using var factory = Factory(); using var anon = factory.CreateClient();
+        var credential = TestCredential();
+        await Register(anon, "MULTI-ROLES", "multi-roles-owner@example.com", credential);
+        using var owner = factory.CreateClient(); Authenticate(owner, await Login(anon, "multi-roles-owner@example.com", credential));
+        await using var c = new NpgsqlConnection(db.ConnectionString);
+        await c.ExecuteAsync("UPDATE Management.customers SET plan_id='premium' WHERE contact_email='multi-roles-owner@example.com'");
+        var catalog = (await owner.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog"))!;
+        var employee = Assert.Single(catalog.Roles, r => r.TemplateCode == "employee");
+        var admin = Assert.Single(catalog.Roles, r => r.TemplateCode == "administrator");
+        var ownerRole = Assert.Single(catalog.Roles, r => r.TemplateCode == "owner");
+        async Task<Guid> Create(string name, string[] permissions)
+        {
+            using var response = await owner.PostAsJsonAsync("/api/tenant/admin/roles",new { Name=name, Permissions=permissions });
+            Assert.Equal(HttpStatusCode.Created,response.StatusCode);
+            return await response.Content.ReadFromJsonAsync<Guid>();
+        }
+        var teamRole = await Create("Consulta equipo", ["users.read","roles.read"]);
+        var catalogRole = await Create("Gestión catálogo", ["catalog.read","catalog.manage"]);
+        var statePath = $"/api/tenant/admin/roles/{catalogRole}/state";
+        const string email = "multi-roles-worker@example.com";
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync("/api/tenant/admin/invitations",new { Email=email,RoleId=teamRole })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync($"/api/tenant/admin/roles/{teamRole}/state",new { IsActive=false })).StatusCode);
+        var workerPassword = TestCredential();
+        Assert.Equal(HttpStatusCode.NoContent,(await anon.PostAsJsonAsync("/api/tenant/admin/invitations/accept",new Acceptance(mail.Messages[email].Code,workerPassword,"Worker"))).StatusCode);
+        using var worker = factory.CreateClient(); Authenticate(worker,await Login(anon,email,workerPassword));
+        var userId = await c.ExecuteScalarAsync<Guid>("SELECT id FROM Security.users WHERE email=@email",new { email });
+        var path = $"/api/tenant/admin/members/{userId}/roles";
+        Assert.Equal(HttpStatusCode.Forbidden,(await worker.GetAsync("/api/tenant/catalog")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PutAsJsonAsync(path,new { PrimaryRoleId=teamRole, AdditionalRoleIds=new[]{ownerRole.Id} })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PutAsJsonAsync(path,new { PrimaryRoleId=admin.Id, AdditionalRoleIds=new[]{catalogRole} })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PutAsJsonAsync(path,new { PrimaryRoleId=teamRole, AdditionalRoleIds=new[]{catalogRole,catalogRole} })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path,new { PrimaryRoleId=teamRole, AdditionalRoleIds=new[]{catalogRole} })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,(await worker.GetAsync("/api/auth/me")).StatusCode);
+        Authenticate(worker,await Login(anon,email,workerPassword));
+        Assert.Equal(HttpStatusCode.OK,(await worker.GetAsync("/api/tenant/admin/members")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await worker.GetAsync("/api/tenant/catalog")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,(await worker.PostAsJsonAsync("/api/tenant/catalog/products",new { Name="Producto multirrol",UnitCode="kg",BasePrice=2m,TaxPercentage=4m })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await worker.PostAsJsonAsync("/api/tenant/admin/roles",new { Name="Escalada",Permissions=Array.Empty<string>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await worker.GetAsync("/api/platform/customers")).StatusCode);
+        Assert.Equal(1,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.tenant_users WHERE user_id=@userId",new { userId }));
+        var updated = (await owner.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog"))!;
+        Assert.Equal(1,Assert.Single(updated.Roles,r=>r.Id==catalogRole).MemberCount);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync(statePath,new { IsActive=false })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync($"/api/tenant/admin/roles/{catalogRole}",new { Name="Gestión catálogo",Permissions=new[]{"catalog.read"} })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,(await worker.GetAsync("/api/auth/me")).StatusCode);
+        Authenticate(worker,await Login(anon,email,workerPassword));
+        Assert.Equal(HttpStatusCode.Forbidden,(await worker.PostAsJsonAsync("/api/tenant/catalog/products",new { Name="No permitido",UnitCode="kg",BasePrice=2m,TaxPercentage=4m })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path,new { PrimaryRoleId=employee.Id,AdditionalRoleIds=Array.Empty<Guid>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(statePath,new { IsActive=false })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PutAsJsonAsync(path,new { PrimaryRoleId=employee.Id, AdditionalRoleIds=new[]{catalogRole} })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(statePath,new { IsActive=true })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await owner.PutAsJsonAsync($"/api/tenant/admin/roles/{ownerRole.Id}/state",new { IsActive=false })).StatusCode);
+    }
+
+    [Fact]
     public async Task OwnerInvitesMemberAndLimitedRoleCannotManage()
     {
         await using var factory = Factory(); using var anon = factory.CreateClient();
