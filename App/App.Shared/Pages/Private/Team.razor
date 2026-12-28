@@ -182,15 +182,17 @@
                             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Class="cg-team-primary" Disabled="@(busy || loading || !fresh)" OnClick="@(() => BeginRole())">Crear rol personalizado</MudButton>
                         }
                     </div>
-                    @if (roleEditor)
-                    {
-                        <div class="cg-team-role-editor" aria-labelledby="team-create-heading">
-                            <div class="cg-team-panel-head">
-                                <div><h2 id="team-create-heading">@(editingRoleId.HasValue ? "Editar rol personalizado" : "Crear rol personalizado")</h2><p>Elige los accesos disponibles en ClickGest. Los nuevos módulos se incorporarán cuando estén operativos.</p></div>
-                                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="CloseRoleEditor" Disabled="@busy">Cancelar</MudButton>
-                            </div>
+                    <MudDialog @bind-Visible="roleEditor" Options="@roleDialogOptions">
+                        <TitleContent><MudText Typo="Typo.h6">@(editingRoleId.HasValue ? "Editar rol personalizado" : duplicatingRole ? "Duplicar rol" : "Crear rol personalizado")</MudText></TitleContent>
+                        <DialogContent>
+                            <div class="cg-team cg-team-role-dialog-body">
+                                @if (roleError is not null) { <MudAlert Severity="Severity.Warning">@roleError</MudAlert> }
+                                @if (!fresh && !loading)
+                                {
+                                    <MudButton Color="Color.Primary" OnClick="Refresh" Disabled="@busy">Actualizar información</MudButton>
+                                }
                             <div class="cg-team-role-fields">
-                                <MudTextField T="string" @bind-Value="roleName" Label="Nombre del rol" Placeholder="Ej. Responsable de equipo" Variant="Variant.Outlined" Immediate="true" MaxLength="50" Disabled="@(busy || loading)" />
+                                <MudTextField T="string" @bind-Value="roleName" Label="Nombre del rol" Placeholder="Ej. Responsable de equipo" Variant="Variant.Outlined" Immediate="true" MaxLength="50" Disabled="@(busy || loading)" Error="@(!string.IsNullOrWhiteSpace(roleName) && !ValidRoleName)" ErrorText="Usa un nombre único, no reservado." />
                                 <MudTextField T="string" @bind-Value="roleDescription" Label="Descripción (opcional)" Variant="Variant.Outlined" Immediate="true" MaxLength="255" Disabled="@(busy || loading)" />
                             </div>
                             <h3 class="cg-team-permission-heading">Permisos delegables por área</h3>
@@ -230,12 +232,13 @@
                             {
                                 <MudAlert Severity="Severity.Info">Si cambias permisos, se revocarán las sesiones de los miembros con este rol. Los permisos de administración estándar no se pueden añadir a roles personalizados.</MudAlert>
                             }
-                            <div class="cg-team-actions">
-                                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Class="cg-team-primary" Disabled="@(busy || loading || !fresh || !ValidRoleName)" OnClick="SaveRole">@(editingRoleId.HasValue ? "Guardar cambios" : "Crear rol")</MudButton>
-                                <MudButton Disabled="@busy" OnClick="CloseRoleEditor">Cancelar</MudButton>
                             </div>
-                        </div>
-                    }
+                        </DialogContent>
+                        <DialogActions>
+                            <MudButton Disabled="@busy" OnClick="CloseRoleEditor">Cancelar</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Class="cg-team-primary" Disabled="@(busy || loading || !fresh || !ValidRoleName)" OnClick="SaveRole">@(editingRoleId.HasValue ? "Guardar cambios" : duplicatingRole ? "Crear copia" : "Crear rol")</MudButton>
+                        </DialogActions>
+                    </MudDialog>
                     <h3 class="cg-team-role-section-title">Perfiles estándar</h3>
                     <p class="cg-team-muted">Protegidos por ClickGest. Sus permisos no se editan.</p>
                     <div class="cg-team-role-grid">
@@ -279,16 +282,21 @@
                                     @RoleMeta(role)
                                     <div class="cg-team-actions">
                                         <MudButton Size="Size.Small" Color="Color.Primary" OnClick="@(() => ToggleRoleDetails(role.Id))">@(viewRoleId == role.Id ? "Ocultar permisos" : "Ver permisos")</MudButton>
-                                        @if (CanManageRoles && role.IsActive)
+                                        @if (CanManageRoles)
                                         {
                                             <MudButton Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" Disabled="@(busy || loading || !fresh)" OnClick="@(() => BeginRole(role, true))">Editar</MudButton>
                                             <MudButton Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ContentCopy" Disabled="@(busy || loading || !fresh)" OnClick="@(() => BeginRole(role, false))">Duplicar</MudButton>
                                         }
                                         @if (CanManageRoles)
                                         {
-                                            <MudButton Size="Size.Small" Color="@(role.IsActive ? Color.Warning : Color.Primary)" Disabled="@(busy || loading || !fresh)" OnClick="@(() => stateRole = role)">@(role.IsActive ? "Archivar" : "Reactivar")</MudButton>
+                                            <MudButton Size="Size.Small" Color="@(role.IsActive ? Color.Warning : Color.Primary)" StartIcon="@(role.IsActive ? Icons.Material.Filled.Archive : Icons.Material.Filled.Restore)" Disabled="@(busy || loading || !fresh || (role.IsActive && !CanArchive(role)))" OnClick="@(() => BeginRoleAction(role, false))">@(role.IsActive ? "Archivar" : "Reactivar")</MudButton>
+                                            <MudButton Size="Size.Small" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteOutline" Disabled="@(busy || loading || !fresh || !CanDelete(role))" OnClick="@(() => BeginRoleAction(role, true))">Eliminar</MudButton>
                                         }
                                     </div>
+                                    @if (CanManageRoles)
+                                    {
+                                        <p class="cg-team-role-hint"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /> @RoleActionHint(role)</p>
+                                    }
                                     @if (viewRoleId == role.Id)
                                     {
                                         @PermissionDetails(role)
@@ -297,17 +305,21 @@
                             }
                         </div>
                     }
-                    @if (stateRole is { } target)
-                    {
-                        <div class="cg-team-inline-form" role="alert">
-                            <div><h3>@(target.IsActive ? "Archivar" : "Reactivar") @RoleLabel(target.Name)</h3>
-                                <p>@(target.IsActive ? "El rol quedará fuera de las nuevas asignaciones. Si está en uso, debes reasignar sus usuarios y cancelar las invitaciones vigentes antes de archivarlo." : "El rol volverá a estar disponible para asignar.")</p></div>
-                            <div class="cg-team-actions">
-                                <MudButton Variant="Variant.Filled" Color="@(target.IsActive ? Color.Warning : Color.Primary)" Disabled="@busy" OnClick="ChangeRoleState">Confirmar</MudButton>
-                                <MudButton OnClick="@(() => stateRole = null)" Disabled="@busy">Cancelar</MudButton>
-                            </div>
-                        </div>
-                    }
+                    <MudDialog @bind-Visible="stateDialog" Options="@confirmDialogOptions">
+                        <TitleContent><MudText Typo="Typo.h6">@(deletingRole ? "Eliminar rol" : stateRole?.IsActive == true ? "Archivar rol" : "Reactivar rol")</MudText></TitleContent>
+                        <DialogContent>
+                            @if (stateRole is { } target)
+                            {
+                                <MudText Typo="Typo.body1"><strong>@RoleLabel(target.Name)</strong></MudText>
+                                <MudText Typo="Typo.body2">@(deletingRole ? "Esta acción es definitiva. Solo se permite si el rol nunca se ha utilizado." : target.IsActive ? "El rol quedará fuera de las nuevas asignaciones. Podrás reactivarlo posteriormente." : "El rol volverá a estar disponible para asignar.")</MudText>
+                                @if (roleActionError is not null) { <MudAlert Severity="Severity.Warning" Class="mt-3">@roleActionError</MudAlert> }
+                            }
+                        </DialogContent>
+                        <DialogActions>
+                            <MudButton Disabled="@busy" OnClick="CloseRoleAction">Cancelar</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="@(deletingRole ? Color.Error : stateRole?.IsActive == true ? Color.Warning : Color.Primary)" Disabled="@(busy || loading || !fresh || stateRole is null)" OnClick="ChangeRoleState">@(deletingRole ? "Eliminar definitivamente" : "Confirmar")</MudButton>
+                        </DialogActions>
+                    </MudDialog>
                     @if (futureRoles.Length > 0)
                     {
                         <section class="cg-team-future-section" aria-label="Módulos planificados">
@@ -412,7 +424,7 @@
 </main>
 @code {
     private sealed record Member(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName, bool IsBillingHolder, bool IsEligibleForOwnership, Guid[]? AdditionalRoleIds = null);
-    private sealed record Role(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string[] Permissions, int? MemberCount, int? PendingInvitationCount = null);
+    private sealed record Role(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string[] Permissions, int? MemberCount, int? PendingInvitationCount = null, bool? HasUsageHistory = null);
     private sealed record Invitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
     private sealed record PermissionOption(string Code, string Module, string Label, string Description, bool Assignable);
     private sealed record FutureRole(string Name, string Description);
@@ -428,6 +440,10 @@
     private Guid? inviteRoleId, assignmentRoleId, editingRoleId, viewRoleId;
     private Member? editingMember, removingMember;
     private Role? stateRole;
+    private bool stateDialog, deletingRole, duplicatingRole;
+    private string? roleError, roleActionError;
+    private readonly DialogOptions roleDialogOptions = new() { FullWidth = true, MaxWidth = MaxWidth.Medium, BackdropClick = false, CloseOnEscapeKey = false };
+    private readonly DialogOptions confirmDialogOptions = new() { FullWidth = true, MaxWidth = MaxWidth.Small, BackdropClick = false, CloseOnEscapeKey = false };
     private readonly HashSet<Guid> assignmentExtras = [];
     private Invitation? cancellingInvitation;
     private string? error, notice, invitationWarning;
@@ -461,6 +477,13 @@
         if (enabled && assignmentExtras.Count < 20 && AdditionalOptions.Any(r => r.Id == id)) assignmentExtras.Add(id);
         else if (!enabled) assignmentExtras.Remove(id);
     }
+    private static bool CanArchive(Role role) => role.TemplateCode is null && role.MemberCount == 0 && role.PendingInvitationCount == 0;
+    private static bool CanDelete(Role role) => CanArchive(role) && role.HasUsageHistory == false;
+    private static string RoleActionHint(Role role) =>
+        role.MemberCount is null || role.PendingInvitationCount is null ? "No se pudo verificar el uso del rol." :
+        role.MemberCount > 0 || role.PendingInvitationCount > 0 ? "Reasigna los usuarios y cancela las invitaciones vigentes antes de archivar o eliminar." :
+        role.HasUsageHistory != false ? "Conserva su historial. Puedes archivarlo, pero no eliminarlo." :
+        "Sin uso previo. Puedes archivarlo o eliminarlo definitivamente.";
     private bool ValidRoleName => !string.IsNullOrWhiteSpace(roleName) && roleName.Trim().Length <= 50 && (roleDescription?.Trim().Length ?? 0) <= 255
         && !roleName.Trim().Equals("Owner", StringComparison.OrdinalIgnoreCase)
         && !roleName.Trim().Equals("Propietario", StringComparison.OrdinalIgnoreCase)
@@ -499,7 +522,7 @@
             <span><MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Small" /> @count @(count == 1 ? "usuario asignado" : "usuarios asignados")</span>
         }
         else if (CanReadUsers) { <span>Usuarios asignados: no disponible</span> }
-        @if (CanReadUsers && role.PendingInvitationCount is int pending && pending > 0) { <span>@pending invitaciones pendientes</span> }
+        @if (CanReadUsers && role.PendingInvitationCount is int pending) { <span>@pending invitaciones pendientes</span> }
     </div>;
     private RenderFragment PermissionDetails(Role role) => @<div class="cg-team-role-detail cg-team-effective-permissions">
         <strong>Acceso efectivo</strong>
@@ -528,9 +551,21 @@
     private void ToggleRoleDetails(Guid id) => viewRoleId = viewRoleId == id ? null : id;
     private void BeginRole(Role? role = null, bool edit = false)
     {
+        if (!CanManageRoles || busy || loading || !fresh) return;
         editingRoleId = edit ? role?.Id : null;
-        roleName = role is null ? "" : edit ? RoleLabel(role.Name) : $"Copia de {RoleLabel(role.Name)}";
+        duplicatingRole = role is not null && !edit;
+        roleError = null;
+        roleName = role is null ? "" : edit ? role.Name : $"Copia de {RoleLabel(role.Name)}";
         if (roleName.Length > 50) roleName = roleName[..50];
+        if (duplicatingRole)
+        {
+            var stem = roleName;
+            for (var n = 2; roles.Any(r=>r.Name.Equals(roleName,StringComparison.OrdinalIgnoreCase)); n++)
+            {
+                var suffix = $" ({n})";
+                roleName = stem[..Math.Min(stem.Length, 50-suffix.Length)] + suffix;
+            }
+        }
         roleDescription = role is null ? "" : RoleDescription(role);
         selected.Clear();
         if (role is not null)
@@ -539,7 +574,7 @@
     }
     private void CloseRoleEditor()
     {
-        roleEditor = false; editingRoleId = null; roleName = roleDescription = ""; selected.Clear();
+        roleEditor = false; duplicatingRole = false; roleError = null; editingRoleId = null; roleName = roleDescription = ""; selected.Clear();
     }
     private static string StatusLabel(string? status) => status switch
     {
@@ -637,36 +672,61 @@
         catch { fresh = false; error = "No se pudo confirmar la operación. Actualiza la información antes de intentarlo de nuevo."; }
         finally { busy = false; }
     }
-    private Task SaveRole() => CanManageRoles && ValidRoleName && fresh
-        ? Change(editingRoleId.HasValue ? HttpMethod.Put : HttpMethod.Post,
-            editingRoleId is Guid id ? $"api/tenant/admin/roles/{id}" : "api/tenant/admin/roles",
-            new { Name = roleName.Trim(), Description = roleDescription?.Trim(), Permissions = selected.ToArray() },
-            editingRoleId.HasValue ? "Rol actualizado." : "Rol creado correctamente.", CloseRoleEditor)
-        : Task.CompletedTask;
+    private async Task SaveRole()
+    {
+        if (!CanManageRoles || !ValidRoleName || !fresh || busy || loading) return;
+        busy = true; roleError = error = notice = null;
+        try
+        {
+            using var response = await Session.SendAsync(editingRoleId.HasValue ? HttpMethod.Put : HttpMethod.Post,
+                editingRoleId is Guid id ? $"api/tenant/admin/roles/{id}" : "api/tenant/admin/roles",
+                new { Name=roleName.Trim(), Description=roleDescription?.Trim(), Permissions=selected.ToArray() });
+            if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
+            {
+                roleError = "No se pudo guardar. Comprueba el nombre, los permisos y que el rol siga disponible.";
+                return;
+            }
+            response.EnsureSuccessStatusCode();
+            var message = editingRoleId.HasValue ? "Rol actualizado." : duplicatingRole ? "Copia creada." : "Rol creado correctamente.";
+            CloseRoleEditor(); notice = message; await Load();
+        }
+        catch { fresh = false; roleError = "No se pudo confirmar la operación. Actualiza la información antes de intentarlo de nuevo."; }
+        finally { busy = false; }
+    }
     private Task Assign() => CanManageUsers && editingMember is { RoleName: not "Owner" } member && assignmentRoleId is Guid id
         && AssignableRoles.Any(r => r.Id == id) && AssignmentChanged
         ? Change(HttpMethod.Put, $"api/tenant/admin/members/{member.UserId}/roles", new { PrimaryRoleId = id, AdditionalRoleIds = assignmentExtras.ToArray() }, "Roles actualizados.", ClearMemberAction)
         : Task.CompletedTask;
+    private void BeginRoleAction(Role role, bool delete)
+    {
+        if (!CanManageRoles || busy || loading || !fresh || (delete ? !CanDelete(role) : role.IsActive && !CanArchive(role))) return;
+        stateRole = role; deletingRole = delete; roleActionError = null; stateDialog = true;
+    }
+    private void CloseRoleAction()
+    {
+        stateDialog = false; stateRole = null; deletingRole = false; roleActionError = null;
+    }
     private async Task ChangeRoleState()
     {
         if (busy || loading || !fresh || !CanManageRoles || stateRole is not { } role) return;
-        busy = true; error = notice = null;
+        busy = true; error = notice = roleActionError = null;
         try
         {
-            using var response = await Session.SendAsync(HttpMethod.Put, $"api/tenant/admin/roles/{role.Id}/state", new { IsActive = !role.IsActive });
+            using var response = await Session.SendAsync(deletingRole ? HttpMethod.Delete : HttpMethod.Put,
+                deletingRole ? $"api/tenant/admin/roles/{role.Id}" : $"api/tenant/admin/roles/{role.Id}/state",
+                deletingRole ? null : new { IsActive = !role.IsActive });
             if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
             {
-                stateRole = null;
-                await Load();
-                error = "No puedes archivar un rol con usuarios asignados o invitaciones pendientes. Reasigna o cancela esos accesos primero.";
-                return;
+                var message = deletingRole ? "Este rol tiene uso actual o histórico y no se puede eliminar. Puedes archivarlo cuando esté libre." :
+                    "Reasigna los usuarios y cancela las invitaciones pendientes antes de archivar.";
+                CloseRoleAction(); await Load(); error = message; return;
             }
             response.EnsureSuccessStatusCode();
-            stateRole = null;
-            notice = role.IsActive ? "Rol archivado." : "Rol reactivado.";
-            await Load();
+            var success = deletingRole ? "Rol eliminado." : role.IsActive ? "Rol archivado." : "Rol reactivado.";
+            if (viewRoleId == role.Id) viewRoleId = null;
+            CloseRoleAction(); notice = success; await Load();
         }
-        catch { fresh = false; error = "No se pudo confirmar la operación. Actualiza la información."; }
+        catch { fresh = false; roleActionError = "No se pudo confirmar la operación. Cierra la ventana y actualiza la información."; }
         finally { busy = false; }
     }
     private Task Remove() => CanManageUsers && removingMember is { RoleName: not "Owner" } member

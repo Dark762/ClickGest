@@ -271,9 +271,9 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
     }
     // Materialize scalar columns with Dapper; PostgreSQL arrays can be exposed
     // with provider-specific CLR types and fail positional record construction.
-    private sealed record RoleDetailRow(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string PermissionsJson, int? MemberCount, int? PendingInvitationCount);
+    private sealed record RoleDetailRow(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string PermissionsJson, int? MemberCount, int? PendingInvitationCount, bool? HasUsageHistory);
     private static RoleDetailDto ToRoleDetail(RoleDetailRow row) => new(row.Id, row.Name, row.Description,
-        row.IsActive, row.TemplateCode, JsonSerializer.Deserialize<string[]>(row.PermissionsJson) ?? [], row.MemberCount, row.PendingInvitationCount);
+        row.IsActive, row.TemplateCode, JsonSerializer.Deserialize<string[]>(row.PermissionsJson) ?? [], row.MemberCount, row.PendingInvitationCount, row.HasUsageHistory);
 
     public async Task<RoleCatalogDto> GetRoleCatalogAsync(Guid tenantId, bool includeMemberCounts = false)
     {
@@ -286,7 +286,8 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
                          WHERE rp.role_id=r.id AND p.is_active ORDER BY p.code))::text AS PermissionsJson,
                    CASE WHEN @IncludeMemberCounts THEN (SELECT count(*)::int FROM Security.tenant_users m WHERE m.tenant_id=r.tenant_id AND
                         (m.role_id=r.id OR EXISTS(SELECT 1 FROM Security.tenant_user_additional_roles a WHERE a.tenant_id=m.tenant_id AND a.user_id=m.user_id AND a.role_id=r.id))) ELSE NULL END AS MemberCount,
-                   CASE WHEN @IncludeMemberCounts THEN (SELECT count(*)::int FROM Security.user_invitations i WHERE i.tenant_id=r.tenant_id AND i.role_id=r.id AND i.status_id='PENDING' AND i.expires_at>now()) ELSE NULL END AS PendingInvitationCount
+                   CASE WHEN @IncludeMemberCounts THEN (SELECT count(*)::int FROM Security.user_invitations i WHERE i.tenant_id=r.tenant_id AND i.role_id=r.id AND i.status_id='PENDING' AND i.expires_at>now()) ELSE NULL END AS PendingInvitationCount,
+                   CASE WHEN @IncludeMemberCounts THEN r.has_usage_history ELSE NULL END AS HasUsageHistory
             FROM Security.roles r WHERE r.tenant_id=@TenantId
             ORDER BY CASE WHEN r.name='Owner' THEN 0 WHEN r.template_code IS NOT NULL THEN 1 ELSE 2 END, r.name
             """, new { TenantId = tenantId, IncludeMemberCounts = includeMemberCounts })).Select(ToRoleDetail).ToList();
@@ -340,14 +341,14 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         if (!await ValidateRoleWrite(c, tx, tenantId, actor, request, roleId)) return false;
         var originalRow = await c.QuerySingleOrDefaultAsync<RoleDetailRow>("""
             SELECT r.id AS Id, r.name AS Name, r.description AS Description, r.is_active AS IsActive, r.template_code AS TemplateCode,
-                   array_to_json(ARRAY(SELECT p.code::text FROM Security.role_permissions rp JOIN Security.permissions p ON p.id=rp.permission_id WHERE rp.role_id=r.id ORDER BY p.code))::text AS PermissionsJson, NULL::int AS MemberCount, NULL::int AS PendingInvitationCount
-            FROM Security.roles r WHERE r.id=@Id AND r.tenant_id=@TenantId AND r.template_code IS NULL AND r.name<>'Owner' AND r.is_active FOR UPDATE
+                   array_to_json(ARRAY(SELECT p.code::text FROM Security.role_permissions rp JOIN Security.permissions p ON p.id=rp.permission_id WHERE rp.role_id=r.id ORDER BY p.code))::text AS PermissionsJson, NULL::int AS MemberCount, NULL::int AS PendingInvitationCount, r.has_usage_history AS HasUsageHistory
+            FROM Security.roles r WHERE r.id=@Id AND r.tenant_id=@TenantId AND r.template_code IS NULL AND r.name<>'Owner' FOR UPDATE
             """, new { Id = roleId, TenantId = tenantId }, tx);
         if (originalRow is null) return false;
         var original = ToRoleDetail(originalRow);
         var changed = await c.ExecuteAsync("""
             UPDATE Security.roles SET name=@Name, description=@Description
-            WHERE id=@Id AND tenant_id=@TenantId AND template_code IS NULL AND name<>'Owner' AND is_active
+            WHERE id=@Id AND tenant_id=@TenantId AND template_code IS NULL AND name<>'Owner'
             """, new { Id = roleId, TenantId = tenantId, Name = request.Name.Trim(), Description = request.Description?.Trim() }, tx);
         if (changed == 0) return false;
         var before = original.Permissions.ToHashSet(StringComparer.Ordinal);
@@ -362,6 +363,35 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         await AuditRole(c, tx, tenantId, actor, roleId, AuditActions.Update, new { original.Name, original.Description, original.Permissions }, request);
         tx.Commit(); return true;
     }
+    public async Task<RoleStateResult> DeleteRoleAsync(Guid tenantId, Guid actor, Guid roleId)
+    {
+        using var c=await factory.CreateConnectionAsync(); using var tx=c.BeginTransaction();
+        await LockTenant(c,tx,tenantId);
+        if (!await c.ExecuteScalarAsync<bool>(ManagerCheck,new { TenantId=tenantId,Actor=actor },tx)) return RoleStateResult.Invalid;
+        var args=new { TenantId=tenantId,Id=roleId };
+        var row=await c.QuerySingleOrDefaultAsync<RoleDetailRow>("""
+            SELECT r.id AS Id,r.name AS Name,r.description AS Description,r.is_active AS IsActive,r.template_code AS TemplateCode,
+                   array_to_json(ARRAY(SELECT p.code::text FROM Security.role_permissions rp JOIN Security.permissions p ON p.id=rp.permission_id WHERE rp.role_id=r.id ORDER BY p.code))::text AS PermissionsJson,
+                   NULL::int AS MemberCount,NULL::int AS PendingInvitationCount,r.has_usage_history AS HasUsageHistory
+            FROM Security.roles r WHERE r.tenant_id=@TenantId AND r.id=@Id AND r.template_code IS NULL AND r.name<>'Owner' FOR UPDATE
+            """,args,tx);
+        if (row is null) return RoleStateResult.Invalid;
+        if (row.HasUsageHistory != false || await c.ExecuteScalarAsync<bool>("""
+            SELECT EXISTS(SELECT 1 FROM Security.tenant_users WHERE tenant_id=@TenantId AND role_id=@Id)
+                OR EXISTS(SELECT 1 FROM Security.tenant_user_additional_roles WHERE tenant_id=@TenantId AND role_id=@Id)
+                OR EXISTS(SELECT 1 FROM Security.user_invitations WHERE tenant_id=@TenantId AND role_id=@Id)
+            """,args,tx)) return RoleStateResult.InUse;
+        var original=ToRoleDetail(row);
+        var deleted=await c.ExecuteAsync("DELETE FROM Security.roles WHERE tenant_id=@TenantId AND id=@Id AND template_code IS NULL AND name<>'Owner' AND NOT has_usage_history",args,tx);
+        if (deleted!=1) return RoleStateResult.InUse;
+        await c.ExecuteAsync("""
+            INSERT INTO Security.audit_logs(tenant_id,user_id,action_id,entity_name,entity_id,old_values)
+            VALUES(@TenantId,@Actor,@Action,'Role',@Id,CAST(@Before AS jsonb))
+            """,new { TenantId=tenantId,Actor=actor,Id=roleId,Action=AuditActions.Delete,
+                Before=JsonSerializer.Serialize(new { original.Name,original.Description,original.Permissions,original.IsActive }) },tx);
+        tx.Commit(); return RoleStateResult.Updated;
+    }
+
     public async Task<RoleStateResult> SetRoleStateAsync(Guid tenantId, Guid actor, Guid roleId, bool active)
     {
         using var c = await factory.CreateConnectionAsync(); using var tx = c.BeginTransaction();

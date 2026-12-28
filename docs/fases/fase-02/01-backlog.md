@@ -59,3 +59,5 @@ Plantillas Excel (.xlsx) de una hoja con cabecera por celda, ancho de columnas y
 Ciclo de vida de perfiles personalizados, archivo protegido y múltiples roles por usuario sin duplicar plazas. Ver [permisos operativos](03-permisos-operativos.md). Validación de CI y prueba local pendientes del cierre de este cambio; sin adelantar permisos de módulos aún no implementados.
 
 **Simplificación del RBAC (0023):** se retira el perfil transitorio de administrador de consulta introducido por 0014. Reasignación conservadora a Consulta, revocación y auditoría; no se modifican las migraciones ya aplicadas ni los perfiles personalizados. Ver [permisos operativos](03-permisos-operativos.md).
+
+**Mejora de UX y ciclo de vida (0024):** editor/confirmación en diálogo, duplicado con nombre sugerido único, recuentos de asociaciones, eliminación física solo de perfiles personalizados sin rastro de uso, archivo para el resto. Registro permanente de uso y validación transaccional; ver [permisos operativos](03-permisos-operativos.md).

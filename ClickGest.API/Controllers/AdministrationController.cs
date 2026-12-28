@@ -43,6 +43,18 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
         };
     }
 
+    [HttpDelete("roles/{id:guid}"), Authorize(Policy = PermissionCodes.RolesManage)]
+    public async Task<IActionResult> DeleteRole(Guid id)
+    {
+        if (!Manager) return Forbid();
+        return await store.DeleteRoleAsync(tenant.TenantId, tenant.UserId, id) switch
+        {
+            RoleStateResult.Updated => NoContent(),
+            RoleStateResult.InUse => Conflict(new ProblemDetails { Title = "El rol tiene uso actual o histórico. Reasigna sus usuarios y archívalo en lugar de eliminarlo." }),
+            _ => NotFound()
+        };
+    }
+
     [HttpPost("roles"), Authorize(Policy = PermissionCodes.RolesManage)]
     public async Task<IActionResult> CreateRole(CreateRoleRequest request)
     {
