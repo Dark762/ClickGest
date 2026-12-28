@@ -1,3 +1,4 @@
+using ClickGest.Application.Common;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -25,14 +26,12 @@ public static class CatalogCsv
         var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            using var parser=new TextFieldParser(new StringReader(csv.TrimStart('\uFEFF')));
-            parser.SetDelimiters(";");parser.HasFieldsEnclosedInQuotes=true;parser.TrimWhiteSpace=false;
-            var header=parser.ReadFields();
-            if(header is null||!header.SequenceEqual(Header.Split(';'),StringComparer.OrdinalIgnoreCase))return new(hash,[],["Usa la plantilla con las siete columnas en orden."]);
+            using var parser=ImportCsvDialect.Open(csv,Header,out var lineOffset);
+            if(parser is null)return new(hash,[],["Usa la plantilla con las columnas en orden."]);
             while(!parser.EndOfData)
             {
                 if(rows.Count>=MaxRows){errors.Add("Máximo 500 productos por importación.");break;}
-                int line=(int)parser.LineNumber;
+                int line=(int)parser.LineNumber+lineOffset;
                 var fields=parser.ReadFields();
                 if(fields is null||fields.Length!=7){rows.Add(new(line,null,null,null,null,null,null,true,["Se requieren siete columnas."]));continue;}
                 string? Clean(string value)=>string.IsNullOrWhiteSpace(value)?null:value.Trim();
@@ -40,7 +39,7 @@ public static class CatalogCsv
                 var rowErrors=new List<string>();
                 bool priceOk=TryDecimal(fields[4],out var price);
                 bool taxOk=TryDecimal(fields[5],out var tax);
-                bool activeOk=bool.TryParse(fields[6].Trim(),out var active);
+                bool activeOk=ImportCsvDialect.TryState(fields[6],out var active);
                 if(!priceOk||!taxOk||!activeOk||!CatalogValidation.Product(new(name,sku,null,unit,price,tax,active))||(cat?.Length??0)>100)
                     rowErrors.Add("Nombre, unidad, precio, impuesto o estado no válido.");
                 if(sku is not null&&!seen.Add(sku))rowErrors.Add("SKU repetido en el archivo.");

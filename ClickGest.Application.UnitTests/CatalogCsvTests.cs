@@ -17,4 +17,22 @@ public sealed class CatalogCsvTests
         Assert.True(CatalogCsv.Parse(CatalogCsv.Header+"\nAgua;;;unit;1;10;true").CanConfirm);
         Assert.Equal("\"'=1+1\"",CatalogCsv.Cell("=1+1"));
     }
+    [Theory]
+    [InlineData("Nombre,SKU,Categoria,Unidad,Precio,Impuesto,Activo\nAgua,00021,,unit,1.25,10,Sí")]
+    [InlineData("sep=;\r\nNombre;SKU;Categoria;Unidad;Precio;Impuesto;Activo\r\nAgua;00021;;unit;1,25;10;Verdadero")]
+    [InlineData("sep=,\nNombre,SKU,Categoria,Unidad,Precio,Impuesto,Activo\nAgua,00021,,unit,1.25,10,1")]
+    public void AlternateSeparatorsAndExcelStatesAreAccepted(string csv)
+    {
+        var preview=CatalogCsv.Parse(csv);
+        Assert.True(preview.CanConfirm);
+        var row=Assert.Single(preview.Rows);
+        Assert.Equal("00021",row.Sku);
+        Assert.Equal(1.25m,row.Price);
+        Assert.True(row.IsActive);
+    }
+    [Fact]
+    public void IncorrectSeparatorDirectiveIsRejected()
+    {
+        Assert.False(CatalogCsv.Parse("sep=,\n"+CatalogCsv.Header+"\nAgua;;;unit;1;10;true").CanConfirm);
+    }
 }

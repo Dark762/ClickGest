@@ -8,7 +8,7 @@
 <PageTitle>Importar @Title | ClickGest</PageTitle>
 <main class="cg-team cg-catalog">
     <nav class="cg-team-breadcrumb"><a href="@($"/parties/{Kind}")"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> @Title</a><span>/</span><span>Importar</span></nav>
-    <header class="cg-team-hero"><div class="cg-team-hero-icon"><MudIcon Icon="@Icons.Material.Filled.ImportExport" Size="Size.Large" /></div><div class="cg-team-hero-copy"><h1>Importar @Title.ToLowerInvariant()</h1><p>Registra fichas desde un archivo CSV.</p></div></header>
+    <header class="cg-team-hero"><div class="cg-team-hero-icon"><MudIcon Icon="@Icons.Material.Filled.ImportExport" Size="Size.Large" /></div><div class="cg-team-hero-copy"><h1>Importar @Title.ToLowerInvariant()</h1><p>Registra fichas desde Excel o CSV.</p></div></header>
     @if (!CanManage || !SameIdentity){<MudAlert Severity="Severity.Warning" Class="mt-4">No tienes permiso para importar fichas.</MudAlert>}
     else
     {
@@ -18,10 +18,14 @@
         @if(CanManage)
         {
             <section class="cg-catalog-panel mt-4">
-                <div class="cg-catalog-heading"><h2>Nuevas fichas</h2><a class="cg-catalog-secondary cg-catalog-link" href="@DataUrl(Template)" download="clickgest-plantilla-contactos.csv">Descargar plantilla</a></div>
-                <p class="cg-catalog-muted">Hasta 500 fichas por archivo (512 KB). Separa columnas con punto y coma. Solo el nombre y el estado (true o false) son obligatorios; el documento y los contactos son opcionales. Usa el código de tipo de documento de ClickGest. Solo altas; no se sobrescriben fichas existentes.</p>
-                <InputFile OnChange="ReadFile" accept=".csv,text/csv" disabled="@busy" />
-                <div class="cg-catalog-form"><label>Contenido CSV<textarea rows="5" @bind="csv" @bind:after="Invalidate" disabled="@busy"></textarea></label></div>
+                <div class="cg-catalog-heading"><h2>Nuevas fichas</h2><div class="cg-catalog-actions">
+                    @if(templateUrl is not null){<a class="cg-catalog-primary cg-catalog-link" href="@templateUrl" download="@($"clickgest-plantilla-{Title.ToLowerInvariant()}.xlsx")"><MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Small" /> Plantilla Excel</a>}
+                    else{<button class="cg-catalog-secondary" type="button" disabled="@templateBusy" @onclick="LoadTemplate">Preparar Excel</button>}
+                    <a class="cg-catalog-secondary cg-catalog-link" href="@DataUrl(Template)" download="@($"clickgest-plantilla-{Title.ToLowerInvariant()}.csv")">Plantilla CSV</a>
+                </div></div>
+                <p class="cg-catalog-muted">Descarga la plantilla Excel, completa una fila por ficha y sube el mismo archivo. También se aceptan CSV separados por coma o punto y coma. Máximo 500 fichas (512 KB). Nombre y estado (Sí o No) obligatorios. Documento y contacto opcionales; usa el código de tipo de documento de ClickGest. Solo altas.</p>
+                <InputFile OnChange="ReadFile" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled="@busy" />
+                <details class="mt-2"><summary>Pegar o revisar contenido CSV (opcional)</summary><div class="cg-catalog-form"><label>Contenido CSV<textarea rows="5" @bind="csv" @bind:after="Invalidate" disabled="@busy"></textarea></label></div></details>
                 <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-cancel" @onclick="Clear" disabled="@busy">Limpiar</button><button type="button" class="cg-catalog-primary" disabled="@(busy||string.IsNullOrWhiteSpace(csv))" @onclick="Preview">Revisar archivo</button></div>
             </section>
             @if(preview is { } p)
@@ -39,18 +43,21 @@
     }
 </main>
 @code {
-    private const string Template="Nombre;TipoDocumento;Documento;Contacto;Correo;Telefono;Direccion;Activo\r\n";
+    private const string Template="sep=;\r\nNombre;TipoDocumento;Documento;Contacto;Correo;Telefono;Direccion;Activo\r\n";
     [Parameter] public string Kind {get;set;}="";
     private string? loadedKind;
     private string Title=>Kind=="clients"?"Clientes":"Proveedores";
     private string Root=>$"api/tenant/parties/{Kind}";
-    protected override void OnParametersSet(){if(Kind!=loadedKind){loadedKind=Kind;Clear();}}
+    protected override async Task OnParametersSetAsync(){if(Kind!=loadedKind){loadedKind=Kind;Clear();templateUrl=null;await LoadTemplate();}}
     private sealed record PartyInput(string? Name,string? DocumentTypeId,string? TaxId,string? ContactName,string? Email,string? Phone,string? Address,bool IsActive);
     private sealed record ImportLine(int Row,PartyInput? Input,string[] Errors);
     private sealed record ImportPreview(string Hash,ImportLine[] Rows,string[] Errors,bool CanConfirm);
     private sealed record ImportResult(ImportPreview Preview,int Created,bool Replayed);
     private Guid userId,tenantId,confirmationId;
-    private bool disposed,busy;
+    private bool disposed,busy,templateBusy;
+    private string? templateUrl;
+    private sealed record WorkbookResult(string Csv);
+    private sealed record WorkbookProblem(string? Title);
     private string csv="";
     private string? error,notice;
     private ImportPreview? preview;
@@ -62,11 +69,51 @@
     private static string DataUrl(string value)=>"data:text/csv;charset=utf-8;base64,"+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("\uFEFF"+value));
     private void Invalidate(){preview=null;confirmationId=Guid.Empty;notice=error=null;}
     private void Clear(){csv="";Invalidate();}
+    private async Task LoadTemplate()
+    {
+        if(templateBusy||!SameIdentity||!CanManage)return;
+        templateBusy=true;
+        var requestedRoot=Root;
+        try
+        {
+            using var response=await Session.SendAsync(HttpMethod.Get,requestedRoot+"/template.xlsx",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+            response.EnsureSuccessStatusCode();
+            var bytes=await response.Content.ReadAsByteArrayAsync();
+            if(SameIdentity&&CanManage&&requestedRoot==Root)templateUrl="data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,"+Convert.ToBase64String(bytes);
+        }
+        catch{if(SameIdentity&&requestedRoot==Root)error="No se pudo preparar la plantilla Excel. Puedes descargar la CSV.";}
+        finally{templateBusy=false;}
+    }
     private async Task ReadFile(InputFileChangeEventArgs e)
     {
-        if(busy||!SameIdentity||!CanManage)return;busy=true;Clear();var requestedKind=Kind;
-        try{await using var stream=e.File.OpenReadStream(512*1024);using var reader=new StreamReader(stream);var contents=await reader.ReadToEndAsync();if(SameIdentity&&CanManage&&requestedKind==Kind)csv=contents;}
-        catch{if(SameIdentity)error="El archivo no se pudo abrir o supera 512 KB.";}
+        if(busy||!SameIdentity||!CanManage)return;busy=true;Clear();var requestedRoot=Root;
+        try
+        {
+            await using var stream=e.File.OpenReadStream(512*1024);
+            string? contents;
+            if(e.File.Name.EndsWith(".xlsx",StringComparison.OrdinalIgnoreCase))
+            {
+                using var buffer=new MemoryStream();await stream.CopyToAsync(buffer);
+                using var response=await Session.SendAsync(HttpMethod.Post,requestedRoot+"/import/workbook",new {Workbook=buffer.ToArray()},expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+                if(!response.IsSuccessStatusCode)
+                {
+                    if(SameIdentity&&CanManage&&requestedRoot==Root)
+                    {
+                        string? detail=null;try{detail=(await response.Content.ReadFromJsonAsync<WorkbookProblem>())?.Title;}catch{}
+                        error=detail??"No se pudo revisar el Excel.";
+                    }
+                    return;
+                }
+                contents=(await response.Content.ReadFromJsonAsync<WorkbookResult>())?.Csv;
+            }
+            else if(e.File.Name.EndsWith(".csv",StringComparison.OrdinalIgnoreCase))
+            {
+                using var reader=new StreamReader(stream);contents=await reader.ReadToEndAsync();
+            }
+            else {if(SameIdentity&&requestedRoot==Root)error="Selecciona un archivo CSV o Excel (.xlsx).";return;}
+            if(SameIdentity&&CanManage&&requestedRoot==Root)csv=contents??"";
+        }
+        catch{if(SameIdentity&&requestedRoot==Root)error="El archivo no se pudo abrir o supera 512 KB.";}
         finally{busy=false;}
     }
     private async Task Preview()

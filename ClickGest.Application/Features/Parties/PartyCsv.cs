@@ -1,3 +1,4 @@
+using ClickGest.Application.Common;
 using ClickGest.Application.Features.Catalog;
 using System.Security.Cryptography;
 using System.Text;
@@ -22,16 +23,15 @@ public static class PartyCsv
         var seen=new HashSet<(string?,string)>();
         try
         {
-            using var parser=new TextFieldParser(new StringReader(csv.TrimStart('\uFEFF')));
-            parser.SetDelimiters(";");parser.HasFieldsEnclosedInQuotes=true;parser.TrimWhiteSpace=false;
-            if(parser.ReadFields() is not { } header||!header.SequenceEqual(Header.Split(';'),StringComparer.OrdinalIgnoreCase))return new(hash,[],["Usa la plantilla con las ocho columnas en orden."]);
+            using var parser=ImportCsvDialect.Open(csv,Header,out var lineOffset);
+            if(parser is null)return new(hash,[],["Usa la plantilla con las columnas en orden."]);
             while(!parser.EndOfData)
             {
                 if(rows.Count>=CatalogCsv.MaxRows){errors.Add("Máximo 500 fichas por importación.");break;}
-                int line=(int)parser.LineNumber;var f=parser.ReadFields();
+                int line=(int)parser.LineNumber+lineOffset;var f=parser.ReadFields();
                 if(f is null||f.Length!=8){rows.Add(new(line,null,["Se requieren ocho columnas."]));continue;}
                 string? Clean(string value)=>string.IsNullOrWhiteSpace(value)?null:value.Trim();
-                bool activeOk=bool.TryParse(f[7].Trim(),out var active);
+                bool activeOk=ImportCsvDialect.TryState(f[7],out var active);
                 var input=new PartyInput(Clean(f[0]),Clean(f[1]),Clean(f[2]),Clean(f[3]),Clean(f[4]),Clean(f[5]),Clean(f[6]),active);
                 var issues=new List<string>();
                 if(!activeOk||!PartyValidation.IsValid(input)||f.Any(x=>x.Contains('\0')))issues.Add("Revisa nombre, documento, correo, longitud y estado.");

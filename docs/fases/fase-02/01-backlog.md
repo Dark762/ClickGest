@@ -45,3 +45,6 @@ Importación de altas de clientes comerciales y proveedores con tipo/documento o
 
 ## Entrega 2.1-A5 — spike inicial de lectura temporal
 Lectura de última consulta de catálogo en memoria MAUI, con tiempo acotado y sin escritura o almacenamiento privado persistente. Vista web local de la última página de productos bajo evento offline, sin recarga ni persistencia, independiente del circuito. La aceptación requiere ensayos en plataformas reales y resolver límites de reconexión y reapertura. Véase [estrategia offline](04-estrategia-offline.md).
+
+## Mejora de plantillas de importación 2.1-D
+Plantillas Excel (.xlsx) de una hoja con cabecera por celda, ancho de columnas y valores de referencia como texto, para productos, clientes y proveedores. El archivo puede subirse directamente: conversión acotada a CSV en API y posterior previsualización, confirmación y validación transaccional existentes. CSV compatible con coma, punto y coma, tabulador y directiva opcional sep=; de Excel; estados Sí/No, Verdadero/Falso y formatos booleanos anteriores. No se evalúan fórmulas, ni se abren relaciones externas; se mantienen límites de tamaño y filas. Sin migración ni dependencia externa. Verificación de apertura/descarga en Excel y MAUI pendiente de prueba local.
