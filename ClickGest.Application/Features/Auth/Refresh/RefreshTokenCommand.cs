@@ -107,7 +107,7 @@ namespace ClickGest.Application.Features.Auth.Refresh
 
             Guid roleId = membership.RoleId.Value;
             IReadOnlyList<string> permissions =
-                billingOnly ? Array.Empty<string>() : await _uow.Roles.GetPermissionCodesAsync(membership.TenantId, roleId);
+                billingOnly ? Array.Empty<string>() : await _uow.Roles.GetMemberPermissionCodesAsync(membership.TenantId, user.Id);
 
             Guid newSessionId = Guid.NewGuid();
             RefreshTokenSecret refresh = _tokens.CreateRefreshToken(now);
