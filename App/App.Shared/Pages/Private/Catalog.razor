@@ -47,8 +47,8 @@
 
         @if (productEditor && CanManage)
         {
-            <section class="cg-catalog-panel" aria-label="Formulario de producto">
-                <div class="cg-catalog-heading"><h2>@(productId is null?"Nuevo producto":"Editar producto")</h2><button class="cg-catalog-secondary" type="button" @onclick="CloseEditor" disabled="@busy">Cancelar</button></div>
+            <section class="cg-catalog-panel cg-catalog-editor" aria-label="Formulario de producto">
+                <div class="cg-catalog-heading cg-catalog-editor-heading"><span class="cg-catalog-editor-icon" aria-hidden="true"><MudIcon Icon="@(productId is null ? Icons.Material.Filled.Add : Icons.Material.Filled.Edit)" /></span><h2>@(productId is null?"Nuevo producto":"Editar producto")</h2></div>
                 <form @onsubmit="SaveProduct" @onsubmit:preventDefault>
                     <div class="cg-catalog-form">
                         <label>Nombre del producto<input @bind="name" required maxlength="200" placeholder="Ej. Aceite de oliva 1 L" /></label>
@@ -59,32 +59,38 @@
                         <label>Tipo de impuesto (%)<input type="number" min="0" max="100" step="0.01" @bind="tax" required /></label>
                     </div>
                     <p class="cg-catalog-muted">El stock se gestionará desde inventario, no desde este formulario.</p>
-                    <button class="cg-catalog-primary" type="submit" disabled="@busy">Guardar producto</button>
+                    <div class="cg-catalog-editor-actions">
+                        <button class="cg-catalog-cancel" type="button" @onclick="CloseEditor" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /> Cancelar</button>
+                        <button class="cg-catalog-primary" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" /> Guardar producto</button>
+                    </div>
                 </form>
             </section>
         }
         @if (categoryEditor && CanManage)
         {
-            <section class="cg-catalog-panel" aria-label="Formulario de categoría">
-                <div class="cg-catalog-heading"><h2>@(categoryId is null?"Nueva categoría":"Editar categoría")</h2><button type="button" class="cg-catalog-secondary" @onclick="CloseEditor" disabled="@busy">Cancelar</button></div>
+            <section class="cg-catalog-panel cg-catalog-editor" aria-label="Formulario de categoría">
+                <div class="cg-catalog-heading cg-catalog-editor-heading"><span class="cg-catalog-editor-icon" aria-hidden="true"><MudIcon Icon="@(categoryId is null ? Icons.Material.Filled.Add : Icons.Material.Filled.Edit)" /></span><h2>@(categoryId is null?"Nueva categoría":"Editar categoría")</h2></div>
                 <form @onsubmit="SaveCategory" @onsubmit:preventDefault>
                     <div class="cg-catalog-form"><label>Nombre de la categoría<input required maxlength="100" @bind="categoryName" placeholder="Ej. Bebidas" /></label></div>
-                    <button class="cg-catalog-primary" type="submit" disabled="@busy">Guardar categoría</button>
+                    <div class="cg-catalog-editor-actions">
+                        <button class="cg-catalog-cancel" type="button" @onclick="CloseEditor" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /> Cancelar</button>
+                        <button class="cg-catalog-primary" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" /> Guardar categoría</button>
+                    </div>
                 </form>
             </section>
         }
         @if (pendingProduct is { } product && CanManage)
         {
-            <section class="cg-catalog-panel" role="alert">
+            <section class="cg-catalog-panel cg-catalog-confirm" role="alert">
                 <h2>@(product.IsActive?"Archivar producto":"Reactivar producto")</h2><p>@product.Name · @(product.IsActive?"Se conservará su historial y seguirá ocupando una plaza.":"Volverá a aparecer entre los productos activos.")</p>
-                <div class="cg-catalog-actions"><button type="button" class="cg-catalog-primary" @onclick="ChangeProductState" disabled="@busy">Confirmar</button><button type="button" class="cg-catalog-secondary" @onclick="CloseEditor" disabled="@busy">Cancelar</button></div>
+                <div class="cg-catalog-actions"><button type="button" class="cg-catalog-primary" @onclick="ChangeProductState" disabled="@busy">Confirmar</button><button type="button" class="cg-catalog-cancel" @onclick="CloseEditor" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /> Cancelar</button></div>
             </section>
         }
         @if (pendingCategory is { } cat && CanManage)
         {
-            <section class="cg-catalog-panel" role="alert">
+            <section class="cg-catalog-panel cg-catalog-confirm" role="alert">
                 <h2>@(cat.IsActive?"Archivar categoría":"Reactivar categoría")</h2><p>@cat.Name · @(cat.IsActive?"No debe contener productos activos.":"Podrás seleccionarla al editar productos.")</p>
-                <div class="cg-catalog-actions"><button type="button" class="cg-catalog-primary" @onclick="ChangeCategoryState" disabled="@busy">Confirmar</button><button type="button" class="cg-catalog-secondary" @onclick="CloseEditor" disabled="@busy">Cancelar</button></div>
+                <div class="cg-catalog-actions"><button type="button" class="cg-catalog-primary" @onclick="ChangeCategoryState" disabled="@busy">Confirmar</button><button type="button" class="cg-catalog-cancel" @onclick="CloseEditor" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /> Cancelar</button></div>
             </section>
         }
 
@@ -112,7 +118,7 @@
                     <form class="cg-catalog-filters" @onsubmit="Search" @onsubmit:preventDefault>
                         <label>Buscar<input @bind="search" maxlength="200" placeholder="Nombre o SKU" /></label>
                         <label>Estado<select @bind="state"><option value="all">Todos</option><option value="active">Activos</option><option value="archived">Archivados</option></select></label>
-                        <button class="cg-catalog-secondary" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" /> Buscar</button>
+                        <button class="cg-catalog-primary cg-catalog-search" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" /> Buscar</button>
                     </form>
                     @if(listing.Products.Length==0)
                     {
