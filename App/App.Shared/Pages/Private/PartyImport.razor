@@ -1,0 +1,94 @@
+@page "/parties/{Kind}/transfer"
+@layout WorkspaceLayout
+@attribute [Authorize]
+@implements IDisposable
+@using Microsoft.AspNetCore.Components.Forms
+@inject AuthSession Session
+
+<PageTitle>Importar @Title | ClickGest</PageTitle>
+<main class="cg-team cg-catalog">
+    <nav class="cg-team-breadcrumb"><a href="@($"/parties/{Kind}")"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> @Title</a><span>/</span><span>Importar</span></nav>
+    <header class="cg-team-hero"><div class="cg-team-hero-icon"><MudIcon Icon="@Icons.Material.Filled.ImportExport" Size="Size.Large" /></div><div class="cg-team-hero-copy"><h1>Importar @Title.ToLowerInvariant()</h1><p>Registra fichas desde un archivo CSV.</p></div></header>
+    @if (!CanManage || !SameIdentity){<MudAlert Severity="Severity.Warning" Class="mt-4">No tienes permiso para importar fichas.</MudAlert>}
+    else
+    {
+        @if(error is not null){<MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert>}
+        @if(notice is not null){<MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert>}
+        @if(busy){<MudProgressLinear Indeterminate="true" Class="mt-4" />}
+        @if(CanManage)
+        {
+            <section class="cg-catalog-panel mt-4">
+                <div class="cg-catalog-heading"><h2>Nuevas fichas</h2><a class="cg-catalog-secondary cg-catalog-link" href="@DataUrl(Template)" download="clickgest-plantilla-contactos.csv">Descargar plantilla</a></div>
+                <p class="cg-catalog-muted">Hasta 500 fichas por archivo (512 KB). Separa columnas con punto y coma. Solo el nombre y el estado (true o false) son obligatorios; el documento y los contactos son opcionales. Usa el código de tipo de documento de ClickGest. Solo altas; no se sobrescriben fichas existentes.</p>
+                <InputFile OnChange="ReadFile" accept=".csv,text/csv" disabled="@busy" />
+                <div class="cg-catalog-form"><label>Contenido CSV<textarea rows="5" @bind="csv" @bind:after="Invalidate" disabled="@busy"></textarea></label></div>
+                <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-cancel" @onclick="Clear" disabled="@busy">Limpiar</button><button type="button" class="cg-catalog-primary" disabled="@(busy||string.IsNullOrWhiteSpace(csv))" @onclick="Preview">Revisar archivo</button></div>
+            </section>
+            @if(preview is { } p)
+            {
+                <section class="cg-catalog-panel cg-catalog-editor">
+                    <div class="cg-catalog-heading"><h2>Previsualización: @p.Rows.Length filas</h2></div>
+                    @foreach(var message in p.Errors){<MudAlert Severity="Severity.Warning">@message</MudAlert>}
+                    <div class="cg-catalog-table"><table><thead><tr><th>Fila</th><th>Nombre</th><th>Documento</th><th>Correo</th><th>Resultado</th></tr></thead><tbody>
+                        @foreach(var row in p.Rows){<tr><td>@row.Row</td><td><strong>@row.Input?.Name</strong></td><td>@row.Input?.DocumentTypeId @row.Input?.TaxId</td><td>@row.Input?.Email</td><td>@(row.Errors.Length==0?"Válida":string.Join(" · ",row.Errors))</td></tr>}
+                    </tbody></table></div>
+                    <div class="cg-catalog-editor-actions"><button class="cg-catalog-primary" type="button" disabled="@(busy||!p.CanConfirm)" @onclick="Confirm">Confirmar alta de @p.Rows.Length fichas</button></div>
+                </section>
+            }
+        }
+    }
+</main>
+@code {
+    private const string Template="Nombre;TipoDocumento;Documento;Contacto;Correo;Telefono;Direccion;Activo\r\n";
+    [Parameter] public string Kind {get;set;}="";
+    private string? loadedKind;
+    private string Title=>Kind=="clients"?"Clientes":"Proveedores";
+    private string Root=>$"api/tenant/parties/{Kind}";
+    protected override void OnParametersSet(){if(Kind!=loadedKind){loadedKind=Kind;Clear();}}
+    private sealed record PartyInput(string? Name,string? DocumentTypeId,string? TaxId,string? ContactName,string? Email,string? Phone,string? Address,bool IsActive);
+    private sealed record ImportLine(int Row,PartyInput? Input,string[] Errors);
+    private sealed record ImportPreview(string Hash,ImportLine[] Rows,string[] Errors,bool CanConfirm);
+    private sealed record ImportResult(ImportPreview Preview,int Created,bool Replayed);
+    private Guid userId,tenantId,confirmationId;
+    private bool disposed,busy;
+    private string csv="";
+    private string? error,notice;
+    private ImportPreview? preview;
+    private bool SameIdentity=>!disposed&&userId!=Guid.Empty&&tenantId!=Guid.Empty&&Session.User?.Id==userId&&Session.Tenant?.Id==tenantId;
+    private bool CanRead=>Kind is ("clients" or "suppliers")&&!Session.IsPlatformSession&&!Session.IsBillingOnly&&Session.Has(Kind+".read");
+    private bool CanManage=>CanRead&&Session.Has(Kind+".manage");
+    protected override void OnInitialized(){userId=Session.User?.Id??Guid.Empty;tenantId=Session.Tenant?.Id??Guid.Empty;Session.AuthenticationStateChanged+=SessionChanged;}
+    private void SessionChanged(Task<AuthenticationState> stateChange)=>_ = InvokeAsync(()=>{if(!SameIdentity||!CanRead){Clear();}else if(!CanManage)Clear();StateHasChanged();});
+    private static string DataUrl(string value)=>"data:text/csv;charset=utf-8;base64,"+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("\uFEFF"+value));
+    private void Invalidate(){preview=null;confirmationId=Guid.Empty;notice=error=null;}
+    private void Clear(){csv="";Invalidate();}
+    private async Task ReadFile(InputFileChangeEventArgs e)
+    {
+        if(busy||!SameIdentity||!CanManage)return;busy=true;Clear();var requestedKind=Kind;
+        try{await using var stream=e.File.OpenReadStream(512*1024);using var reader=new StreamReader(stream);var contents=await reader.ReadToEndAsync();if(SameIdentity&&CanManage&&requestedKind==Kind)csv=contents;}
+        catch{if(SameIdentity)error="El archivo no se pudo abrir o supera 512 KB.";}
+        finally{busy=false;}
+    }
+    private async Task Preview()
+    {
+        if(busy||!SameIdentity||!CanManage)return;busy=true;Invalidate();var requestedKind=Kind;
+        try{using var response=await Session.SendAsync(HttpMethod.Post,Root+"/import/preview",new {Csv=csv},expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);response.EnsureSuccessStatusCode();var loaded=await response.Content.ReadFromJsonAsync<ImportPreview>();if(SameIdentity&&CanManage&&requestedKind==Kind){preview=loaded;confirmationId=Guid.NewGuid();}}
+        catch{if(SameIdentity)error="No se pudo revisar el archivo.";}
+        finally{busy=false;}
+    }
+    private async Task Confirm()
+    {
+        if(busy||!SameIdentity||!CanManage||preview?.CanConfirm!=true||confirmationId==Guid.Empty)return;
+        busy=true;error=notice=null;var requestedKind=Kind;
+        try{
+            using var response=await Session.SendAsync(HttpMethod.Post,Root+"/import/confirm",new {Csv=csv,ConfirmationId=confirmationId,PreviewHash=preview.Hash},expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+            var result=await response.Content.ReadFromJsonAsync<ImportResult>();
+            if(!SameIdentity||!CanManage||requestedKind!=Kind)return;
+            if(response.IsSuccessStatusCode&&result is not null){Clear();notice=$"{result.Created} fichas registradas.";}
+            else if(result is not null){preview=result.Preview;error="No se registró ninguna ficha. Revisa las incidencias.";}
+            else error="No se pudo confirmar. Reintenta con la misma confirmación.";
+        }catch{if(SameIdentity)error="No se pudo confirmar el resultado. Reintenta con el mismo archivo y confirmación; no se duplicará la operación.";}
+        finally{busy=false;}
+    }
+    public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;Clear();}
+}

@@ -23,6 +23,24 @@ public sealed class PartiesController(ITenantContext tenant,IPartyStore store):C
     public Task<IActionResult> CreateSupplier(PartyInput input)=>Save(PartyKind.Suppliers,null,input);
     [HttpPut("suppliers/{id:guid}"),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.SuppliersManage)]
     public Task<IActionResult> UpdateSupplier(Guid id,PartyInput input)=>Save(PartyKind.Suppliers,id,input);
+    [HttpPost("clients/import/preview"),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.ClientsManage),RequestSizeLimit(4*1024*1024)]
+    public Task<IActionResult> PreviewClients(PartyImportRequest input)=>Preview(PartyKind.Clients,input);
+    [HttpPost("clients/import/confirm"),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.ClientsManage),RequestSizeLimit(4*1024*1024)]
+    public Task<IActionResult> ConfirmClients(PartyImportRequest input)=>Confirm(PartyKind.Clients,input);
+    [HttpPost("suppliers/import/preview"),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.SuppliersManage),RequestSizeLimit(4*1024*1024)]
+    public Task<IActionResult> PreviewSuppliers(PartyImportRequest input)=>Preview(PartyKind.Suppliers,input);
+    [HttpPost("suppliers/import/confirm"),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.SuppliersManage),RequestSizeLimit(4*1024*1024)]
+    public Task<IActionResult> ConfirmSuppliers(PartyImportRequest input)=>Confirm(PartyKind.Suppliers,input);
+    private async Task<IActionResult> Preview(PartyKind kind,PartyImportRequest input)
+    {
+        var preview=await store.PreviewAsync(kind,tenant.TenantId,tenant.UserId,input.Csv);
+        return preview is null?Forbid():Ok(preview);
+    }
+    private async Task<IActionResult> Confirm(PartyKind kind,PartyImportRequest input)
+    {
+        var result=await store.ConfirmAsync(kind,tenant.TenantId,tenant.UserId,input);
+        return result is null?Forbid():result.Created==0?Conflict(result):Ok(result);
+    }
     private async Task<IActionResult> List(PartyKind kind,string? search,string state,int offset,int limit)
     {
         if(offset<0||offset>1000000||limit<1||limit>100||state is not ("all" or "active" or "archived")||(search?.Length??0)>200)return BadRequest();

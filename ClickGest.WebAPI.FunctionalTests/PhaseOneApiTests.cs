@@ -1071,6 +1071,28 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     }
     private sealed record CsvPreview(string Hash,bool CanConfirm);
 
+    [Fact]
+    public async Task CommercialImportIsAtomicAndIdempotentByDirectory()
+    {
+        await using var factory=Factory();using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"PCSV-A","pcsv-a@example.com",credential);
+        using var owner=factory.CreateClient();Authenticate(owner,await Login(anon,"pcsv-a@example.com",credential));
+        const string root="/api/tenant/parties/";
+        const string header="Nombre;TipoDocumento;Documento;Contacto;Correo;Telefono;Direccion;Activo\n";
+        string csv=header+"Empresa;;X123;;;;;true\nSin documento;;;;;;;true";
+        var preview=await (await owner.PostAsJsonAsync(root+"clients/import/preview",new {Csv=csv})).Content.ReadFromJsonAsync<CsvPreview>();
+        Assert.True(preview!.CanConfirm);
+        var confirmation=new {Csv=csv,ConfirmationId=Guid.NewGuid(),PreviewHash=preview.Hash};
+        Assert.Equal(HttpStatusCode.OK,(await owner.PostAsJsonAsync(root+"clients/import/confirm",confirmation)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await owner.PostAsJsonAsync(root+"clients/import/confirm",confirmation)).StatusCode);
+        Assert.Equal(2,(await owner.GetFromJsonAsync<PartyTestPage>(root+"clients"))!.Total);
+        Assert.Equal(HttpStatusCode.OK,(await owner.PostAsJsonAsync(root+"suppliers/import/confirm",confirmation)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"clients/import/confirm",new {Csv=csv,ConfirmationId=Guid.NewGuid(),PreviewHash=preview.Hash})).StatusCode);
+        Assert.Equal(2,(await owner.GetFromJsonAsync<PartyTestPage>(root+"clients"))!.Total);
+        Assert.Equal(2,(await owner.GetFromJsonAsync<PartyTestPage>(root+"suppliers"))!.Total);
+    }
+
     private sealed record CatalogCreated(Guid Id);
     private sealed record CatalogTestProduct(Guid Id,string? Sku,decimal? TaxPercentage);
     private sealed record CatalogTestPage(CatalogTestProduct[] Products,int Total,int Used,int? Limit);

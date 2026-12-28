@@ -1,3 +1,4 @@
+using System.Data;
 using ClickGest.Application.Features.Parties;
 using ClickGest.Shared.Abstractions;
 using Dapper;
@@ -24,18 +25,62 @@ public sealed class PartyStore(IDbConnectionFactory factory):IPartyStore
         var types=(await c.QueryAsync<DocumentType>("SELECT id AS Id,description AS Description FROM Management.document_types ORDER BY description,id")).ToArray();
         return new(rows,types,total);
     }
-    private static string? Clean(string? value)=>string.IsNullOrWhiteSpace(value)?null:value.Trim();
-    public async Task<PartyResult> SaveAsync(PartyKind kind,Guid tenantId,Guid actor,Guid? id,PartyInput input)
+    private static async Task<PartyImportPreview> ValidateImport(IDbConnection c,IDbTransaction tx,PartyKind kind,Guid tenantId,PartyImportPreview parsed)
     {
-        if(!PartyValidation.IsValid(input))return new(PartyIssue.Invalid);
+        if(!parsed.CanConfirm)return parsed;
+        var (table,_,_,_)=Map(kind);
+        var types=(await c.QueryAsync<string>("SELECT id FROM Management.document_types",transaction:tx)).ToHashSet(StringComparer.Ordinal);
+        var rows=new List<PartyImportLine>();
+        foreach(var row in parsed.Rows)
+        {
+            var input=row.Input!;var errors=row.Errors.ToList();
+            if(input.DocumentTypeId is not null&&!types.Contains(input.DocumentTypeId))errors.Add("Tipo de documento no disponible.");
+            if(input.TaxId is not null&&await c.ExecuteScalarAsync<bool>($"SELECT EXISTS(SELECT 1 FROM {table} WHERE tenant_id=@TenantId AND lower(btrim(tax_id))=lower(@TaxId) AND document_type_id IS NOT DISTINCT FROM @DocumentTypeId)",new {TenantId=tenantId,input.TaxId,input.DocumentTypeId},tx))
+                errors.Add("Documento ya registrado en este directorio.");
+            rows.Add(row with {Errors=errors.ToArray()});
+        }
+        return parsed with {Rows=rows.ToArray()};
+    }
+    public async Task<PartyImportPreview?> PreviewAsync(PartyKind kind,Guid tenantId,Guid actor,string? csv)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        if(!await LockAndAuthorize(c,tx,tenantId,actor,Map(kind).Permission))return null;
+        return await ValidateImport(c,tx,kind,tenantId,PartyCsv.Parse(csv));
+    }
+    private sealed record Receipt(Guid ActorId,string Hash,int Count);
+    public async Task<PartyImportResult?> ConfirmAsync(PartyKind kind,Guid tenantId,Guid actor,PartyImportRequest input)
+    {
         var (table,name,entity,permission)=Map(kind);
-        using var c=await factory.CreateConnectionAsync();
-        using var tx=c.BeginTransaction();
-        var args=new {TenantId=tenantId,Actor=actor,Id=id??Guid.NewGuid(),Name=input.Name!.Trim(),DocumentTypeId=Clean(input.DocumentTypeId),
-            TaxId=Clean(input.TaxId),ContactName=Clean(input.ContactName),Email=Clean(input.Email),Phone=Clean(input.Phone),Address=Clean(input.Address),
-            input.IsActive,input.Version,Read=permission+".read",Manage=permission+".manage"};
-        if(await c.ExecuteScalarAsync<Guid?>("SELECT c.id FROM Management.customers c JOIN Management.tenants t ON t.customer_id=c.id WHERE t.id=@TenantId FOR UPDATE OF c",args,tx) is null)return new(PartyIssue.Unavailable);
-        if(await c.ExecuteScalarAsync<Guid?>("SELECT id FROM Management.tenants WHERE id=@TenantId FOR UPDATE",args,tx) is null)return new(PartyIssue.Unavailable);
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        if(!await LockAndAuthorize(c,tx,tenantId,actor,permission))return null;
+        var parsed=PartyCsv.Parse(input.Csv);
+        if(input.ConfirmationId is null||input.ConfirmationId==Guid.Empty||parsed.Hash!=input.PreviewHash)return new(parsed with {Errors=["La confirmación no coincide con la previsualización."]},0);
+        var args=new {TenantId=tenantId,Directory=permission,ConfirmationId=input.ConfirmationId,Actor=actor};
+        var receipt=await c.QuerySingleOrDefaultAsync<Receipt>("SELECT actor_id AS ActorId,payload_hash AS Hash,created_count AS Count FROM Management.party_imports WHERE tenant_id=@TenantId AND directory=@Directory AND confirmation_id=@ConfirmationId",args,tx);
+        if(receipt is not null)return receipt.ActorId==actor&&receipt.Hash==parsed.Hash?new(parsed,receipt.Count,true):new(parsed with {Errors=["Identificador de confirmación ya utilizado."]},0);
+        var preview=await ValidateImport(c,tx,kind,tenantId,parsed);
+        if(!preview.CanConfirm)return new(preview,0);
+        foreach(var row in preview.Rows)
+        {
+            var x=row.Input!;var id=Guid.NewGuid();
+            // The common tenant lock prevents concurrent application writes.
+            // Recheck each document against inserted rows using database collation.
+            if(x.TaxId is not null&&await c.ExecuteScalarAsync<bool>($"SELECT EXISTS(SELECT 1 FROM {table} WHERE tenant_id=@TenantId AND lower(btrim(tax_id))=lower(@TaxId) AND document_type_id IS NOT DISTINCT FROM @DocumentTypeId)",new {TenantId=tenantId,x.TaxId,x.DocumentTypeId},tx))
+                return new(preview with {Errors=[$"Documento repetido en fila {row.Row}. No se registró ninguna ficha."]},0);
+            await c.ExecuteAsync($"INSERT INTO {table}(id,tenant_id,{name},document_type_id,tax_id,contact_name,email,phone,address,is_active) VALUES(@Id,@TenantId,@Name,@DocumentTypeId,@TaxId,@ContactName,@Email,@Phone,@Address,@IsActive)",
+                new {Id=id,TenantId=tenantId,x.Name,x.DocumentTypeId,x.TaxId,x.ContactName,x.Email,x.Phone,x.Address,x.IsActive},tx);
+            await c.ExecuteAsync("INSERT INTO Security.audit_logs(tenant_id,user_id,action_id,entity_name,entity_id) VALUES(@TenantId,@Actor,'CREATE',@Entity,@Id)",new {TenantId=tenantId,Actor=actor,Entity=entity,Id=id},tx);
+        }
+        await c.ExecuteAsync("INSERT INTO Management.party_imports(tenant_id,directory,confirmation_id,actor_id,payload_hash,created_count) VALUES(@TenantId,@Directory,@ConfirmationId,@Actor,@Hash,@Count)",
+            new {TenantId=tenantId,args.Directory,args.ConfirmationId,Actor=actor,parsed.Hash,Count=preview.Rows.Length},tx);
+        tx.Commit();return new(preview,preview.Rows.Length);
+    }
+    private static string? Clean(string? value)=>string.IsNullOrWhiteSpace(value)?null:value.Trim();
+    private static async Task<bool> LockAndAuthorize(IDbConnection c,IDbTransaction tx,Guid tenantId,Guid actor,string permission)
+    {
+        var args=new {TenantId=tenantId,Actor=actor,Read=permission+".read",Manage=permission+".manage"};
+        if(await c.ExecuteScalarAsync<Guid?>("SELECT c.id FROM Management.customers c JOIN Management.tenants t ON t.customer_id=c.id WHERE t.id=@TenantId FOR UPDATE OF c",args,tx) is null)return false;
+        if(await c.ExecuteScalarAsync<Guid?>("SELECT id FROM Management.tenants WHERE id=@TenantId FOR UPDATE",args,tx) is null)return false;
         if(!await c.ExecuteScalarAsync<bool>("""
             SELECT EXISTS(SELECT 1 FROM Security.tenant_users m
             JOIN Security.users u ON u.id=m.user_id AND u.is_active
@@ -47,7 +92,19 @@ public sealed class PartyStore(IDbConnectionFactory factory):IPartyStore
             AND ((c.status_id='trialing' AND c.trial_end_date>now()) OR (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now())))
             AND (SELECT count(DISTINCT p.code) FROM Security.role_permissions rp JOIN Security.permissions p ON p.id=rp.permission_id
                WHERE rp.role_id=r.id AND p.is_active AND p.code IN (@Read,@Manage))=2)
-            """,args,tx))return new(PartyIssue.Unavailable);
+            """,args,tx))return false;
+        return true;
+    }
+    public async Task<PartyResult> SaveAsync(PartyKind kind,Guid tenantId,Guid actor,Guid? id,PartyInput input)
+    {
+        if(!PartyValidation.IsValid(input))return new(PartyIssue.Invalid);
+        var (table,name,entity,permission)=Map(kind);
+        using var c=await factory.CreateConnectionAsync();
+        using var tx=c.BeginTransaction();
+        var args=new {TenantId=tenantId,Actor=actor,Id=id??Guid.NewGuid(),Name=input.Name!.Trim(),DocumentTypeId=Clean(input.DocumentTypeId),
+            TaxId=Clean(input.TaxId),ContactName=Clean(input.ContactName),Email=Clean(input.Email),Phone=Clean(input.Phone),Address=Clean(input.Address),
+            input.IsActive,input.Version,Read=permission+".read",Manage=permission+".manage"};
+        if(!await LockAndAuthorize(c,tx,tenantId,actor,permission))return new(PartyIssue.Unavailable);
         if(id.HasValue)
         {
             var version=await c.ExecuteScalarAsync<long?>($"SELECT version FROM {table} WHERE id=@Id AND tenant_id=@TenantId",args,tx);

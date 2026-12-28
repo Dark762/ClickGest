@@ -14,4 +14,12 @@ public sealed class PartyValidationTests
         Assert.False(PartyValidation.IsValid(input with {Email="no es correo"}));
         Assert.True(PartyValidation.IsValid(input with {DocumentTypeId="NIE",TaxId="X1234567L",Email="ventas@example.com"}));
     }
+    [Fact]
+    public void ImportsOptionalDocumentsAndRejectsDuplicateDocuments()
+    {
+        Assert.True(PartyCsv.Parse(PartyCsv.Header+"\nEmpresa;;;;;;;true").CanConfirm);
+        var duplicate=PartyCsv.Parse(PartyCsv.Header+"\nEmpresa;NIE;X123;;;;;true\nOtra;NIE;x123;;;;;true");
+        Assert.False(duplicate.CanConfirm);
+        Assert.NotEmpty(duplicate.Rows[1].Errors);
+    }
 }
