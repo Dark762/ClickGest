@@ -19,11 +19,11 @@
         {
             <section class="cg-catalog-panel mt-4">
                 <div class="cg-catalog-heading"><h2>Importar productos</h2><div class="cg-catalog-actions">
-                    @if(templateUrl is not null){<a class="cg-catalog-primary cg-catalog-link" href="@templateUrl" download="clickgest-plantilla-productos.xlsx"><MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Small" /> Plantilla Excel</a>}
+                    @if(templateUrl is not null){<a class="cg-catalog-primary cg-catalog-link" href="@templateUrl" download="clickgest-plantilla-productos.xlsx"><MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Small" /> Plantilla Excel</a><button type="button" class="cg-catalog-secondary" disabled="@templateBusy" @onclick="LoadTemplate">Actualizar listas</button>}
                     else{<button class="cg-catalog-secondary" type="button" disabled="@templateBusy" @onclick="LoadTemplate">Preparar Excel</button>}
                     <a class="cg-catalog-secondary cg-catalog-link" href="@DataUrl(Template)" download="clickgest-plantilla-productos.csv">Plantilla CSV</a>
                 </div></div>
-                <p class="cg-catalog-muted">Descarga la plantilla Excel, completa una fila por producto y sube el mismo archivo. También se aceptan CSV separados por coma o punto y coma. Máximo 500 productos (512 KB). Usa una categoría existente o déjala vacía. Unidad: unit, box, pack, kg, l, m. Activo: Sí o No. Solo altas; no se sobrescriben los SKU existentes.</p>
+                <p class="cg-catalog-muted">Descarga la plantilla Excel, completa una fila por producto y sube el mismo archivo. También se aceptan CSV separados por coma o punto y coma. Máximo 500 productos (512 KB). Selecciona la categoría y la unidad en los desplegables. Deja la categoría vacía si no corresponde. Descarga una plantilla actualizada cuando cambien tus categorías. Activo: Sí o No. Solo altas; no se sobrescriben los SKU existentes.</p>
                 <InputFile OnChange="ReadFile" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled="@busy" />
                 <details class="mt-2"><summary>Pegar o revisar contenido CSV (opcional)</summary><div class="cg-catalog-form"><label>Contenido CSV<textarea rows="5" @bind="csv" @bind:after="Invalidate" disabled="@busy"></textarea></label></div></details>
                 <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-cancel" @onclick="Clear" disabled="@busy">Limpiar</button><button type="button" class="cg-catalog-primary" disabled="@(busy||string.IsNullOrWhiteSpace(csv))" @onclick="Preview">Revisar archivo</button></div>
@@ -33,8 +33,12 @@
                 <section class="cg-catalog-panel cg-catalog-editor">
                     <div class="cg-catalog-heading"><h2>Previsualización: @p.Rows.Length filas</h2></div>
                     @foreach(var message in p.Errors){<MudAlert Severity="Severity.Warning">@message</MudAlert>}
+                    @if(p.UncategorizedCount>0)
+                    {
+                        <MudAlert Severity="Severity.Info" Class="mb-3">@(p.UncategorizedCount==1?"1 producto se registrará sin categoría.":$"{p.UncategorizedCount} productos se registrarán sin categoría.") Puedes asignarles una categoría más adelante. Esto no bloquea la importación.</MudAlert>
+                    }
                     <div class="cg-catalog-table"><table><thead><tr><th>Fila</th><th>Nombre / SKU</th><th>Categoría</th><th>Precio</th><th>Impuesto</th><th>Resultado</th></tr></thead><tbody>
-                        @foreach(var row in p.Rows){<tr><td>@row.Row</td><td><strong>@row.Name</strong><small>@row.Sku</small></td><td>@row.Category</td><td>@row.Price</td><td>@row.Tax</td><td>@(row.Errors.Length==0?"Válida":string.Join(" · ",row.Errors))</td></tr>}
+                        @foreach(var row in p.Rows){<tr><td>@row.Row</td><td><strong>@row.Name</strong><small>@row.Sku</small></td><td>@(row.Category??"Sin categoría")</td><td>@row.Price</td><td>@row.Tax</td><td>@(row.Errors.Length==0?"Válida":string.Join(" · ",row.Errors))</td></tr>}
                     </tbody></table></div>
                     <div class="cg-catalog-editor-actions"><button class="cg-catalog-primary" type="button" disabled="@(busy||!p.CanConfirm)" @onclick="Confirm">Confirmar alta de @p.Rows.Length productos</button></div>
                 </section>
@@ -52,7 +56,7 @@
     private const string Template="sep=;\r\nNombre;SKU;Categoria;Unidad;Precio;Impuesto;Activo\r\n";
     private const string Root="api/tenant/catalog";
     private sealed record ImportLine(int Row,string? Name,string? Sku,string? Category,string? UnitCode,decimal? Price,decimal? Tax,bool IsActive,string[] Errors);
-    private sealed record ImportPreview(string Hash,ImportLine[] Rows,string[] Errors,bool CanConfirm);
+    private sealed record ImportPreview(string Hash,ImportLine[] Rows,string[] Errors,bool CanConfirm,int UncategorizedCount);
     private sealed record ImportResult(ImportPreview Preview,int Created,bool Replayed);
     private Guid userId,tenantId,confirmationId;
     private bool disposed,busy,templateBusy;
@@ -133,7 +137,7 @@
             using var response=await Session.SendAsync(HttpMethod.Post,Root+"/import/confirm",new {Csv=csv,ConfirmationId=confirmationId,PreviewHash=preview.Hash},expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
             var result=await response.Content.ReadFromJsonAsync<ImportResult>();
             if(!SameIdentity||!CanManage)return;
-            if(response.IsSuccessStatusCode&&result is not null){Clear();notice=$"{result.Created} productos registrados.";}
+            if(response.IsSuccessStatusCode&&result is not null){Clear();notice=$"{result.Created} productos registrados."+(result.Preview.UncategorizedCount>0?$" Sin categoría: {result.Preview.UncategorizedCount}.":"");}
             else if(result is not null){preview=result.Preview;error="No se registró ningún producto. Revisa las incidencias.";}
             else error="No se pudo confirmar. Reintenta con la misma confirmación.";
         }catch{if(SameIdentity)error="No se pudo confirmar el resultado. Reintenta con el mismo archivo y confirmación; no se duplicará la operación.";}
