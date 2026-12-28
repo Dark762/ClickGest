@@ -23,6 +23,19 @@ public sealed class PartiesController(ITenantContext tenant,IPartyStore store):C
     public Task<IActionResult> CreateSupplier(PartyInput input)=>Save(PartyKind.Suppliers,null,input);
     [HttpPut("suppliers/{id:guid}"),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.SuppliersManage)]
     public Task<IActionResult> UpdateSupplier(Guid id,PartyInput input)=>Save(PartyKind.Suppliers,id,input);
+    [HttpGet("clients/template.xlsx"),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.ClientsManage)]
+    public IActionResult ClientTemplate()=>File(ImportWorkbook.Template(PartyCsv.Header,false),ImportWorkbook.Mime,"clickgest-plantilla-clientes.xlsx");
+    [HttpGet("suppliers/template.xlsx"),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.SuppliersManage)]
+    public IActionResult SupplierTemplate()=>File(ImportWorkbook.Template(PartyCsv.Header,false),ImportWorkbook.Mime,"clickgest-plantilla-proveedores.xlsx");
+    [HttpPost("clients/import/workbook"),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.ClientsManage),RequestSizeLimit(1024*1024)]
+    public IActionResult ClientWorkbook(ImportWorkbookRequest input)=>Workbook(input);
+    [HttpPost("suppliers/import/workbook"),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.SuppliersManage),RequestSizeLimit(1024*1024)]
+    public IActionResult SupplierWorkbook(ImportWorkbookRequest input)=>Workbook(input);
+    private IActionResult Workbook(ImportWorkbookRequest input)
+    {
+        try{return Ok(new {Csv=ImportWorkbook.ToCsv(input.Workbook,PartyCsv.Header)});}
+        catch(InvalidDataException ex){return BadRequest(new ProblemDetails{Title=ex.Message});}
+    }
     [HttpPost("clients/import/preview"),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.ClientsManage),RequestSizeLimit(4*1024*1024)]
     public Task<IActionResult> PreviewClients(PartyImportRequest input)=>Preview(PartyKind.Clients,input);
     [HttpPost("clients/import/confirm"),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.ClientsManage),RequestSizeLimit(4*1024*1024)]
