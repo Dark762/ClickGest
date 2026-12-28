@@ -40,11 +40,19 @@ public static class CatalogValidation
         decimal.Round(rate,2) == rate && input.CategoryId != Guid.Empty;
 }
 
+public sealed record CatalogExportPreview(ProductRow[] Products,CategoryRow[] Categories,int Total,int Active,int Uncategorized,int Matching,string Hash)
+{
+    public const int Limit=5000;
+    public bool TooMany=>Matching>Limit;
+}
+public sealed record CatalogExportRequest(string? Search,string? State,string? Category,string? Format,string? PreviewHash,Guid[]? Ids);
+
 public interface ICatalogStore
 {
     Task<CatalogPage> ListAsync(Guid tenantId, string search, string state, int offset, int limit);
     Task<CatalogImportPreview?> PreviewImportAsync(Guid tenantId,Guid actor,string? csv);
     Task<CatalogImportResult?> ConfirmImportAsync(Guid tenantId,Guid actor,CatalogImportRequest input);
+    Task<CatalogExportPreview> ExportPreviewAsync(Guid tenantId,string search,string state,Guid? categoryId,bool uncategorized);
     Task<string?> ExportAsync(Guid tenantId,string search,string state);
     Task<CatalogResult> SaveCategoryAsync(Guid tenantId, Guid actor, Guid? id, CategoryInput input);
     Task<CatalogResult> SaveProductAsync(Guid tenantId, Guid actor, Guid? id, ProductInput input);
