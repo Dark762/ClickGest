@@ -29,11 +29,17 @@
         }
         @if (busy) { <MudProgressLinear Indeterminate="true" Class="mt-4" /> }
         <div class="cg-operations-toolbar">
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy || pending is not null)" OnClick="Reload">Actualizar</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy || pending is not null)" OnClick="RefreshWorkspace">Actualizar</MudButton>
         </div>
         @if (Area=="inventory")
         {
-            @if (CanReceive)
+            <div class="cg-team-tabs cg-inventory-tabs" aria-label="Secciones de inventario">
+                @InventoryTab("products","Existencias",Icons.Material.Filled.Inventory2)
+                @if(CanReceive){@InventoryTab("receipts","Recepciones",Icons.Material.Filled.LocalShipping)}
+                @InventoryTab("lots","Lotes y caducidad",Icons.Material.Filled.Event)
+                @InventoryTab("movements","Movimientos",Icons.Material.Filled.History)
+            </div>
+            @if (inventoryTab=="receipts" && CanReceive)
             {
                 <section class="cg-team-panel">
                     <div class="cg-team-panel-head"><div><h2>Recepcionar mercancía</h2><p>Introduce una entrada por producto, presentación y lote.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" /></span></div>
@@ -53,15 +59,15 @@
                     }
                 </section>
             }
-            @if (inventory is { } stock)
+            @if (inventoryTab=="products" && inventory is { } stock)
             {
                 <section class="cg-team-panel">
                     <div class="cg-team-panel-head"><div><h2>@stock.Warehouse</h2><p>@stock.Total productos · cantidades en unidad base</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span></div>
-                    <div class="cg-operations-toolbar"><input aria-label="Buscar producto" placeholder="Nombre o referencia" @bind="search" disabled="@Locked" /><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Locked" StartIcon="@Icons.Material.Filled.Search" OnClick="Search">Buscar</MudButton></div>
+                    @GridSearch(stockGrid,"Nombre o referencia del producto")
                     <div class="cg-team-table-wrap"><table class="cg-team-table cg-stock-table">
                         <thead><tr><th>Producto / unidad</th><th>Existencia</th><th>Reservada</th><th>Disponible</th><th>Control de lotes</th>@if(CanManage){<th>Acciones</th>}</tr></thead>
                         <tbody>
-                        @foreach(var p in stock.Products)
+                        @foreach(var p in stock.Rows)
                         {
                             <tr @key="p.Id" class="@(settingsProduct?.Id==p.Id?"cg-stock-selected":null)">
                                 <td data-label="Producto">
@@ -127,17 +133,22 @@
                         }
                         </tbody>
                     </table></div>
-                    @Pagination(stock.Total)
+                    @Pagination(stockGrid,stock.Total)
                 </section>
+            }
+            @if(inventoryTab=="lots" && lots is { } lotPage)
+            {
                 <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>Lotes de los productos mostrados</h2><p>Disponibilidad sujeta a reservas, bloqueo y vencimiento (hasta 1.000 lotes).</p></div></div>
+                    <div class="cg-team-panel-head"><div><h2>Lotes y caducidad</h2><p>@lotPage.Total lotes · disponibilidad sujeta a reservas, bloqueo y vencimiento.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Event" /></span></div>
+                    @GridSearch(lotGrid,"Producto, referencia o lote")
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Lote</th><th>Caducidad</th><th>Existencia</th><th>Reservada</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
-                        @foreach(var lot in stock.Lots)
+                        @foreach(var lot in lotPage.Rows)
                         {
                             <tr @key="lot.Id"><td data-label="Producto">@lot.ProductName</td><td data-label="Lote">@(lot.LotCode.Length==0?"Sin lote":lot.LotCode)</td><td data-label="Caducidad">@lot.ExpiresOn?.ToString("dd/MM/yyyy")</td><td data-label="Existencia">@Q(lot.OnHand)</td><td data-label="Reservada">@Q(lot.Reserved)</td><td data-label="Estado"><span class="cg-team-pill @(lot.Blocked?"cg-team-pill-ended":"cg-team-pill-good")">@(lot.Blocked?"Bloqueado":"Sin bloqueo")</span></td>
                             <td data-label="Acción">@if(CanManage){<MudButton Size="Size.Small" Color="Color.Primary" Disabled="@Locked" OnClick="@(()=>EditLot(lot))">Gestionar</MudButton>}</td></tr>
                         }
                     </tbody></table></div>
+                    @Pagination(lotGrid,lotPage.Total)
                     @if(editLot is { } el)
                     {
                         <div class="cg-team-inline-form"><div><h3>@el.ProductName · @el.LotCode</h3><div class="cg-operations-fields"><label>Ajuste (+ entrada / − salida)<input type="number" step="0.000001" @bind="adjustment" disabled="@Locked" /></label><label>Motivo obligatorio<input maxlength="250" @bind="adjustReason" disabled="@Locked" /></label></div></div>
@@ -146,10 +157,15 @@
                         </div>
                     }
                 </section>
-                <section class="cg-team-panel"><div class="cg-team-panel-head"><div><h2>Últimos movimientos</h2><p>Hasta 100 registros de los productos mostrados.</p></div></div>
+            }
+            @if(inventoryTab=="movements" && movements is { } movementPage)
+            {
+                <section class="cg-team-panel"><div class="cg-team-panel-head"><div><h2>Historial de movimientos</h2><p>@movementPage.Total movimientos · más recientes primero.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.History" /></span></div>
+                    @GridSearch(movementGrid,"Producto, referencia o lote")
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Fecha UTC</th><th>Producto</th><th>Lote</th><th>Tipo</th><th>Cantidad</th><th>Motivo</th></tr></thead><tbody>
-                        @foreach(var m in stock.Movements){<tr @key="m.Id"><td data-label="Fecha">@m.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td><td data-label="Producto">@m.ProductName</td><td data-label="Lote">@m.LotCode</td><td data-label="Tipo">@MovementLabel(m.Kind)</td><td data-label="Cantidad">@Q(m.Quantity)</td><td data-label="Motivo">@m.Reason</td></tr>}
+                        @foreach(var m in movementPage.Rows){<tr @key="m.Id"><td data-label="Fecha">@m.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td><td data-label="Producto">@m.ProductName</td><td data-label="Lote">@m.LotCode</td><td data-label="Tipo">@MovementLabel(m.Kind)</td><td data-label="Cantidad">@Q(m.Quantity)</td><td data-label="Motivo">@m.Reason</td></tr>}
                     </tbody></table></div>
+                    @Pagination(movementGrid,movementPage.Total)
                 </section>
             }
         }
@@ -174,8 +190,9 @@
                         @if(draftLines.Count>0)
                         {
                             <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto / formato</th><th>Cantidad</th><th>Precio orientativo</th><th>Dto. / RE</th><th>Acción</th></tr></thead><tbody>
-                                @foreach(var l in draftLines){<tr @key="l.Id"><td data-label="Producto">@l.Name</td><td data-label="Cantidad">@Q(l.Input.Quantity)</td><td data-label="Precio">@Euros(l.Price)</td><td data-label="Descuento / RE">@Q(l.Input.Discount)% / @Q(l.Input.SurchargeRate)%</td><td><MudButton Color="Color.Error" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>draftLines.Remove(l))">Quitar</MudButton></td></tr>}
+                                @foreach(var l in Visible(draftLines,draftGrid)){<tr @key="l.Id"><td data-label="Producto">@l.Name</td><td data-label="Cantidad">@Q(l.Input.Quantity)</td><td data-label="Precio">@Euros(l.Price)</td><td data-label="Descuento / RE">@Q(l.Input.Discount)% / @Q(l.Input.SurchargeRate)%</td><td><MudButton Color="Color.Error" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveDraft(l))">Quitar</MudButton></td></tr>}
                             </tbody></table></div>
+                    @Pagination(draftGrid,draftLines.Count)
                             <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="cg-team-primary" Disabled="@(Locked||partyId==Guid.Empty)" OnClick="CreateOrder">Confirmar y reservar</MudButton>
                         }
                     }
@@ -187,7 +204,7 @@
                     <div class="cg-team-panel-head"><div><h2>Pedidos</h2><p>@orders.Total registrados</p></div></div>
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Cliente</th><th>Fecha UTC</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
                     @foreach(var o in orders.Rows){<tr @key="o.Id"><td data-label="Cliente">@o.ClientName</td><td data-label="Fecha">@o.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td><td data-label="Estado"><span class="cg-team-pill">@OrderLabel(o.Status)</span></td><td><MudButton Color="Color.Primary" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>OpenOrder(o.Id))">Ver pedido</MudButton></td></tr>}
-                    </tbody></table></div>@Pagination(orders.Total)
+                    </tbody></table></div>@Pagination(orderGrid,orders.Total)
                 </section>
             }
             @if(order is { } detail)
@@ -195,13 +212,16 @@
                 <section class="cg-team-panel">
                     <div class="cg-team-panel-head"><div><h2>Pedido de @detail.Order.ClientName</h2><p>@OrderLabel(detail.Order.Status) · @detail.Order.Id</p></div><MudButton Disabled="@Locked" OnClick="@(()=>order=null)">Cerrar</MudButton></div>
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Pedido</th><th>Entregado</th><th>Lotes reservados</th><th>Entregar ahora</th></tr></thead><tbody>
-                        @foreach(var l in detail.Lines)
+                        @foreach(var l in Visible(detail.Lines,orderLineGrid))
                         {
                             <tr @key="l.Id"><td data-label="Producto">@l.ProductName<div class="cg-team-muted">@(l.PresentationName??UnitLabel(l.UnitCode)) · @Euros(l.Price)</div></td><td data-label="Pedido">@Q(l.Quantity)</td><td data-label="Entregado">@Q(l.Delivered)</td><td data-label="Lotes">@string.Join(" · ",detail.Allocations.Where(a=>a.LineId==l.Id).Select(a=>$"{(a.LotCode.Length==0?"Sin lote":a.LotCode)}: {Q(a.Reserved)}"))</td><td data-label="Entregar">
                                 @if(CanDeliver && detail.Order.Status is "PREPARED" or "PARTIAL"){<input type="number" aria-label="Cantidad a entregar" step="0.000001" min="0" max="@(l.Quantity-l.Delivered)" value="@deliverQuantities.GetValueOrDefault(l.Id).ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="@(e=>SetDelivery(l.Id,e.Value?.ToString()))" disabled="@Locked" />}
                             </td></tr>
                         }
                     </tbody></table></div>
+                    @Pagination(orderLineGrid,detail.Lines.Length)
+                    @if(CanDeliver && (detail.Order.Status is "PREPARED" or "PARTIAL") && detail.Lines.Length>orderLineGrid.Size)
+                    {<p class="cg-team-muted">La confirmación incluye las cantidades de todas las páginas del pedido.</p>}
                     <div class="cg-team-actions">
                         @if(CanManage&&detail.Order.Status=="RESERVED"){<MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Locked" OnClick="Prepare">Confirmar preparación</MudButton>}
                         @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Locked" OnClick="Deliver">Confirmar entrega y albarán</MudButton>}
@@ -218,7 +238,7 @@
                 <section class="cg-team-panel"><div class="cg-team-panel-head"><div><h2>Albaranes comerciales</h2><p>Documentos no fiscales. @docs.Total registrados.</p></div></div>
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Documento</th><th>Cliente</th><th>Fecha UTC</th><th>Total</th><th>Acciones</th></tr></thead><tbody>
                         @foreach(var d in docs.Rows){<tr @key="d.Id"><td data-label="Documento"><strong>@Reference(d)</strong></td><td data-label="Cliente">@d.ReceiverName</td><td data-label="Fecha">@d.IssuedAt.ToString("dd/MM/yyyy HH:mm")</td><td data-label="Total">@Euros(d.Total)</td><td><div class="cg-team-actions"><MudButton Color="Color.Primary" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>OpenDocument(d.Id))">Ver detalle</MudButton><MudButton Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Download" Disabled="@Locked" OnClick="@(()=>DownloadPdf(d))">PDF</MudButton></div></td></tr>}
-                    </tbody></table></div>@Pagination(docs.Total)
+                    </tbody></table></div>@Pagination(documentGrid,docs.Total)
                 </section>
             }
             @if(document is { } doc)
@@ -227,8 +247,9 @@
                     <div class="cg-team-panel-head"><div><h2>@Reference(doc.Document)</h2><p>Albarán de entrega / Documento comercial no fiscal</p></div><MudButton Disabled="@Locked" OnClick="CloseDocument">Cerrar</MudButton></div>
                     <div class="cg-operations-fields"><div><strong>Emisor</strong><p>@doc.Document.IssuerName · @doc.Document.IssuerTaxId</p><p>@doc.Document.IssuerAddress</p></div><div><strong>Receptor</strong><p>@doc.Document.ReceiverName · @doc.Document.ReceiverTaxId</p><p>@doc.Document.ReceiverAddress</p></div></div>
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Cantidad</th><th>Lotes</th><th>Base</th><th>IVA / RE</th><th>Total</th></tr></thead><tbody>
-                        @foreach(var l in doc.Lines){<tr @key="l.Id"><td data-label="Producto">@l.ProductName <div class="cg-team-muted">@l.Sku</div></td><td data-label="Cantidad">@Q(l.Quantity) @(l.PresentationName??UnitLabel(l.UnitCode))</td><td data-label="Lotes">@string.Join(" · ",doc.Lots.Where(x=>x.DocumentLineId==l.Id).Select(x=>$"{x.LotCode} {Q(x.BaseQuantity)} {x.ExpiresOn:dd/MM/yyyy}"))</td><td data-label="Base">@Euros(l.Net)</td><td data-label="IVA / RE">@Euros(l.Tax) / @Euros(l.Surcharge)</td><td data-label="Total">@Euros(l.Total)</td></tr>}
+                        @foreach(var l in Visible(doc.Lines,documentLineGrid)){<tr @key="l.Id"><td data-label="Producto">@l.ProductName <div class="cg-team-muted">@l.Sku</div></td><td data-label="Cantidad">@Q(l.Quantity) @(l.PresentationName??UnitLabel(l.UnitCode))</td><td data-label="Lotes">@string.Join(" · ",doc.Lots.Where(x=>x.DocumentLineId==l.Id).Select(x=>$"{x.LotCode} {Q(x.BaseQuantity)} {x.ExpiresOn:dd/MM/yyyy}"))</td><td data-label="Base">@Euros(l.Net)</td><td data-label="IVA / RE">@Euros(l.Tax) / @Euros(l.Surcharge)</td><td data-label="Total">@Euros(l.Total)</td></tr>}
                     </tbody></table></div>
+                    @Pagination(documentLineGrid,doc.Lines.Length)
                     <div class="cg-operations-totals"><span>Base <strong>@Euros(doc.Document.Net)</strong></span><span>IVA <strong>@Euros(doc.Document.Tax)</strong></span><span>Recargo <strong>@Euros(doc.Document.Surcharge)</strong></span><span>Total <strong>@Euros(doc.Document.Total)</strong></span></div>
                     @if(CanDeliver && doc.Document.OriginalId is null && (collection is null||!collection.Returned&&collection.Collected==0))
                     {
@@ -249,6 +270,7 @@
                         <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Fecha UTC</th><th>Medio</th><th>Referencia</th><th>Importe</th></tr></thead><tbody>
                             @foreach(var p in paymentStatus.Payments){<tr @key="p.Id"><td data-label="Fecha">@p.CollectedAt.ToString("dd/MM/yyyy HH:mm")</td><td data-label="Medio">@PaymentLabel(p.Method)</td><td data-label="Referencia">@p.Reference</td><td data-label="Importe">@Euros(p.Amount)</td></tr>}
                         </tbody></table></div>
+                        @Pagination(paymentGrid,paymentStatus.TotalPayments)
                     </section>
                 }
             }
@@ -279,13 +301,27 @@
     private Guid userId,tenantId;
     private bool disposed,busy,requireLot,requireExpiry,confirmCancel,confirmReturn;
     private string? previousArea,error,notice;
-    private string search="",optionSearch="",lotCode="",reason="",adjustReason="",method="CASH",paymentReference="",reportStatus="all";
-    private int offset,optionOffset;
+    private string inventoryTab="products",optionSearch="",lotCode="",reason="",adjustReason="",method="CASH",paymentReference="",reportStatus="all";
+    private int optionOffset;
     private Guid partyId,productId,presentationId;
     private decimal quantity=1,discount,surcharge,adjustment,payment;
     private DateTime? expiry;
     private DateTime from=DateTime.Today.AddDays(-30),to=DateTime.Today;
-    private InventoryPage? inventory;
+    private StockPage? inventory;
+    private PagedRows<StockLot>? lots;
+    private PagedRows<StockMovement>? movements;
+    private sealed class GridState(bool local=false)
+    {
+        public int Offset;
+        public int Size=25;
+        public string Search="",AppliedSearch="";
+        public bool Local {get;}=local;
+        public string Query=>$"offset={Offset}&pageSize={Size}&search={Uri.EscapeDataString(AppliedSearch)}";
+        public void Reset(){Offset=0;Search=AppliedSearch="";}
+    }
+    private readonly GridState stockGrid=new(),lotGrid=new(),movementGrid=new(),orderGrid=new(),documentGrid=new(),paymentGrid=new();
+    private readonly GridState draftGrid=new(true),orderLineGrid=new(true),documentLineGrid=new(true);
+    private GridState[] AllGrids=>[stockGrid,lotGrid,movementGrid,orderGrid,documentGrid,paymentGrid,draftGrid,orderLineGrid,documentLineGrid];
     private StockProduct? settingsProduct;
     private StockLot? editLot;
     private OperationOptions? options;
@@ -331,31 +367,44 @@
     protected override async Task OnParametersSetAsync()
     {
         if(previousArea==Area)return;
-        previousArea=Area;offset=optionOffset=0;search=optionSearch="";ClearView();
+        previousArea=Area;inventoryTab="products";optionOffset=0;optionSearch="";foreach(var grid in AllGrids)grid.Reset();ClearView();
         if(!busy&&pending is null)await Reload();
     }
     private void SessionChanged(Task<AuthenticationState> state)=>_=InvokeAsync(()=>{
-        if(!SameIdentity||!CanRead){ClearView();pending=null;error=notice=null;}
+        if(!SameIdentity||!CanRead){ClearView();foreach(var grid in AllGrids)grid.Reset();pending=null;error=notice=null;}
         else
         {
-            if(!CanReceive&&!CanCreateOrder){options=null;draftLines.Clear();}
+            if(!CanReceive&&!CanCreateOrder){options=null;draftLines.Clear();if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
             if(!CanViewCollections)collection=null;
             if(!CanSummary)summary=null;
             if(!CanManage){settingsProduct=null;editLot=null;confirmCancel=false;}
         }
         StateHasChanged();
     });
-    private void ClearView(){inventory=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;discount=surcharge=adjustment=payment=0;lotCode=reason=adjustReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
+    private void ClearView(){inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;discount=surcharge=adjustment=payment=0;lotCode=reason=adjustReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
         using var r=await Session.SendAsync(HttpMethod.Get,Root+"/"+relative,expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
         r.EnsureSuccessStatusCode();return (await r.Content.ReadFromJsonAsync<T>())!;
     }
+    private async Task RefreshWorkspace()
+    {
+        if(Locked)return;
+        if(Area=="orders"&&CanCreateOrder)options=null;
+        await Reload();
+    }
     private async Task Reload()
     {
         if(Locked)return;busy=true;error=null;
-        try{await LoadCurrent();}catch{if(SameIdentity){ClearView();error="No se pudo cargar. Comprueba conexión y permisos; no se confirman operaciones offline.";}}finally{busy=false;}
+        try{await LoadCurrent();}catch{if(SameIdentity){ClearLoadedPage();error="No se pudo cargar. Comprueba conexión y permisos; no se confirman operaciones offline.";}}finally{busy=false;}
+    }
+    private void ClearLoadedPage()
+    {
+        if(Area=="inventory"){inventory=null;lots=null;movements=null;settingsProduct=null;editLot=null;if(inventoryTab=="receipts")options=null;}
+        else if(Area=="orders")orderPage=null;
+        else if(Area=="documents"){docPage=null;collection=null;}
+        else summary=null;
     }
     private async Task LoadCurrent()
     {
@@ -363,21 +412,33 @@
         if(!CanRead)return;
         if(area=="inventory")
         {
-            var result=await Get<InventoryPage>($"inventory?search={Uri.EscapeDataString(search)}&offset={offset}");
-            if(!CanRead||Area!=area)return;inventory=result;
-            if(settingsProduct is { } selected && !result.Products.Any(p=>p.Id==selected.Id))settingsProduct=null;
-            if(CanReceive)await LoadOptionsCore(area);
+            switch(inventoryTab)
+            {
+                case "products":
+                    var stock=await FetchPage<StockPage>(stockGrid,"inventory/products",x=>x.Total);
+                    if(CanRead&&Area==area&&inventoryTab=="products"){inventory=stock;if(settingsProduct is { } selected&&!stock.Rows.Any(p=>p.Id==selected.Id))settingsProduct=null;}
+                    break;
+                case "lots":
+                    var loadedLots=await FetchPage<PagedRows<StockLot>>(lotGrid,"inventory/lots",x=>x.Total);
+                    if(CanRead&&Area==area&&inventoryTab=="lots"){lots=loadedLots;if(editLot is { } selectedLot&&!loadedLots.Rows.Any(p=>p.Id==selectedLot.Id))editLot=null;}
+                    break;
+                case "movements":
+                    var loadedMovements=await FetchPage<PagedRows<StockMovement>>(movementGrid,"inventory/movements",x=>x.Total);
+                    if(CanRead&&Area==area&&inventoryTab=="movements")movements=loadedMovements;
+                    break;
+                case "receipts": if(CanReceive)await LoadOptionsCore(area);break;
+            }
         }
         else if(area=="orders")
         {
-            var result=await Get<OrderPage>($"orders?offset={offset}");
+            var result=await FetchPage<OrderPage>(orderGrid,"orders",x=>x.Total);
             if(!CanRead||Area!=area)return;orderPage=result;
-            if(CanCreateOrder)await LoadOptionsCore(area);
+            if(CanCreateOrder&&options is null)await LoadOptionsCore(area);
         }
         else if(area=="documents")
         {
-            var result=await Get<DocumentPage>($"documents?offset={offset}");
-            if(CanRead&&Area==area)docPage=result;
+            var result=await FetchPage<DocumentPage>(documentGrid,"documents",x=>x.Total);
+            if(CanRead&&Area==area){docPage=result;if(document is { } current&&CanViewCollections)await LoadPayments(current.Document.Id);}
         }
         else if(area=="reports"&&CanSummary)
         {
@@ -385,12 +446,62 @@
             if(CanSummary&&Area==area)summary=result;
         }
     }
-    private async Task Search(){offset=0;await Reload();}
-    private async Task Prev(){offset=Math.Max(0,offset-50);await Reload();}
-    private async Task Next(){offset+=50;await Reload();}
-    private RenderFragment Pagination(int total)=>@<div class="cg-team-role-pagination">
-        <span class="cg-team-muted">@(total==0?"Sin registros":$"{offset+1}–{Math.Min(offset+50,total)} de {total}")</span>
-        <div class="cg-team-actions"><MudButton Size="Size.Small" Color="Color.Primary" Disabled="@(Locked||offset==0)" OnClick="Prev">Anterior</MudButton><MudButton Size="Size.Small" Color="Color.Primary" Disabled="@(Locked||offset+50>=total)" OnClick="Next">Siguiente</MudButton></div>
+    private async Task<T> FetchPage<T>(GridState grid,string path,Func<T,int> count)
+    {
+        var result=await Get<T>($"{path}?{grid.Query}");
+        if(grid.Offset>0&&grid.Offset>=count(result)&&CanRead)
+        {
+            grid.Offset=LastOffset(count(result),grid.Size);
+            result=await Get<T>($"{path}?{grid.Query}");
+        }
+        return result;
+    }
+    private static int LastOffset(int total,int size)=>total<=0?0:(total-1)/size*size;
+    private static IEnumerable<T> Visible<T>(IEnumerable<T> rows,GridState grid)=>rows.Skip(grid.Offset).Take(grid.Size);
+    private async Task SelectInventoryTab(string tab)
+    {
+        if(Locked||inventoryTab==tab||(tab=="receipts"&&!CanReceive))return;
+        inventoryTab=tab;settingsProduct=null;editLot=null;notice=null;
+        await Reload();
+    }
+    private RenderFragment InventoryTab(string key,string label,string icon)=>@<button type="button" class="cg-team-tab @(inventoryTab==key?"cg-team-tab-active":"")" aria-pressed="@(inventoryTab==key?"true":"false")" disabled="@Locked" @onclick="@(()=>SelectInventoryTab(key))"><MudIcon Icon="@icon" Size="Size.Small" /> @label</button>;
+    private async Task ApplySearch(GridState grid)
+    {
+        if(Locked)return;grid.AppliedSearch=grid.Search.Trim();grid.Offset=0;settingsProduct=null;editLot=null;await Reload();
+    }
+    private async Task ClearSearch(GridState grid){grid.Search="";await ApplySearch(grid);}
+    private RenderFragment GridSearch(GridState grid,string placeholder)=>@<div class="cg-operations-toolbar">
+        <input aria-label="@placeholder" placeholder="@placeholder" maxlength="200" @bind="grid.Search" disabled="@Locked" />
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Search" Disabled="@Locked" OnClick="@(()=>ApplySearch(grid))">Buscar</MudButton>
+        @if(grid.Search.Length>0||grid.AppliedSearch.Length>0)
+        {<MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="@(()=>ClearSearch(grid))">Limpiar</MudButton>}
+    </div>;
+    private async Task GoPage(GridState grid,int offset,int total)
+    {
+        if(Locked)return;grid.Offset=Math.Clamp(offset,0,LastOffset(total,grid.Size));
+        if(grid.Local)return;
+        if(grid==paymentGrid){await ReloadPayments();return;}
+        settingsProduct=null;editLot=null;await Reload();
+    }
+    private async Task ChangeSize(GridState grid,ChangeEventArgs e,int total)
+    {
+        if(Locked||!int.TryParse(e.Value?.ToString(),out var size)||size is not (10 or 25 or 50 or 100))return;
+        grid.Size=size;await GoPage(grid,0,total);
+    }
+    private RenderFragment Pagination(GridState grid,int total)=>@<div class="cg-ops-pagination">
+        <div class="cg-ops-page-info">
+            <label>Filas por página <select aria-label="Filas por página" value="@grid.Size" @onchange="@(e=>ChangeSize(grid,e,total))" disabled="@Locked">
+                @foreach(var size in new[]{10,25,50,100}){<option value="@size">@size</option>}
+            </select></label>
+            <span class="cg-team-muted">@(total==0?"Sin registros":$"{grid.Offset+1}–{Math.Min(grid.Offset+grid.Size,total)} de {total}")</span>
+        </div>
+        <div class="cg-ops-page-buttons">
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FirstPage" Disabled="@(Locked||grid.Offset==0)" OnClick="@(()=>GoPage(grid,0,total))" aria-label="Primera página">Primera</MudButton>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ChevronLeft" Disabled="@(Locked||grid.Offset==0)" OnClick="@(()=>GoPage(grid,grid.Offset-grid.Size,total))">Anterior</MudButton>
+            <span class="cg-ops-page-index">Página @(total==0?0:grid.Offset/grid.Size+1) de @(total==0?0:(total-1)/grid.Size+1)</span>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ChevronRight" Disabled="@(Locked||grid.Offset+grid.Size>=total)" OnClick="@(()=>GoPage(grid,grid.Offset+grid.Size,total))">Siguiente</MudButton>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" EndIcon="@Icons.Material.Filled.LastPage" Disabled="@(Locked||grid.Offset+grid.Size>=total)" OnClick="@(()=>GoPage(grid,LastOffset(total,grid.Size),total))" aria-label="Última página">Última</MudButton>
+        </div>
     </div>;
     private RenderFragment OptionSearch()=>@<div class="cg-operations-toolbar">
         <input aria-label="Buscar producto para operación" placeholder="Buscar producto o SKU" @bind="optionSearch" disabled="@Locked" />
@@ -438,7 +549,7 @@
             }
             pending=null;notice=operation.Message;
             var oldOrder=order?.Order.Id;var oldDoc=document?.Document.Id;
-            if(operation.Path=="orders")draftLines.Clear();
+            if(operation.Path=="orders"){draftLines.Clear();draftGrid.Reset();}
             if(operation.Path=="inventory/receipts"){quantity=1;lotCode=reason="";expiry=null;}
             settingsProduct=null;editLot=null;confirmCancel=confirmReturn=false;payment=0;paymentReference="";
             try
@@ -469,12 +580,13 @@
         draftLines.Add(new(Guid.NewGuid(),new OrderLineInput(p.Id,format?.Id,quantity,discount,surcharge),p.Name+(format is null?"":" · "+format.Name),format?.Price??p.Price));
         quantity=1;discount=surcharge=0;
     }
+    private void RemoveDraft(Draft line){draftLines.Remove(line);draftGrid.Offset=Math.Min(draftGrid.Offset,LastOffset(draftLines.Count,draftGrid.Size));}
     private Task CreateOrder()=>Submit("orders",new CreateOrderInput(Guid.NewGuid(),partyId,draftLines.Select(x=>x.Input).ToArray()),"Pedido confirmado y existencias reservadas.");
     private async Task LoadOrderCore(Guid id)
     {
         var loaded=await Get<OrderDetails>($"orders/{id}");
         if(!CanRead||Area!="orders")return;
-        order=loaded;deliverQuantities.Clear();foreach(var l in loaded.Lines)deliverQuantities[l.Id]=l.Quantity-l.Delivered;confirmCancel=false;
+        if(order?.Order.Id!=id)orderLineGrid.Reset();order=loaded;deliverQuantities.Clear();foreach(var l in loaded.Lines)deliverQuantities[l.Id]=l.Quantity-l.Delivered;confirmCancel=false;
     }
     private async Task OpenOrder(Guid id){if(Locked)return;busy=true;try{await LoadOrderCore(id);}catch{order=null;error="No se pudo consultar el pedido.";}finally{busy=false;}}
     private Task Prepare()=>order is { } d?Submit($"orders/{d.Order.Id}/prepare",new OrderActionInput(Guid.NewGuid()),"Pedido preparado."):Task.CompletedTask;
@@ -484,11 +596,24 @@
     private async Task LoadDocumentCore(Guid id)
     {
         var loaded=await Get<DocumentDetails>($"documents/{id}");
-        if(!CanRead||Area!="documents")return;document=loaded;collection=null;confirmReturn=false;
-        if(CanViewCollections){var payments=await Get<CollectionStatus>($"documents/{id}/collections");if(CanViewCollections&&Area=="documents")collection=payments;}
+        if(!CanRead||Area!="documents")return;
+        if(document?.Document.Id!=id){paymentGrid.Reset();documentLineGrid.Reset();}
+        document=loaded;collection=null;confirmReturn=false;
+        if(CanViewCollections)await LoadPayments(id);
+    }
+    private async Task LoadPayments(Guid id)
+    {
+        var payments=await FetchPage<CollectionStatus>(paymentGrid,$"documents/{id}/collections",x=>x.TotalPayments);
+        if(CanViewCollections&&Area=="documents"&&document?.Document.Id==id)collection=payments;
+    }
+    private async Task ReloadPayments()
+    {
+        if(Locked||!CanViewCollections||document is not { } current)return;
+        busy=true;error=null;
+        try{await LoadPayments(current.Document.Id);}catch{collection=null;error="No se pudo consultar el historial de cobros.";}finally{busy=false;}
     }
     private async Task OpenDocument(Guid id){if(Locked)return;busy=true;try{await LoadDocumentCore(id);}catch{CloseDocument();error="No se pudo consultar el albarán.";}finally{busy=false;}}
-    private void CloseDocument(){document=null;collection=null;confirmReturn=false;}
+    private void CloseDocument(){document=null;collection=null;confirmReturn=false;paymentGrid.Reset();documentLineGrid.Reset();}
     private Task Return()=>document is { } d?Submit($"documents/{d.Document.Id}/return",new OrderActionInput(Guid.NewGuid()),"Devolución registrada."):Task.CompletedTask;
     private Task Collect()=>document is { } d?Submit($"documents/{d.Document.Id}/collections",new CollectionInput(Guid.NewGuid(),payment,method,paymentReference),"Cobro registrado."):Task.CompletedTask;
     private Task DownloadPdf(DocumentRow d)=>Download($"documents/{d.Id}/pdf",Reference(d)+".pdf","application/pdf");
