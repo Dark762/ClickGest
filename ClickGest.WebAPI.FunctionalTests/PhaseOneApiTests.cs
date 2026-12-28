@@ -459,7 +459,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
     private sealed record Appearance(string? Mode);
 
     private sealed record InvitationSent(Guid Id, DateTimeOffset ExpiresAt);
-    private sealed record CatalogRole(Guid Id, string Name, string? TemplateCode, string[] Permissions, int? MemberCount);
+    private sealed record CatalogRole(Guid Id, string Name, string? TemplateCode, string[] Permissions, int? MemberCount, bool? HasUsageHistory = null);
     private sealed record RoleCatalog(CatalogRole[] Roles);
     private sealed record ListedInvitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
     private sealed record InvitationPreview(string Email, string CompanyName, string RoleName, bool RequiresNewAccount, bool RequiresName);
@@ -553,6 +553,25 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
             return await response.Content.ReadFromJsonAsync<Guid>();
         }
         var teamRole = await Create("Consulta equipo", ["users.read","roles.read"]);
+        var unused = await Create("Sin uso", ["roles.read"]);
+        var unusedCopy = await Create("Copia de Sin uso", ["roles.read"]);
+        var beforeUse = (await owner.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog"))!;
+        Assert.Equal(false,Assert.Single(beforeUse.Roles,r=>r.Id==unusedCopy).HasUsageHistory);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync($"/api/tenant/admin/roles/{unused}/state",new { IsActive=false })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync($"/api/tenant/admin/roles/{unused}",new { Name="Sin uso editado",Permissions=new[]{"roles.read"} })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.DeleteAsync($"/api/tenant/admin/roles/{unused}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.DeleteAsync($"/api/tenant/admin/roles/{unusedCopy}")).StatusCode);
+        Assert.Equal(0,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.roles WHERE id IN (@unused,@unusedCopy)",new { unused,unusedCopy }));
+        Assert.Equal(2,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.audit_logs WHERE entity_name='Role' AND action_id='DELETE' AND entity_id IN (@unused,@unusedCopy)",new { unused,unusedCopy }));
+        Assert.Equal(HttpStatusCode.NotFound,(await owner.DeleteAsync($"/api/tenant/admin/roles/{ownerRole.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await owner.DeleteAsync($"/api/tenant/admin/roles/{Guid.NewGuid()}")).StatusCode);
+        var invitedOnly = await Create("Solo invitación", ["roles.read"]);
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync("/api/tenant/admin/invitations",new { Email="role-unused-invite@example.com",RoleId=invitedOnly })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.DeleteAsync($"/api/tenant/admin/roles/{invitedOnly}")).StatusCode);
+        var invitedId = await c.ExecuteScalarAsync<Guid>("SELECT id FROM Security.user_invitations WHERE role_id=@invitedOnly",new { invitedOnly });
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.DeleteAsync($"/api/tenant/admin/invitations/{invitedId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.DeleteAsync($"/api/tenant/admin/roles/{invitedOnly}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync($"/api/tenant/admin/roles/{invitedOnly}/state",new { IsActive=false })).StatusCode);
         var catalogRole = await Create("Gestión catálogo", ["catalog.read","catalog.manage"]);
         var statePath = $"/api/tenant/admin/roles/{catalogRole}/state";
         const string email = "multi-roles-worker@example.com";
@@ -574,16 +593,22 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.OK,(await worker.GetAsync("/api/tenant/catalog")).StatusCode);
         Assert.Equal(HttpStatusCode.Created,(await worker.PostAsJsonAsync("/api/tenant/catalog/products",new { Name="Producto multirrol",UnitCode="kg",BasePrice=2m,TaxPercentage=4m })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await worker.PostAsJsonAsync("/api/tenant/admin/roles",new { Name="Escalada",Permissions=Array.Empty<string>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await worker.DeleteAsync($"/api/tenant/admin/roles/{catalogRole}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.DeleteAsync($"/api/tenant/admin/roles/{catalogRole}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.DeleteAsync($"/api/tenant/admin/roles/{teamRole}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await worker.GetAsync("/api/platform/customers")).StatusCode);
         Assert.Equal(1,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.tenant_users WHERE user_id=@userId",new { userId }));
         var updated = (await owner.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog"))!;
         Assert.Equal(1,Assert.Single(updated.Roles,r=>r.Id==catalogRole).MemberCount);
+        Assert.Equal(true,Assert.Single(updated.Roles,r=>r.Id==catalogRole).HasUsageHistory);
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync(statePath,new { IsActive=false })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync($"/api/tenant/admin/roles/{catalogRole}",new { Name="Gestión catálogo",Permissions=new[]{"catalog.read"} })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,(await worker.GetAsync("/api/auth/me")).StatusCode);
         Authenticate(worker,await Login(anon,email,workerPassword));
         Assert.Equal(HttpStatusCode.Forbidden,(await worker.PostAsJsonAsync("/api/tenant/catalog/products",new { Name="No permitido",UnitCode="kg",BasePrice=2m,TaxPercentage=4m })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path,new { PrimaryRoleId=employee.Id,AdditionalRoleIds=Array.Empty<Guid>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.DeleteAsync($"/api/tenant/admin/roles/{catalogRole}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.DeleteAsync($"/api/tenant/admin/roles/{teamRole}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(statePath,new { IsActive=false })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,(await owner.PutAsJsonAsync(path,new { PrimaryRoleId=employee.Id, AdditionalRoleIds=new[]{catalogRole} })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(statePath,new { IsActive=true })).StatusCode);
@@ -673,7 +698,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var renewedViewer = await Login(anon, "viewer@example.com", newCredential);
         Authenticate(limited, renewedViewer);
         var readOnlyCatalog=await limited.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
-        Assert.All(readOnlyCatalog!.Roles, r=>Assert.Null(r.MemberCount));
+        Assert.All(readOnlyCatalog!.Roles, r=>{ Assert.Null(r.MemberCount); Assert.Null(r.HasUsageHistory); });
         Assert.Equal(HttpStatusCode.Forbidden, (await limited.GetAsync("/api/tenant/admin/members")).StatusCode);
         // An existing authenticated account can join via a standard role without creating a custom role.
         var existingCredential = TestCredential();
