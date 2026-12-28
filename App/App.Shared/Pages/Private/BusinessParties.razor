@@ -35,7 +35,7 @@
                         <label>Correo electrónico (opcional)<input type="email" maxlength="254" @bind="email" /></label>
                         <label>Teléfono (opcional)<input type="tel" maxlength="40" @bind="phone" /></label>
                         <label>Dirección (opcional)<input maxlength="300" @bind="address" /></label>
-                        <label>Estado<select @bind="active"><option value="true">Activo</option><option value="false">Archivado</option></select></label>
+                        <label>Estado<select @bind="EditorState"><option value="active">Activo</option><option value="archived">Archivado</option></select></label>
                     </div>
                     <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-cancel" @onclick="Cancel" disabled="@busy">Cancelar</button><button type="submit" class="cg-catalog-primary" disabled="@busy">Guardar ficha</button></div>
                 </form>
@@ -69,6 +69,12 @@
     private PartyPage? data;
     private string? loadedKind,error,notice;
     private bool disposed,busy,editing,active=true;
+    // Native select values are strings; convert to the boolean API contract.
+    private string EditorState
+    {
+        get => active ? "active" : "archived";
+        set => active = value switch { "active" => true, "archived" => false, _ => active };
+    }
     private Guid? editingId;
     private long version,requestVersion;
     private int offset;
