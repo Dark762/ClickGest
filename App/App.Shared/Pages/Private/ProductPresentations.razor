@@ -37,7 +37,7 @@
                             <label>Equivalencia en @UnitLabel(d.BaseUnit)<input required type="number" min="0.000001" step="0.000001" max="999999999999.999999" @bind="quantity" /></label>
                             <label>Precio de la presentación (EUR, sin impuestos)<input required type="number" min="0" step="0.01" max="9999999999999999.99" @bind="price" /></label>
                             <label>Código de barras (opcional)<input maxlength="80" @bind="barcode" /></label>
-                            <label>Estado<select @bind="active"><option value="true">Activa</option><option value="false">Archivada</option></select></label>
+                            <label>Estado<select @bind="EditorState"><option value="active">Activa</option><option value="archived">Archivada</option></select></label>
                         </div>
                         <div class="cg-catalog-editor-actions"><button class="cg-catalog-cancel" type="button" @onclick="Cancel" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /> Cancelar</button><button class="cg-catalog-primary" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" /> Guardar</button></div>
                     </form>
@@ -71,6 +71,12 @@
     private PresentationPage? data;
     private string? error,notice;
     private bool busy,editing,disposed,active=true;
+    // Native select values are strings; convert to the boolean API contract.
+    private string EditorState
+    {
+        get => active ? "active" : "archived";
+        set => active = value switch { "active" => true, "archived" => false, _ => active };
+    }
     private Guid? editingId;
     private string name="",unit="box",barcode="";
     private decimal quantity=1,price;
