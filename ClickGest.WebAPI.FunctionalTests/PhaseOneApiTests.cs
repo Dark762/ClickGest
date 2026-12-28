@@ -1,4 +1,6 @@
 using System.Net;
+using System.IO.Compression;
+using System.Xml.Linq;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -1060,12 +1062,24 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Authenticate(other,await Login(anon,"csv-b@example.com",credential));
         const string root="/api/tenant/catalog";
         await CheckWorkbook(owner,root,"\"Nombre\";\"SKU\"");
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync(root+"/categories",new {Name="Bebidas propias"})).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,(await other.PostAsJsonAsync(root+"/categories",new {Name="Categoría ajena"})).StatusCode);
+        using var archived=await owner.PostAsJsonAsync(root+"/categories",new {Name="Archivada",IsActive=false});
+        Assert.Equal(HttpStatusCode.Created,archived.StatusCode);
+        var listValues=await TemplateListValues(owner,root);
+        Assert.Contains("Bebidas propias",listValues);
+        Assert.Contains("Unidad",listValues);
+        Assert.DoesNotContain("Categoría ajena",listValues);
+        Assert.DoesNotContain("Archivada",listValues);
+        var invalidCategory=await (await owner.PostAsJsonAsync(root+"/import/preview",new {Csv="Nombre;SKU;Categoria;Unidad;Precio;Impuesto;Activo\nProducto;;Archivada;Unidad;1;21;No"})).Content.ReadFromJsonAsync<CsvPreview>();
+        Assert.False(invalidCategory!.CanConfirm);
         const string header="Nombre;SKU;Categoria;Unidad;Precio;Impuesto;Activo\n";
-        string csv=header+"=1+1;CSV-1;;unit;2.50;5.25;true\nTomate;;;kg;1;4;true";
+        string csv=header+"=1+1;CSV-1;Bebidas propias;Unidad;2.50;5.25;true\nTomate;;;Kilogramo;1;4;true";
         using var previewResponse=await owner.PostAsJsonAsync(root+"/import/preview",new {Csv=csv});
         Assert.Equal(HttpStatusCode.OK,previewResponse.StatusCode);
         var preview=await previewResponse.Content.ReadFromJsonAsync<CsvPreview>();
         Assert.True(preview!.CanConfirm);
+        Assert.Equal(1,preview.UncategorizedCount);
         var key=Guid.NewGuid();var confirm=new {Csv=csv,ConfirmationId=key,PreviewHash=preview.Hash};
         Assert.Equal(HttpStatusCode.OK,(await owner.PostAsJsonAsync(root+"/import/confirm",confirm)).StatusCode);
         Assert.Equal(HttpStatusCode.OK,(await owner.PostAsJsonAsync(root+"/import/confirm",confirm)).StatusCode);
@@ -1094,7 +1108,17 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         using var bad=await owner.PostAsJsonAsync(root+"/import/workbook",new {Workbook=new byte[]{1,2,3}});
         Assert.Equal(HttpStatusCode.BadRequest,bad.StatusCode);
     }
-    private sealed record CsvPreview(string Hash,bool CanConfirm);
+    private static async Task<string[]> TemplateListValues(HttpClient owner,string root)
+    {
+        using var response=await owner.GetAsync(root+"/template.xlsx");
+        response.EnsureSuccessStatusCode();
+        using var bytes=new MemoryStream(await response.Content.ReadAsByteArrayAsync());
+        using var zip=new ZipArchive(bytes,ZipArchiveMode.Read);
+        using var sheet=zip.GetEntry("xl/worksheets/sheet2.xml")!.Open();
+        XNamespace ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        return XDocument.Load(sheet).Descendants(ns+"t").Select(x=>x.Value).ToArray();
+    }
+    private sealed record CsvPreview(string Hash,bool CanConfirm,int UncategorizedCount=0);
 
     [Fact]
     public async Task CommercialImportIsAtomicAndIdempotentByDirectory()

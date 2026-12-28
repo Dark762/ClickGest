@@ -15,7 +15,14 @@ public sealed record PartyImportResult(PartyImportPreview Preview,int Created,bo
 public static class PartyCsv
 {
     public const string Header="Nombre;TipoDocumento;Documento;Contacto;Correo;Telefono;Direccion;Activo";
-    public static PartyImportPreview Parse(string? csv)
+    public static string DocumentLabel(DocumentType type,IReadOnlyList<DocumentType> types)
+    {
+        if(string.IsNullOrWhiteSpace(type.Description))return type.Id;
+        var label=type.Description.Trim();
+        return types.Any(x=>x.Id!=type.Id&&(string.Equals(x.Description?.Trim(),label,StringComparison.OrdinalIgnoreCase)||
+            string.Equals(x.Id,label,StringComparison.OrdinalIgnoreCase)))?$"{label} ({type.Id})":label;
+    }
+    public static PartyImportPreview Parse(string? csv,IReadOnlyList<DocumentType>? documentTypes=null)
     {
         if(string.IsNullOrWhiteSpace(csv)||Encoding.UTF8.GetByteCount(csv)>CatalogCsv.MaxBytes)return new("",[],["El archivo está vacío o supera 512 KB."]);
         var hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(csv)));
@@ -32,8 +39,17 @@ public static class PartyCsv
                 if(f is null||f.Length!=8){rows.Add(new(line,null,["Se requieren ocho columnas."]));continue;}
                 string? Clean(string value)=>string.IsNullOrWhiteSpace(value)?null:value.Trim();
                 bool activeOk=ImportCsvDialect.TryState(f[7],out var active);
-                var input=new PartyInput(Clean(f[0]),Clean(f[1]),Clean(f[2]),Clean(f[3]),Clean(f[4]),Clean(f[5]),Clean(f[6]),active);
+                var documentType=Clean(f[1]);
+                bool unknownDocument=false;
+                if(documentType is not null&&documentTypes is not null)
+                {
+                    var match=documentTypes.FirstOrDefault(x=>string.Equals(x.Id,documentType,StringComparison.OrdinalIgnoreCase))??
+                        documentTypes.FirstOrDefault(x=>string.Equals(DocumentLabel(x,documentTypes),documentType,StringComparison.OrdinalIgnoreCase));
+                    if(match is null)unknownDocument=true;else documentType=match.Id;
+                }
+                var input=new PartyInput(Clean(f[0]),documentType,Clean(f[2]),Clean(f[3]),Clean(f[4]),Clean(f[5]),Clean(f[6]),active);
                 var issues=new List<string>();
+                if(unknownDocument)issues.Add("Tipo de documento no disponible. Descarga una plantilla actualizada.");
                 if(!activeOk||!PartyValidation.IsValid(input)||f.Any(x=>x.Contains('\0')))issues.Add("Revisa nombre, documento, correo, longitud y estado.");
                 if(input.TaxId is not null&&!seen.Add((input.DocumentTypeId,input.TaxId.ToUpperInvariant())))issues.Add("Documento repetido en el archivo.");
                 rows.Add(new(line,input,issues.ToArray()));

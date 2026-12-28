@@ -16,7 +16,7 @@ public sealed class ImportWorkbookTests
     public void TemplateContainsRealColumnsAndConvertsFilledRows(bool products)
     {
         var header=products?CatalogCsv.Header:PartyCsv.Header;
-        var values=products?new[]{"Agua","00021","","unit","1.25","10","Sí"}:
+        var values=products?new[]{"Agua","00021","","Unidad","1.25","10","Sí"}:
             new[]{"Comercial","","","Ana","ventas@example.com","00123","Calle; 2","No"};
         var bytes=Fill(ImportWorkbook.Template(header,products),values);
         var csv=ImportWorkbook.ToCsv(bytes,header);
@@ -25,6 +25,8 @@ public sealed class ImportWorkbookTests
             var preview=CatalogCsv.Parse(csv);Assert.True(preview.CanConfirm);
             Assert.Equal("00021",Assert.Single(preview.Rows).Sku);
             Assert.Equal(1.25m,Assert.Single(preview.Rows).Price);
+            Assert.Equal("unit",Assert.Single(preview.Rows).UnitCode);
+            Assert.Equal(1,preview.UncategorizedCount);
         }
         else
         {
@@ -59,6 +61,25 @@ public sealed class ImportWorkbookTests
             new XElement(S+"c",new XAttribute("r","A2"),new XElement(S+"f","1+1"),new XElement(S+"v",2)))));
         Assert.Throws<InvalidDataException>(()=>ImportWorkbook.ToCsv(broken,CatalogCsv.Header));
         Assert.Throws<InvalidDataException>(()=>ImportWorkbook.ToCsv(template,PartyCsv.Header));
+    }
+    [Fact]
+    public void TemplateListsAreHiddenAndUseNamedRangesRatherThanInlineCsv()
+    {
+        var categories=new[]{"Bebidas, agua","Categoría con ; y < símbolos","=Texto"};
+        var template=ImportWorkbook.Template(CatalogCsv.Header,true,categories);
+        using var buffer=new MemoryStream(template);
+        using var zip=new ZipArchive(buffer,ZipArchiveMode.Read);
+        XDocument Read(string path){using var stream=zip.GetEntry(path)!.Open();return XDocument.Load(stream);}
+        var workbook=Read("xl/workbook.xml");
+        Assert.Equal("hidden",(string?)workbook.Descendants(S+"sheet").Last().Attribute("state"));
+        Assert.Contains(workbook.Descendants(S+"definedName"),x=>(string?)x.Attribute("name")=="CG_Categorias"&&x.Value=="'Listas'!$A$1:$A$3");
+        var data=Read("xl/worksheets/sheet1.xml");
+        Assert.Contains(data.Descendants(S+"dataValidation"),x=>(string?)x.Attribute("sqref")=="C2:C501"&&x.Element(S+"formula1")?.Value=="CG_Categorias");
+        var lists=Read("xl/worksheets/sheet2.xml");
+        foreach(var category in categories)Assert.Contains(lists.Descendants(S+"t"),x=>x.Value==category);
+        Assert.Contains(lists.Descendants(S+"t"),x=>x.Value=="Kilogramo");
+        Assert.Empty(lists.Descendants(S+"f"));
+        Assert.Empty(CatalogCsv.Parse(ImportWorkbook.ToCsv(template,CatalogCsv.Header)).Rows);
     }
     private static XElement Cell(string address,string type,string value)=>new(S+"c",new XAttribute("r",address),new XAttribute("t",type),new XElement(S+"v",value));
     private static byte[] Fill(byte[] template,string[] values)=>Edit(template,(_,sheet)=>{

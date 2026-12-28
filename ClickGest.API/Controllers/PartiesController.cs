@@ -24,9 +24,14 @@ public sealed class PartiesController(ITenantContext tenant,IPartyStore store):C
     [HttpPut("suppliers/{id:guid}"),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.SuppliersManage)]
     public Task<IActionResult> UpdateSupplier(Guid id,PartyInput input)=>Save(PartyKind.Suppliers,id,input);
     [HttpGet("clients/template.xlsx"),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.ClientsManage)]
-    public IActionResult ClientTemplate()=>File(ImportWorkbook.Template(PartyCsv.Header,false),ImportWorkbook.Mime,"clickgest-plantilla-clientes.xlsx");
+    public Task<IActionResult> ClientTemplate()=>ExcelTemplate(PartyKind.Clients,"clickgest-plantilla-clientes.xlsx");
     [HttpGet("suppliers/template.xlsx"),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.SuppliersManage)]
-    public IActionResult SupplierTemplate()=>File(ImportWorkbook.Template(PartyCsv.Header,false),ImportWorkbook.Mime,"clickgest-plantilla-proveedores.xlsx");
+    public Task<IActionResult> SupplierTemplate()=>ExcelTemplate(PartyKind.Suppliers,"clickgest-plantilla-proveedores.xlsx");
+    private async Task<IActionResult> ExcelTemplate(PartyKind kind,string filename)
+    {
+        var page=await store.ListAsync(kind,tenant.TenantId,"","all",0,1);
+        return File(ImportWorkbook.Template(PartyCsv.Header,false,page.DocumentTypes.Select(x=>PartyCsv.DocumentLabel(x,page.DocumentTypes))),ImportWorkbook.Mime,filename);
+    }
     [HttpPost("clients/import/workbook"),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.ClientsManage),RequestSizeLimit(1024*1024)]
     public IActionResult ClientWorkbook(ImportWorkbookRequest input)=>Workbook(input);
     [HttpPost("suppliers/import/workbook"),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.SuppliersManage),RequestSizeLimit(1024*1024)]

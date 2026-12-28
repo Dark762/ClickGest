@@ -18,7 +18,11 @@ public sealed record CatalogResult(CatalogIssue Issue, Guid? Id = null);
 
 public static class CatalogValidation
 {
-    public static readonly IReadOnlyList<string> Units = ["unit", "box", "pack", "kg", "l", "m"];
+    public static readonly IReadOnlyList<(string Code,string Label)> UnitOptions =
+        [("unit","Unidad"),("box","Caja"),("pack","Paquete"),("kg","Kilogramo"),("l","Litro"),("m","Metro")];
+    public static readonly IReadOnlyList<string> Units=UnitOptions.Select(x=>x.Code).ToArray();
+    public static string? ImportUnit(string? value)=>UnitOptions.FirstOrDefault(x=>
+        string.Equals(x.Code,value,StringComparison.OrdinalIgnoreCase)||string.Equals(x.Label,value,StringComparison.OrdinalIgnoreCase)).Code??value;
     public static bool Presentation(PresentationInput input) =>
         !string.IsNullOrWhiteSpace(input.Name) && input.Name.Trim().Length <= 100 &&
         input.UnitCode is not null && Units.Contains(input.UnitCode, StringComparer.Ordinal) &&

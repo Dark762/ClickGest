@@ -96,7 +96,7 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
         var rows=parsed.Rows.Select(row=>{
             var issues=row.Errors.ToList();
             if(row.Sku is not null&&skus.Contains(row.Sku))issues.Add("SKU ya registrado en esta empresa.");
-            if(row.Category is not null&&!categories.Any(x=>string.Equals(x.Name.Trim(),row.Category,StringComparison.OrdinalIgnoreCase)&&(x.IsActive||!row.IsActive)))issues.Add("Categoría inexistente o archivada.");
+            if(row.Category is not null&&!categories.Any(x=>string.Equals(x.Name.Trim(),row.Category,StringComparison.OrdinalIgnoreCase)&&x.IsActive))issues.Add("Categoría inexistente o archivada.");
             return row with {Errors=issues.ToArray()};
         }).ToArray();
         return parsed with {Rows=rows,Errors=errors.ToArray()};

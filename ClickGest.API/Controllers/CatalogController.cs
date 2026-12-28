@@ -21,7 +21,12 @@ public sealed class CatalogController(ITenantContext tenant,ICatalogStore catalo
     [HttpGet("template")]
     public IActionResult Template()=>File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(ImportCsvDialect.ExcelTemplate(CatalogCsv.Header))).ToArray(),"text/csv; charset=utf-8","clickgest-plantilla-productos.csv");
     [HttpGet("template.xlsx"),Authorize(Policy=PermissionCodes.CatalogManage)]
-    public IActionResult ExcelTemplate()=>File(ImportWorkbook.Template(CatalogCsv.Header,true),ImportWorkbook.Mime,"clickgest-plantilla-productos.xlsx");
+    public async Task<IActionResult> ExcelTemplate()
+    {
+        var page=await catalog.ListAsync(tenant.TenantId,"","all",0,1);
+        var categories=page.Categories.Where(x=>x.IsActive).Select(x=>x.Name);
+        return File(ImportWorkbook.Template(CatalogCsv.Header,true,categories),ImportWorkbook.Mime,"clickgest-plantilla-productos.xlsx");
+    }
     [HttpPost("import/workbook"),Authorize(Policy=PermissionCodes.CatalogManage),RequestSizeLimit(1024*1024)]
     public IActionResult Workbook(ImportWorkbookRequest input)
     {
