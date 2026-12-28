@@ -124,7 +124,7 @@ public sealed class CatalogController(ITenantContext tenant,ICatalogStore catalo
         CatalogIssue.InvalidPresentation => BadRequest(new ProblemDetails { Title="Completa la presentación con equivalencia positiva (hasta 6 decimales), unidad, precio válido y código de barras opcional." }),
         CatalogIssue.ProductInactive => Conflict(new ProblemDetails { Title="El producto debe estar activo y tener unidad base para habilitar presentaciones." }),
         CatalogIssue.PresentationLimit => Conflict(new ProblemDetails { Title="Se ha alcanzado el límite de 100 presentaciones por producto." }),
-        CatalogIssue.UnitInUse => Conflict(new ProblemDetails { Title="No se puede cambiar la unidad base de un producto con presentaciones registradas." }),
+        CatalogIssue.UnitInUse => Conflict(new ProblemDetails { Title="No se puede cambiar la unidad base de un producto con presentaciones, inventario o pedidos registrados." }),
         CatalogIssue.CategoryInUse => Conflict(new ProblemDetails { Title="La categoría contiene productos activos. Reasígnalos o archívalos antes." }),
         _ => Conflict(new ProblemDetails { Title="Los datos han cambiado. Actualiza el catálogo antes de volver a guardar." })
     };

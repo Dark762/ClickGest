@@ -29,3 +29,12 @@ Checklist nuevo: todo pendiente. Validación SaaS comunicada por el propietario 
 - [ ] Prueba piloto del flujo con mayorista; ausencia de claims fiscales, controles operativos de despliegue verificados antes de oferta comercial.
 
 Referencia: [especificación maestra](../../CLICKGEST_PROMPT_MAESTRO.md). Cada cierre requiere evidencia fechada y commit, no solo checklist marcado.
+
+## Prueba integral 0025 — guía para propietario
+
+1. Aplicar migraciones con backup, iniciar sesión de nuevo como propietario y completar identificación y dirección de empresa y cliente comercial.
+2. Crear proveedor y producto con unidad, precio, impuesto y una presentación. Activar lote/caducidad desde Inventario. Recepcionar dos lotes con fechas distintas; comprobar equivalencia y saldo, ajustar con motivo y bloquear/desbloquear sin reservas.
+3. Crear pedido con cantidades/descuento permitido y verificar reserva FEFO. Preparar, confirmar parte y luego el resto. Consultar saldos; cancelar otro pedido reservado. Intentar exceder stock y entregar lote caducado. Confirmación repetida debe devolver mismo resultado.
+4. Revisar PDF no fiscal, serie, desglose por línea, emisor/receptor, lotes e importes; registrar cobro parcial, intentar exceso; devolver un segundo albarán sin cobro cuando toda la mercancía sea apta. Verificar documento compensatorio y saldo físico.
+5. Exportar Excel y ambos CSV por fechas/estado; conciliar cabeceras, líneas, impuestos, cobros y dashboard. Repetir con otra empresa y roles de consulta, comprobar que ningún dato ajeno está accesible.
+6. Cortar conexión antes/durante confirmación y reintentar la misma solicitud en la misma vista. No probar como si hubiera escritura offline confirmada; el motor persistente y operación desconectada completa aún son pendientes. Verificar Web y MAUI real, claro/oscuro, equipos pequeños y piloto con asesoría.

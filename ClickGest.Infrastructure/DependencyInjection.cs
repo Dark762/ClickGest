@@ -36,6 +36,7 @@ namespace ClickGest.Infrastructure
             builder.Services.AddScoped<IAuditLogRepository, AuditLogRepository>();
             builder.Services.AddScoped<IUserSessionRepository, UserSessionRepository>();
 
+            builder.Services.AddScoped<ClickGest.Application.Features.Operations.IOperationsStore, OperationsStore>();
             builder.Services.AddScoped<ClickGest.Application.Features.Catalog.ICatalogStore, CatalogStore>();
             builder.Services.AddScoped<ClickGest.Application.Features.Parties.IPartyStore, PartyStore>();
             builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();

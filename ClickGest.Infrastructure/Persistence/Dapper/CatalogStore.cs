@@ -202,7 +202,7 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
                 var old=await c.QuerySingleOrDefaultAsync<ProductRow>(ProductFields+" WHERE p.tenant_id=@TenantId AND p.id=@Id",args,tx);
                 if(old is null) return new(CatalogIssue.NotFound);
                 if(old.Version!=input.Version) return new(CatalogIssue.Conflict);
-                if(old.UnitCode!=input.UnitCode && await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.product_presentations WHERE tenant_id=@TenantId AND product_id=@Id)",args,tx))
+                if(old.UnitCode!=input.UnitCode && await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.product_presentations WHERE tenant_id=@TenantId AND product_id=@Id) OR EXISTS(SELECT 1 FROM Management.stock_lots WHERE tenant_id=@TenantId AND product_id=@Id) OR EXISTS(SELECT 1 FROM Management.commercial_order_lines WHERE tenant_id=@TenantId AND product_id=@Id)",args,tx))
                     return new(CatalogIssue.UnitInUse);
             }
             if(input.CategoryId.HasValue && !await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.categories WHERE tenant_id=@TenantId AND id=@CategoryId AND (is_active OR NOT @IsActive))",args,tx))

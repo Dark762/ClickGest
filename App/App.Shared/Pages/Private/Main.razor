@@ -10,7 +10,7 @@
         <div><h1>@(FirstName.Length > 0 ? $"¡Bienvenido, {FirstName}!" : "¡Bienvenido a ClickGest!")</h1><p>@(Session.IsPlatformSession ? "Administra ClickGest y sus suscripciones." : "Tu espacio de trabajo.")</p></div>
         <MudIcon Icon="@Icons.Material.Filled.Dashboard" Size="Size.Large" />
     </section>
-    @if (WorkspaceNavigation.ShowCatalog(Session) || WorkspaceNavigation.ShowClients(Session) || WorkspaceNavigation.ShowSuppliers(Session))
+    @if (WorkspaceNavigation.ShowCatalog(Session) || WorkspaceNavigation.ShowClients(Session) || WorkspaceNavigation.ShowSuppliers(Session) || (!Session.IsPlatformSession && (Session.Has("inventory.read") || Session.Has("orders.read") || Session.Has("delivery_notes.read") || Session.Has("reports.read"))))
     {
         <section class="cg-workspace-shortcuts">
             <h2>Accesos rápidos</h2>
@@ -21,6 +21,10 @@
                 }
                 @if (WorkspaceNavigation.ShowClients(Session)) { <a href="/parties/clients" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.People" /></span><span><strong>Clientes</strong><small>Consulta y organiza tus clientes comerciales.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
                 @if (WorkspaceNavigation.ShowSuppliers(Session)) { <a href="/parties/suppliers" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" /></span><span><strong>Proveedores</strong><small>Gestiona tus contactos de compra.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+                @if (Session.Has("inventory.read")) { <a href="/operations/inventory" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span><span><strong>Inventario</strong><small>Recepción, lotes y existencias.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+                @if (Session.Has("orders.read")) { <a href="/operations/orders" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.ShoppingCart" /></span><span><strong>Pedidos</strong><small>Reserva, preparación y entrega.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+                @if (Session.Has("delivery_notes.read")) { <a href="/operations/documents" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Description" /></span><span><strong>Albaranes</strong><small>Documentos comerciales y cobros.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+                @if (Session.Has("reports.read")) { <a href="/operations/reports" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Assessment" /></span><span><strong>Informes</strong><small>Indicadores y exportaciones.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
             </div>
         </section>
     }

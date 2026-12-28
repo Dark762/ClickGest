@@ -1260,6 +1260,88 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(2,(await owner.GetFromJsonAsync<PartyTestPage>(root+"suppliers"))!.Total);
     }
 
+    [Fact]
+    public async Task CommercialFlowUsesFefoReservationSnapshotsCollectionsAndTenantIsolation()
+    {
+        await using var factory=Factory();using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"OPS-A","ops-a@example.com",credential);
+        await Register(anon,"OPS-B","ops-b@example.com",credential);
+        using var owner=factory.CreateClient();using var other=factory.CreateClient();
+        var a=await Login(anon,"ops-a@example.com",credential);Authenticate(owner,a);
+        Authenticate(other,await Login(anon,"ops-b@example.com",credential));
+        var tenant=a.Tenant!.Id;
+        await using var dbConnection=new NpgsqlConnection(db.ConnectionString);
+        await dbConnection.ExecuteAsync("UPDATE Management.tenants SET address='Calle Ejemplo 1',legal_name='Operaciones A' WHERE id=@tenant",new {tenant});
+        const string root="/api/tenant/operations";
+        async Task<Guid> Post(HttpClient client,string path,object body,HttpStatusCode expected=HttpStatusCode.OK)
+        {
+            using var response=await client.PostAsJsonAsync(path,body);
+            Assert.True(response.StatusCode==expected,$"{path}: {response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+            return (await response.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        }
+        var product=await Post(owner,"/api/tenant/catalog/products",new {Name="Agua",Sku="OPS-1",UnitCode="unit",BasePrice=2.50m,TaxPercentage=10m},HttpStatusCode.Created);
+        var supplier=await Post(owner,"/api/tenant/parties/suppliers",new {Name="Proveedor Ops",TaxId="SUP1"},HttpStatusCode.Created);
+        var client=await Post(owner,"/api/tenant/parties/clients",new {Name="Cliente Ops",TaxId="CLI1",Address="Calle Cliente 2"},HttpStatusCode.Created);
+        await Post(owner,root+"/inventory/settings",new {OperationId=Guid.NewGuid(),ProductId=product,RequiresLot=true,RequiresExpiry=true});
+        var first=new {OperationId=Guid.NewGuid(),ProductId=product,SupplierId=supplier,Quantity=6m,LotCode="FIRST",ExpiresOn=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(10))};
+        var later=new {OperationId=Guid.NewGuid(),ProductId=product,SupplierId=supplier,Quantity=12m,LotCode="LATER",ExpiresOn=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30))};
+        var firstLot=await Post(owner,root+"/inventory/receipts",first);
+        Assert.Equal(firstLot,await Post(owner,root+"/inventory/receipts",first));
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/inventory/receipts",new {first.OperationId,first.ProductId,first.SupplierId,Quantity=7m,first.LotCode,first.ExpiresOn})).StatusCode);
+        await Post(owner,root+"/inventory/receipts",later);
+        Assert.Equal(HttpStatusCode.BadRequest,(await other.PostAsJsonAsync(root+"/inventory/receipts",first)).StatusCode);
+        var inv=await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.InventoryPage>(root+"/inventory");
+        Assert.Equal(18m,Assert.Single(inv!.Products).OnHand);
+        var orderId=await Post(owner,root+"/orders",new {OperationId=Guid.NewGuid(),ClientId=client,Lines=new[]{new {ProductId=product,Quantity=8m,Discount=0m,SurchargeRate=1.4m}}});
+        var order=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OrderDetails>(root+"/orders/"+orderId))!;
+        var line=Assert.Single(order.Lines);
+        Assert.Equal(6m,order.Allocations.Single(x=>x.LotCode=="FIRST").Reserved);
+        Assert.Equal(2m,order.Allocations.Single(x=>x.LotCode=="LATER").Reserved);
+        Assert.Equal(HttpStatusCode.NotFound,(await other.GetAsync(root+"/orders/"+orderId)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/inventory/adjustments",new {OperationId=Guid.NewGuid(),LotId=firstLot,Quantity=-1m,Reason="No invade reserva"})).StatusCode);
+        await Post(owner,root+"/orders/"+orderId+"/prepare",new {OperationId=Guid.NewGuid()});
+        var part=new {OperationId=Guid.NewGuid(),Lines=new[]{new {LineId=line.Id,Quantity=4m}}};
+        var doc=await Post(owner,root+"/orders/"+orderId+"/deliver",part);
+        Assert.Equal(doc,await Post(owner,root+"/orders/"+orderId+"/deliver",part));
+        var document=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.DocumentDetails>(root+"/documents/"+doc))!;
+        Assert.Equal(10m,document.Document.Net);
+        Assert.Equal(1m,document.Document.Tax);
+        Assert.Equal(0.14m,document.Document.Surcharge);
+        Assert.Equal(11.14m,document.Document.Total);
+        Assert.Equal("FIRST",Assert.Single(document.Lots).LotCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await other.GetAsync(root+"/documents/"+doc)).StatusCode);
+        using var pdf=await owner.GetAsync(root+"/documents/"+doc+"/pdf");
+        Assert.Equal(HttpStatusCode.OK,pdf.StatusCode);
+        Assert.StartsWith("%PDF-1.4",System.Text.Encoding.Latin1.GetString(await pdf.Content.ReadAsByteArrayAsync()));
+        await Post(owner,root+"/documents/"+doc+"/collections",new {OperationId=Guid.NewGuid(),Amount=5m,Method="CASH"});
+        var payment=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.CollectionStatus>(root+"/documents/"+doc+"/collections"))!;
+        Assert.Equal(6.14m,payment.Pending);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/documents/"+doc+"/collections",new {OperationId=Guid.NewGuid(),Amount=20m,Method="CASH"})).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/documents/"+doc+"/return",new {OperationId=Guid.NewGuid()})).StatusCode);
+        var doc2=await Post(owner,root+"/orders/"+orderId+"/deliver",new {OperationId=Guid.NewGuid(),part.Lines});
+        var reversal=await Post(owner,root+"/documents/"+doc2+"/return",new {OperationId=Guid.NewGuid()});
+        Assert.Equal(-11.14m,(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.DocumentDetails>(root+"/documents/"+reversal))!.Document.Total);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/documents/"+doc2+"/return",new {OperationId=Guid.NewGuid()})).StatusCode);
+        inv=await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.InventoryPage>(root+"/inventory");
+        Assert.Equal(14m,Assert.Single(inv!.Products).OnHand);Assert.Equal(0m,Assert.Single(inv.Products).Reserved);
+        var compete=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>owner.PostAsJsonAsync(root+"/orders",new {OperationId=Guid.NewGuid(),ClientId=client,Lines=new[]{new {ProductId=product,Quantity=12m}}})));
+        var success=Assert.Single(compete,x=>x.StatusCode==HttpStatusCode.OK);
+        Assert.Single(compete,x=>x.StatusCode==HttpStatusCode.Conflict);
+        var reserved=(await success.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        foreach(var response in compete)response.Dispose();
+        await Post(owner,root+"/orders/"+reserved+"/cancel",new {OperationId=Guid.NewGuid()});
+        Assert.Equal(0m,await dbConnection.ExecuteScalarAsync<decimal>("SELECT sum(reserved) FROM Management.stock_lots WHERE tenant_id=@tenant",new {tenant}));
+        Assert.Equal(14m,await dbConnection.ExecuteScalarAsync<decimal>("SELECT sum(quantity) FROM Management.stock_movements WHERE tenant_id=@tenant",new {tenant}));
+        var from=DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd");var to=DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd");
+        using var xlsx=await owner.GetAsync(root+$"/export?from={from}&to={to}&format=xlsx");
+        Assert.Equal(HttpStatusCode.OK,xlsx.StatusCode);
+        using var zipped=new ZipArchive(new MemoryStream(await xlsx.Content.ReadAsByteArrayAsync()),ZipArchiveMode.Read);
+        Assert.NotNull(zipped.GetEntry("xl/worksheets/sheet1.xml"));Assert.NotNull(zipped.GetEntry("xl/worksheets/sheet2.xml"));
+        var summary=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.ReportSummary>(root+"/summary"))!;
+        Assert.Equal(11.14m,summary.DeliveredTotal);Assert.Equal(5m,summary.Collected);Assert.Equal(6.14m,summary.Pending);
+    }
+
     private sealed record PresentationStatePage(PresentationStateRow[] Presentations);
     private sealed record PresentationStateRow(Guid Id,bool IsActive);
     private sealed record CatalogCreated(Guid Id);

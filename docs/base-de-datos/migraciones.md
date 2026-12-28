@@ -106,3 +106,7 @@ Migra solo el rol histórico `CG:LegacyAdministrator` a Consulta (`CG:Reader`) p
 ### 0024 — Historial permanente de uso de roles personalizados
 
 Añade `Security.roles.has_usage_history` y triggers para membresías principales, adicionales e invitaciones. El backfill protege roles con asociaciones vigentes o históricas, auditoría de asignaciones y aquellos cuyo historial anterior a 0022 no permite probar que nunca se usaron. El rol usado conserva la marca aun tras reasignar usuarios o cancelar invitaciones. Permite borrado definitivo exclusivamente de roles personalizados sin uso verificable, con auditoría y bloqueo del tenant. No altera permisos ni membresías existentes. Ejecutar mediante `--cg-migrate` antes de iniciar la API actualizada.
+
+### 0025 — inventario y flujo comercial no fiscal
+
+Migración incremental: crea almacenes, configuración de lote/caducidad, saldos y movimientos, reservas/pedidos, documentos y lotes de entrega, serie por tenant/año, cobros y recibos de idempotencia. Preserva las tablas legadas de ventas; migra stock positivo como saldo de apertura sin lote conocido y deja current_stock como snapshot de solo lectura. Aborta ante saldo negativo o positivo sin unidad base; resolver en copia antes de reintentar, sin inventar lote o unidad. No ejecutar manualmente; backup y migrador formal. Añade permisos activos solamente a Propietario y Administrador estándar; reiniciar sesión para ver navegación y delegar explícitamente. No hay migración inversa destructiva: restaurar copia si es necesario.
