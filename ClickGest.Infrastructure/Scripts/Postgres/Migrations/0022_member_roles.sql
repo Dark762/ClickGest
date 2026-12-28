@@ -12,7 +12,7 @@ CREATE TABLE Security.tenant_user_additional_roles (
 );
 CREATE INDEX ix_additional_roles_role ON Security.tenant_user_additional_roles(tenant_id,role_id);
 -- Additional roles cannot become a second administrative profile.
-CREATE FUNCTION Security.validate_additional_role() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE FUNCTION Security.validate_additional_role() RETURNS trigger LANGUAGE plpgsql AS $role$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM Security.tenant_users m
@@ -26,7 +26,7 @@ BEGIN
         RAISE EXCEPTION 'Invalid additional role' USING ERRCODE='23514';
     END IF;
     RETURN NEW;
-END $;
+END $role$;
 CREATE TRIGGER cg_validate_additional_role BEFORE INSERT OR UPDATE ON Security.tenant_user_additional_roles
 FOR EACH ROW EXECUTE FUNCTION Security.validate_additional_role();
 
