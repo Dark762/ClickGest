@@ -22,4 +22,15 @@ public sealed class PartyValidationTests
         Assert.False(duplicate.CanConfirm);
         Assert.NotEmpty(duplicate.Rows[1].Errors);
     }
+    [Fact]
+    public void ExcelAndCommaDelimitedFilesAreAccepted()
+    {
+        var csv="sep=,\nNombre,TipoDocumento,Documento,Contacto,Correo,Telefono,Direccion,Activo\nEmpresa,,,Ana,ventas@example.com,00123,\"Calle, 1\",No";
+        var preview=PartyCsv.Parse(csv);
+        Assert.True(preview.CanConfirm);
+        var input=Assert.Single(preview.Rows).Input!;
+        Assert.Equal("00123",input.Phone);
+        Assert.Equal("Calle, 1",input.Address);
+        Assert.False(input.IsActive);
+    }
 }
