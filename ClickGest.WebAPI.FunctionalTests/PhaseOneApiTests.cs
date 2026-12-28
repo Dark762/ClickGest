@@ -1089,12 +1089,43 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var exported=await owner.GetStringAsync(root+"/export");
         Assert.Contains("'=1+1",exported);
         Assert.DoesNotContain("CSV-1",await other.GetStringAsync(root+"/export"));
+        var report=await owner.GetFromJsonAsync<ReportPreview>(root+"/export/preview");
+        Assert.Equal(2,report!.Matching);
+        Assert.Equal(2,report.Active);
+        Assert.Equal(1,report.Uncategorized);
+        var withCategory=report.Products.Single(x=>x.Sku=="CSV-1");
+        var noCategory=await owner.GetFromJsonAsync<ReportPreview>(root+"/export/preview?category=none");
+        Assert.Single(noCategory!.Products);
+        Assert.Null(noCategory.Products[0].CategoryId);
+        Assert.Single((await owner.GetFromJsonAsync<ReportPreview>(root+"/export/preview?category="+withCategory.CategoryId))!.Products);
+        Assert.Empty((await other.GetFromJsonAsync<ReportPreview>(root+"/export/preview"))!.Products);
+        var request=new {Search="",State="all",Category="all",Format="xlsx",PreviewHash=report.Hash,Ids=new[]{withCategory.Id}};
+        using var excel=await owner.PostAsJsonAsync(root+"/export/download",request);
+        Assert.Equal(HttpStatusCode.OK,excel.StatusCode);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",excel.Content.Headers.ContentType?.MediaType);
+        using(var reportZip=new ZipArchive(new MemoryStream(await excel.Content.ReadAsByteArrayAsync()),ZipArchiveMode.Read))
+        using(var reportSheet=reportZip.GetEntry("xl/worksheets/sheet1.xml")!.Open())
+        {
+            XNamespace ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            var doc=XDocument.Load(reportSheet);
+            Assert.Equal(2,doc.Descendants(ns+"row").Count());
+            Assert.DoesNotContain(doc.Descendants(ns+"t"),x=>x.Value=="Tomate");
+        }
+        using var csvReport=await owner.PostAsJsonAsync(root+"/export/download",new {request.Search,request.State,request.Category,Format="csv",request.PreviewHash,request.Ids});
+        Assert.Equal(HttpStatusCode.OK,csvReport.StatusCode);
+        Assert.Contains("CSV-1",await csvReport.Content.ReadAsStringAsync());
+        Assert.DoesNotContain("Tomate",await csvReport.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Conflict,(await other.PostAsJsonAsync(root+"/export/download",request)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/export/download",new {request.Search,request.State,request.Category,request.Format,request.PreviewHash,Ids=new[]{Guid.NewGuid()}})).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/export/download",new {request.Search,request.State,request.Category,request.Format,PreviewHash=new string('0',64),request.Ids})).StatusCode);
         var invalid=header+"Valid;NEW-1;;unit;2;21;true\nBad;NEW-2;;missing;1;100;true";
         var bad=await (await owner.PostAsJsonAsync(root+"/import/preview",new {Csv=invalid})).Content.ReadFromJsonAsync<CsvPreview>();
         Assert.False(bad!.CanConfirm);
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/import/confirm",new {Csv=invalid,ConfirmationId=Guid.NewGuid(),PreviewHash=bad.Hash})).StatusCode);
         Assert.Equal(2,(await owner.GetFromJsonAsync<CatalogTestPage>(root))!.Total);
     }
+    private sealed record ReportProduct(Guid Id,string? Sku,Guid? CategoryId);
+    private sealed record ReportPreview(ReportProduct[] Products,int Matching,int Active,int Uncategorized,string Hash);
     private sealed record WorkbookResult(string Csv);
     private static async Task CheckWorkbook(HttpClient owner,string root,string expected)
     {
