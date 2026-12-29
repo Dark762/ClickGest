@@ -1,0 +1,63 @@
+@namespace App.Shared.Components
+
+<MudDialog Visible="@(Message is not null)" Options="@Options">
+    <TitleContent>
+        @if(Message is { } message)
+        {
+            <div class="cg-feedback-title">
+                <span class="cg-feedback-icon @Tone(message.Severity)"><MudIcon Icon="@IconFor(message.Severity)" Size="Size.Large" /></span>
+                <h2>@message.Title</h2>
+            </div>
+        }
+    </TitleContent>
+    <DialogContent>
+        @if(Message is { } message)
+        {
+            <div class="cg-feedback-content" role="@(message.Severity is Severity.Error or Severity.Warning?"alert":"status")">
+                <p class="cg-feedback-message">@message.Text</p>
+                @if(!string.IsNullOrWhiteSpace(message.Detail)){<p class="cg-feedback-detail">@message.Detail</p>}
+                @ChildContent
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        @if(Message is not null)
+        {
+            <div class="cg-feedback-actions">
+                @if(HasAction)
+                {
+                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Busy" OnClick="Dismiss">Cerrar por ahora</MudButton>
+                    <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Busy" OnClick="InvokeAction">
+                        @if(Busy){<MudProgressCircular Indeterminate="true" Size="Size.Small" Class="mr-2" />} @ActionLabel
+                    </MudButton>
+                }
+                else
+                {
+                    <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Busy" OnClick="Dismiss">Entendido</MudButton>
+                }
+            </div>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public FeedbackMessage? Message {get;set;}
+    [Parameter,EditorRequired] public EventCallback OnDismiss {get;set;}
+    [Parameter] public bool Busy {get;set;}
+    [Parameter] public string? ActionLabel {get;set;}
+    [Parameter] public EventCallback OnAction {get;set;}
+    [Parameter] public RenderFragment? ChildContent {get;set;}
+    private static readonly DialogOptions Options=new(){FullWidth=true,MaxWidth=MaxWidth.Small,BackdropClick=false,CloseOnEscapeKey=false};
+    private bool HasAction=>OnAction.HasDelegate&&!string.IsNullOrWhiteSpace(ActionLabel);
+    private Task Dismiss()=>Busy?Task.CompletedTask:OnDismiss.InvokeAsync();
+    private Task InvokeAction()=>Busy||!HasAction?Task.CompletedTask:OnAction.InvokeAsync();
+    private static string Tone(Severity severity)=>severity switch
+    {
+        Severity.Error=>"cg-feedback-error",Severity.Warning=>"cg-feedback-warning",Severity.Success=>"cg-feedback-success",_=>"cg-feedback-info"
+    };
+    private static string IconFor(Severity severity)=>severity switch
+    {
+        Severity.Error=>Icons.Material.Filled.ErrorOutline,Severity.Warning=>Icons.Material.Filled.WarningAmber,
+        Severity.Success=>Icons.Material.Filled.CheckCircleOutline,_=>Icons.Material.Filled.InfoOutlined
+    };
+}

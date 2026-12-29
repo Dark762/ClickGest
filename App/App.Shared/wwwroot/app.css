@@ -1512,3 +1512,20 @@ html, body { margin:0; background:var(--cg-bg); color:var(--cg-text); font-famil
 .cg-operation-product-option .cg-product-picker-price small{display:block;font-weight:400}
 .cg-operation-product-trigger .cg-product-picker-selected{display:grid;gap:2px;min-width:0}
 .cg-operation-product-trigger .cg-product-picker-selected small{color:var(--cg-muted);font-size:11px}
+
+/* Shared result dialog; palette follows the active MudBlazor theme in Web and MAUI. */
+.cg-feedback-title{display:flex;align-items:center;gap:14px;min-width:0;color:var(--cg-text)}
+.cg-feedback-title h2{margin:0;font-size:clamp(18px,3vw,23px);line-height:1.3;font-weight:720;overflow-wrap:anywhere}
+.cg-feedback-icon{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:14px;color:var(--feedback-accent);background:color-mix(in srgb,var(--feedback-accent) 13%,transparent)}
+.cg-feedback-error{--feedback-accent:var(--mud-palette-error)}
+.cg-feedback-warning{--feedback-accent:var(--mud-palette-warning)}
+.cg-feedback-success{--feedback-accent:var(--mud-palette-success)}
+.cg-feedback-info{--feedback-accent:var(--mud-palette-info)}
+.cg-feedback-content{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere;color:var(--cg-text)}
+.cg-feedback-content p{margin:0;line-height:1.55}
+.cg-feedback-message{font-size:15px;font-weight:550}
+.cg-feedback-detail{font-size:13px;color:var(--cg-muted);background:var(--cg-surface);border:1px solid var(--mud-palette-divider);padding:12px;border-radius:10px}
+.cg-feedback-link{justify-self:start;color:var(--mud-palette-primary);font-weight:650;text-decoration:underline}
+.cg-feedback-actions{display:flex;justify-content:flex-end;align-items:center;gap:10px;width:100%;flex-wrap:wrap}
+.cg-feedback-actions .mud-button{min-height:42px}
+@media(max-width:480px){.cg-feedback-actions{display:grid;grid-template-columns:minmax(0,1fr)}.cg-feedback-actions .mud-button{width:100%}.cg-feedback-icon{width:44px;height:44px}}

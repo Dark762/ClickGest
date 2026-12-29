@@ -1401,6 +1401,16 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.True(Assert.Single(blockedLots.Rows).Blocked);
         Assert.Equal(0m,Assert.Single(blockedLots.Rows).Available);
         await Post(owner,root+"/inventory/lots/state",new {OperationId=Guid.NewGuid(),LotId=firstLot,Blocked=false,Reason="Control superado"});
+        // A stock conflict must provide a user-facing reason and roll back every reservation and order line.
+        using(var rejected=await owner.PostAsJsonAsync(root+"/orders",new {OperationId=Guid.NewGuid(),ClientId=client,Lines=new[]{new {ProductId=product,Quantity=19m}}}))
+        {
+            Assert.Equal(HttpStatusCode.Conflict,rejected.StatusCode);
+            using var problem=System.Text.Json.JsonDocument.Parse(await rejected.Content.ReadAsStringAsync());
+            Assert.Equal("Existencias disponibles insuficientes para Agua.",problem.RootElement.GetProperty("title").GetString());
+        }
+        Assert.Equal(0,(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OrderPage>(root+"/orders"))!.Total);
+        var unchangedStock=Assert.Single((await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.StockPage>(root+"/inventory/products"))!.Rows);
+        Assert.Equal(18m,unchangedStock.OnHand);Assert.Equal(0m,unchangedStock.Reserved);
         var orderId=await Post(owner,root+"/orders",new {OperationId=Guid.NewGuid(),ClientId=client,Lines=new[]{new {ProductId=product,Quantity=8m,Discount=0m,SurchargeRate=1.4m}}});
         var order=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OrderDetails>(root+"/orders/"+orderId))!;
         var line=Assert.Single(order.Lines);
