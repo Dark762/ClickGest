@@ -255,7 +255,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
              LEFT JOIN Security.roles r ON r.id=tu.role_id AND r.tenant_id=tu.tenant_id
              WHERE tu.tenant_id=@TenantId AND (@Search='' OR strpos(lower(coalesce(u.full_name,'')),lower(@Search))>0
                 OR strpos(lower(u.email),lower(@Search))>0 OR strpos(lower(coalesce(r.name,'')),lower(@Search))>0
-                OR strpos(lower(CASE r.name WHEN 'Owner' THEN 'Propietario' WHEN 'CG:Administrator' THEN 'Administrador' WHEN 'CG:Reader' THEN 'Lector' WHEN 'CG:Employee' THEN 'Empleado' ELSE coalesce(r.name,'') END),lower(@Search))>0)
+                OR strpos(lower(CASE r.name WHEN 'Owner' THEN 'Propietario' WHEN 'CG:Administrator' THEN 'Administrador' WHEN 'CG:Reader' THEN 'Consulta' WHEN 'CG:Employee' THEN 'Empleado' ELSE coalesce(r.name,'Sin rol') END),lower(@Search))>0)
              """;
         var args = new {TenantId=tenantId, Search=search.Trim(), Offset=offset, Limit=limit};
         var total=await c.ExecuteScalarAsync<int>("SELECT count(*)::int "+filter,args);

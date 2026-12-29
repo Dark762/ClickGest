@@ -713,6 +713,13 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
             Assert.Equal("viewer@example.com",page.RootElement.GetProperty("rows")[0].GetProperty("email").GetString());
             Assert.True(page.RootElement.GetProperty("overall").GetInt32()>=2);
         }
+        using(var first=await client.GetFromJsonAsync<System.Text.Json.JsonDocument>("/api/tenant/admin/members/page?limit=1"))
+        using(var second=await client.GetFromJsonAsync<System.Text.Json.JsonDocument>("/api/tenant/admin/members/page?offset=1&limit=1"))
+        {
+            Assert.NotNull(first);Assert.NotNull(second);
+            Assert.Equal(first.RootElement.GetProperty("total").GetInt32(),second.RootElement.GetProperty("total").GetInt32());
+            Assert.NotEqual(first.RootElement.GetProperty("rows")[0].GetProperty("userId").GetGuid(),second.RootElement.GetProperty("rows")[0].GetProperty("userId").GetGuid());
+        }
         using(var page=await client.GetFromJsonAsync<System.Text.Json.JsonDocument>("/api/tenant/admin/members/page?offset=1&search=viewer%40example.com&limit=1"))
         {
             Assert.NotNull(page);
