@@ -62,7 +62,10 @@
         else if(!busy) { <MudButton OnClick="Reload" Variant="Variant.Outlined" Color="Color.Primary">Volver a cargar</MudButton> }
     }
 </main>
+<ConfirmationDialog @ref="confirmDialog" />
+
 @code {
+    private ConfirmationDialog? confirmDialog;
     private int presentationOffset, presentationSize=25;
     [Parameter] public Guid ProductId {get;set;}
     private sealed record PresentationRow(Guid Id,string Name,string UnitCode,decimal BaseQuantity,decimal Price,string? Barcode,bool IsActive,long Version);
@@ -106,6 +109,8 @@
     {
         if(busy||!SameIdentity||!CanManage||data?.ProductId!=ProductId)return;
         if(!StockQuantity.ValidFactor(quantity,data.BaseUnit)&&!(editingId.HasValue&&!active&&data.Presentations.Any(x=>x.Id==editingId&&x.BaseQuantity==quantity))){error=StockQuantity.Hint(data.BaseUnit);return;}
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Guardar presentación", $"Se guardará la presentación {name}.", "Guardar", !active, !active?"La presentación quedará inactiva.":null)))return;
+        if(busy||!SameIdentity||!CanManage||data?.ProductId!=ProductId)return;
         busy=true;error=notice=null;bool saved=false;
         try
         {

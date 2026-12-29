@@ -60,7 +60,10 @@
         }
     }
 </main>
+<ConfirmationDialog @ref="confirmDialog" />
+
 @code {
+    private ConfirmationDialog? confirmDialog;
     [Parameter] public string Kind {get;set;}="";
     private sealed record PartyRow(Guid Id,string Name,string? DocumentTypeId,string? TaxId,string? ContactName,string? Email,string? Phone,string? Address,bool IsActive,long Version);
     private sealed record DocType(string Id,string Description);
@@ -105,6 +108,8 @@
     }
     private async Task Save()
     {
+        if(busy||!SameIdentity||!CanManage||data is null)return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Guardar ficha", $"Se guardarán los datos de {name}.", "Guardar", !active, !active?"La ficha quedará inactiva.":null)))return;
         if(busy||!SameIdentity||!CanManage||data is null)return;
         var request=++requestVersion;busy=true;error=notice=null;bool saved=false;
         try{

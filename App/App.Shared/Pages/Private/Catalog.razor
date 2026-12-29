@@ -83,21 +83,6 @@
                 </form>
             </section>
         }
-        @if (pendingProduct is { } product && CanManage)
-        {
-            <section class="cg-catalog-panel cg-catalog-confirm" role="alert">
-                <h2>@(product.IsActive?"Archivar producto":"Reactivar producto")</h2><p>@product.Name · @(product.IsActive?"Se conservará su historial y seguirá ocupando una plaza.":"Volverá a aparecer entre los productos activos.")</p>
-                <div class="cg-catalog-actions"><button type="button" class="cg-catalog-primary" @onclick="ChangeProductState" disabled="@busy">Confirmar</button><button type="button" class="cg-catalog-cancel" @onclick="CloseEditor" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /> Cancelar</button></div>
-            </section>
-        }
-        @if (pendingCategory is { } cat && CanManage)
-        {
-            <section class="cg-catalog-panel cg-catalog-confirm" role="alert">
-                <h2>@(cat.IsActive?"Archivar categoría":"Reactivar categoría")</h2><p>@cat.Name · @(cat.IsActive?"No debe contener productos activos.":"Podrás seleccionarla al editar productos.")</p>
-                <div class="cg-catalog-actions"><button type="button" class="cg-catalog-primary" @onclick="ChangeCategoryState" disabled="@busy">Confirmar</button><button type="button" class="cg-catalog-cancel" @onclick="CloseEditor" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /> Cancelar</button></div>
-            </section>
-        }
-
         <section class="cg-catalog-panel">
             <div class="cg-catalog-heading">
                 <div><h2>@(tab=="products"?"Productos":"Categorías")</h2>
@@ -177,7 +162,10 @@
     }
 </main>
 
+<ConfirmationDialog @ref="confirmDialog" />
+
 @code {
+    private ConfirmationDialog? confirmDialog;
     private int cachedProductOffset, cachedProductSize=25;
     private int cachedCategoryOffset, cachedCategorySize=25;
     private sealed record CategoryRow(Guid Id,string Name,bool IsActive,long Version);
@@ -255,8 +243,6 @@
     private long version;
     private Guid? productId,categoryId;
     private bool productActive=true,categoryActive=true,productEditor,categoryEditor,busy,disposed;
-    private ProductRow? pendingProduct;
-    private CategoryRow? pendingCategory;
     private bool CanRead => !Session.IsPlatformSession && !Session.IsBillingOnly && Session.Has("catalog.read");
     private bool CanManage => CanRead && Session.Has("catalog.manage");
     private bool SameIdentity => !disposed && userId!=Guid.Empty && tenantId!=Guid.Empty && Session.User?.Id==userId && Session.Tenant?.Id==tenantId;
@@ -271,7 +257,7 @@
     }
     private void SessionChanged(Task<AuthenticationState> stateChange) => _ = InvokeAsync(async () => { ClearSnapshot();await ClearWebSnapshot();if(!SameIdentity||!CanRead){data=null;CloseEditor();} else if(!CanManage) CloseEditor(); StateHasChanged(); });
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;data=null;ClearSnapshot();_ = ClearWebSnapshot();CloseEditor();}
-    private void CloseEditor(){productEditor=categoryEditor=false;pendingProduct=null;pendingCategory=null;}
+    private void CloseEditor(){productEditor=categoryEditor=false;}
     private void ChangeTab(string value){tab=value;CloseEditor();notice=error=null;}
     private async Task Search(){appliedSearch=search.Trim();appliedState=state;offset=0;await Reload();}
     private static int LastOffset(int total,int size)=>total<=0?0:(total-1)/size*size;
@@ -331,15 +317,17 @@
     private void EditProduct(ProductRow p){CloseEditor();error=notice=null;productId=p.Id;name=p.Name;sku=p.Sku??"";category=p.CategoryId?.ToString()??"";unit=p.UnitCode??"";price=p.BasePrice;tax=p.TaxPercentage;version=p.Version;productActive=p.IsActive;productEditor=true;}
     private void NewCategory(){CloseEditor();error=notice=null;categoryId=null;categoryName="";version=0;categoryActive=true;categoryEditor=true;}
     private void EditCategory(CategoryRow c){CloseEditor();error=notice=null;categoryId=c.Id;categoryName=c.Name;version=c.Version;categoryActive=c.IsActive;categoryEditor=true;}
-    private void AskProduct(ProductRow p){CloseEditor();error=notice=null;pendingProduct=p;}
-    private void AskCategory(CategoryRow c){CloseEditor();error=notice=null;pendingCategory=c;}
+    private Task AskProduct(ProductRow p)=>Save(HttpMethod.Put,$"api/tenant/catalog/products/{p.Id}/state",new {IsActive=!p.IsActive,p.Version},
+        new(p.IsActive?"Archivar producto":"Reactivar producto",p.Name,p.IsActive?"Archivar":"Reactivar",p.IsActive,p.IsActive?"Se conservará su historial y seguirá ocupando una plaza.":"Volverá a aparecer entre los productos activos."));
+    private Task AskCategory(CategoryRow c)=>Save(HttpMethod.Put,$"api/tenant/catalog/categories/{c.Id}",new {c.Name,IsActive=!c.IsActive,c.Version},
+        new(c.IsActive?"Archivar categoría":"Reactivar categoría",c.Name,c.IsActive?"Archivar":"Reactivar",c.IsActive,c.IsActive?"No debe contener productos activos.":"Podrás seleccionarla al editar productos."));
     private Task SaveProduct()=>Save(productId is null?HttpMethod.Post:HttpMethod.Put,productId is null?"api/tenant/catalog/products":$"api/tenant/catalog/products/{productId}",new {Name=name,Sku=string.IsNullOrWhiteSpace(sku)?null:sku.Trim(),CategoryId=Guid.TryParse(category,out var id)?(Guid?)id:null,UnitCode=unit,BasePrice=price,TaxPercentage=tax,IsActive=productActive,Version=version});
     private Task SaveCategory()=>Save(categoryId is null?HttpMethod.Post:HttpMethod.Put,categoryId is null?"api/tenant/catalog/categories":$"api/tenant/catalog/categories/{categoryId}",new {Name=categoryName,IsActive=categoryActive,Version=version});
-    private Task ChangeProductState()=>pendingProduct is { } p?Save(HttpMethod.Put,$"api/tenant/catalog/products/{p.Id}/state",new {IsActive=!p.IsActive,p.Version}):Task.CompletedTask;
-    private Task ChangeCategoryState()=>pendingCategory is { } c?Save(HttpMethod.Put,$"api/tenant/catalog/categories/{c.Id}",new {c.Name,IsActive=!c.IsActive,c.Version}):Task.CompletedTask;
-    private async Task Save(HttpMethod method,string path,object body)
+    private async Task Save(HttpMethod method,string path,object body,ConfirmationRequest? action=null)
     {
         if(busy||data is null||!CanManage||!SameIdentity)return;
+        action ??= new(path.Contains("/products")?"Guardar producto":"Guardar categoría",path.Contains("/products")?$"Se guardará la ficha de {name}.":$"Se guardará la categoría {categoryName}.","Guardar");
+        if(confirmDialog is null||!await confirmDialog.AskAsync(action)||busy||data is null||!CanManage||!SameIdentity)return;
         busy=true;error=notice=null;ClearSnapshot();await ClearWebSnapshot();
         bool saved=false;
         try

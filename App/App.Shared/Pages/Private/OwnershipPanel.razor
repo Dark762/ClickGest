@@ -70,7 +70,10 @@
     else if(fresh) { <p class="cg-team-muted">No tienes solicitudes de transferencia pendientes.</p> }
     <MudButton Class="mt-2" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy || loading)" OnClick="Load">Actualizar</MudButton>
 </section>
+<ConfirmationDialog @ref="confirmDialog" />
+
 @code {
+    private ConfirmationDialog? confirmDialog;
     private sealed record Member(Guid UserId,string Email,string FullName,bool IsEligibleForOwnership);
     private sealed record Pending(Guid Id,string OwnerName,string RecipientName,DateTime ExpiresAt,bool CanAccept,bool CanCancel);
     private sealed record Overview(Pending? Pending);
@@ -112,7 +115,12 @@
     }
     private Task Request()=>Change(HttpMethod.Post,Path,new { UserId=recipient,Password=password },"Solicitud enviada al correo del nuevo propietario.");
     private Task Accept()=>Change(HttpMethod.Post,Path+"/accept",new { Token=token.Trim(),Password=password },"Propiedad transferida.",true);
-    private Task Cancel()=>pending is null?Task.CompletedTask:Change(HttpMethod.Delete,Path+"/"+pending.Id,null,"Solicitud cancelada.");
+    private async Task Cancel()
+    {
+        if(busy||loading||!fresh||pending is not { CanCancel:true } target)return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new(target.CanAccept?"Rechazar transferencia":"Cancelar transferencia", "La solicitud dejará de estar disponible. La propiedad actual no cambiará.", target.CanAccept?"Rechazar solicitud":"Cancelar transferencia",true))||pending?.Id!=target.Id)return;
+        await Change(HttpMethod.Delete,Path+"/"+target.Id,null,"Solicitud cancelada.");
+    }
     private async Task Change(HttpMethod method,string path,object? body,string message,bool accepted=false)
     {
         if(busy||loading||!fresh)return;

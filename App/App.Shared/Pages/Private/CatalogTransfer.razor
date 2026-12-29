@@ -115,7 +115,10 @@
         }
     }
 </main>
+<ConfirmationDialog @ref="confirmDialog" />
+
 @code {
+    private ConfirmationDialog? confirmDialog;
     private int importOffset, importSize=25;
     private const string Template="sep=;\r\nNombre;SKU;Categoria;Unidad;Precio;Impuesto;Activo\r\n";
     private const string Root="api/tenant/catalog";
@@ -233,6 +236,8 @@
     }
     private async Task Confirm()
     {
+        if(busy||!SameIdentity||!CanManage||preview?.CanConfirm!=true||confirmationId==Guid.Empty)return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Importar productos", "Se registrarán los productos revisados en esta empresa. No se sobrescribirán los SKU existentes.", "Importar")))return;
         if(busy||!SameIdentity||!CanManage||preview?.CanConfirm!=true||confirmationId==Guid.Empty)return;
         busy=true;error=notice=null;
         try{

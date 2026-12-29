@@ -1,0 +1,91 @@
+@namespace App.Shared.Components
+@implements IDisposable
+@inject AuthSession Session
+@inject NavigationManager Navigation
+
+<MudDialog Visible="@(request is not null)" Options="@Options">
+    <TitleContent>
+        @if (request is { } action)
+        {
+            <div class="cg-feedback-title">
+                <span class="cg-feedback-icon @(action.Destructive ? "cg-feedback-warning" : "cg-feedback-info")">
+                    <MudIcon Icon="@(action.Destructive ? Icons.Material.Filled.WarningAmber : Icons.Material.Filled.Info)" Size="Size.Large" />
+                </span>
+                <h2>@action.Title</h2>
+            </div>
+        }
+    </TitleContent>
+    <DialogContent>
+        @if (request is { } action)
+        {
+            <div class="cg-feedback-content">
+                <p class="cg-feedback-message">@action.Text</p>
+                @if (!string.IsNullOrWhiteSpace(action.Detail))
+                {
+                    <p class="cg-feedback-detail">@action.Detail</p>
+                }
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        @if (request is { } action)
+        {
+            <div class="cg-feedback-actions">
+                <MudButton Color="Color.Primary" Variant="Variant.Outlined" OnClick="Cancel">Cancelar</MudButton>
+                <MudButton Color="@(action.Destructive ? Color.Error : Color.Primary)" Variant="Variant.Filled" OnClick="Confirm">@action.ConfirmLabel</MudButton>
+            </div>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly DialogOptions Options = new() { FullWidth = true, MaxWidth = MaxWidth.Small, BackdropClick = false, CloseOnEscapeKey = false };
+    private ConfirmationRequest? request;
+    private TaskCompletionSource<bool>? pending;
+    private bool disposed;
+    private Guid? userId, tenantId;
+    private bool platform;
+
+    protected override void OnInitialized()
+    {
+        Session.AuthenticationStateChanged += SessionChanged;
+        Navigation.LocationChanged += LocationChanged;
+    }
+
+    // Only one outstanding decision per component. No action runs without an explicit confirmation.
+    public Task<bool> AskAsync(ConfirmationRequest action)
+    {
+        if (disposed || pending is not null) return Task.FromResult(false);
+        userId = Session.User?.Id;
+        tenantId = Session.Tenant?.Id;
+        platform = Session.IsPlatformSession;
+        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        pending = decision;
+        request = action;
+        StateHasChanged();
+        return decision.Task;
+    }
+
+    private void Confirm() => Finish(Session.User?.Id == userId && Session.Tenant?.Id == tenantId && Session.IsPlatformSession == platform);
+    private void Cancel() => Finish(false);
+    private void Finish(bool accepted)
+    {
+        var decision = pending;
+        if (decision is null) return;
+        pending = null;
+        request = null;
+        if (!disposed) StateHasChanged();
+        decision.TrySetResult(accepted && !disposed);
+    }
+
+    private void SessionChanged(Task<AuthenticationState> state) => _ = InvokeAsync(Cancel);
+    private void LocationChanged(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(Cancel);
+
+    public void Dispose()
+    {
+        disposed = true;
+        Session.AuthenticationStateChanged -= SessionChanged;
+        Navigation.LocationChanged -= LocationChanged;
+        Finish(false);
+    }
+}

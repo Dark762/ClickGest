@@ -169,7 +169,10 @@
         <MudButton StartIcon="@Icons.Material.Filled.Logout" OnClick="Logout">Cerrar sesión</MudButton>
     </div>
 </main>
+<ConfirmationDialog @ref="confirmDialog" />
+
 @code {
+    private ConfirmationDialog? confirmDialog;
     private sealed record Plan(string Id,string Name,int? MaxUsers,int? MaxTenants,int? MaxProducts,decimal MonthlyPrice);
     private sealed record Usage(string CompanyName,int Users,int PendingInvitations,int Products);
     private sealed record Change(Guid Id,string TargetPlanId,string Status,decimal MonthlyPrice,DateTime CreatedAt,DateTime? ResolvedAt,string? FromPlanId = null);
@@ -189,7 +192,9 @@
     private void Select(Plan p)=>selected=p;
     private async Task Request()
     {
-        if(busy||stale||selected is null)return;busy=true;notice=null;error=null;
+        if(busy||stale||selected is not { } target)return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Confirmar solicitud", $"Solicitar {target.Name} por {target.MonthlyPrice:N2} €/mes.", "Enviar solicitud", false, "No se realizará ningún cargo. El operador verificará el pago antes de activar el plan."))||busy||stale||selected?.Id!=target.Id)return;
+        busy=true;notice=null;error=null;
         try {
             using var response=await Session.SendAsync(HttpMethod.Post,"api/tenant/subscription/requests",new { PlanId=selected.Id });
             if(response.StatusCode==System.Net.HttpStatusCode.Conflict){error="Ya existe una solicitud pendiente o el plan no está disponible.";stale=true;return;}

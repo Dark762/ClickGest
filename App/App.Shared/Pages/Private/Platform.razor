@@ -171,20 +171,6 @@
                     </div>
                 </section>
             }
-            @if (confirming is not null)
-            {
-                <div class="cg-team-confirm" role="group" aria-label="Confirmar cambio de acceso">
-                    <div>
-                        <h3>@(confirming.IsActive ? "¿Suspender el acceso?" : "¿Reactivar el acceso?")</h3>
-                        <p>@confirming.FullName — @(confirming.IsActive ? "Se bloqueará el acceso de la empresa. Su plan no se modifica." : "Se habilitará el acceso de la empresa, sujeto al estado de su suscripción.")</p>
-                    </div>
-                    <div class="cg-team-actions">
-                        <MudButton Variant="Variant.Filled" Color="@(confirming.IsActive ? Color.Error : Color.Primary)" Disabled="@(busy || loading || stale)" OnClick="Toggle">@(confirming.IsActive ? "Confirmar suspensión" : "Confirmar activación")</MudButton>
-                        <MudButton Disabled="@(busy || loading)" OnClick="CloseEditor">Cancelar</MudButton>
-                    </div>
-                </div>
-            }
-
             @if (customers.Length == 0)
             {
                 <div class="cg-team-empty">
@@ -226,7 +212,10 @@
     }
 </main>
 
+<ConfirmationDialog @ref="confirmDialog" />
+
 @code {
+    private ConfirmationDialog? confirmDialog;
     private bool switching;
     private Task EnterCompany() => Leave("/login/company");
     private Task ExitPlatform() => Leave("/login");
@@ -260,6 +249,8 @@
     private async Task ResolveRequest()
     {
         if(busy||loading||stale||resolving is null)return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new(approving?"Confirmar pago y activar":"Rechazar solicitud", approving?"Confirma únicamente si has verificado el pago. Se activará el plan con el vencimiento indicado.":"La solicitud quedará rechazada y no se activará el plan.", approving?"Confirmar pago":"Rechazar solicitud", !approving)))return;
+        if(busy||loading||stale||resolving is null)return;
         busy=true;notice=null;error=null;
         try {
             DateTimeOffset? expires=approving && requestEnd is { } date ? BusinessTime.EndExclusiveUtc(date) : null;
@@ -273,7 +264,7 @@
         finally {busy=false;}
     }
     private Customer[] customers = [];
-    private Customer? editing, confirming;
+    private Customer? editing;
     private string plan = "", status = "", search = "", accessFilter = "all", statusFilter = "all";
     private DateTime? end, originalPickerDate;
     private DateTimeOffset? originalExpiry;
@@ -362,7 +353,7 @@
     }
     private void CloseEditor()
     {
-        editing = confirming = null;
+        editing = null;
         end = originalPickerDate = null;
         originalExpiry = null;
     }
@@ -381,15 +372,18 @@
         }
         end = originalPickerDate;
     }
-    private void ConfirmToggle(Customer c)
+    private async Task ConfirmToggle(Customer c)
     {
-        if (busy || loading || stale) return;
-        CloseEditor();
-        notice = null;
-        confirming = c;
+        if(busy||loading||stale)return;
+        var action=new ConfirmationRequest(c.IsActive?"Suspender acceso":"Reactivar acceso",c.FullName,c.IsActive?"Suspender":"Reactivar",c.IsActive,
+            c.IsActive?"Se bloqueará el acceso de la empresa. Su plan no se modifica.":"Se habilitará el acceso de la empresa, sujeto al estado de su suscripción.");
+        if(confirmDialog is null||!await confirmDialog.AskAsync(action)||busy||loading||stale)return;
+        await Toggle(c);
     }
     private async Task SaveSubscription()
     {
+        if (busy || loading || stale || !ValidSubscription || editing is null) return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Actualizar suscripción", $"Se modificará la suscripción de {editing.FullName}.", "Guardar cambios")))return;
         if (busy || loading || stale || !ValidSubscription || editing is null) return;
         busy = true;
         error = notice = null;
@@ -411,9 +405,9 @@
         }
         finally { busy = false; }
     }
-    private async Task Toggle()
+    private async Task Toggle(Customer confirming)
     {
-        if (busy || loading || stale || confirming is null) return;
+        if (busy || loading || stale) return;
         busy = true;
         error = notice = null;
         try
