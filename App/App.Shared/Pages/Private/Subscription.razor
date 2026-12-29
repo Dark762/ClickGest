@@ -68,18 +68,12 @@
                             @if(p.Id==d.PlanId) { <MudChip T="string" Color="Color.Primary" Size="Size.Small">Plan actual</MudChip> }
                             @if(p.Id!="trial")
                             {
-                                <MudButton FullWidth="true" Color="Color.Primary" Variant="Variant.Filled" Class="mt-3" Disabled="@(busy||loading||stale||d.History.Any(q=>q.Status=="PENDING"))" OnClick="@(()=>Select(p))">@(p.Id==d.PlanId?"Solicitar renovación":"Solicitar cambio")</MudButton>
+                                <MudButton FullWidth="true" Color="Color.Primary" Variant="Variant.Filled" Class="mt-3" Disabled="@(busy||loading||stale||d.History.Any(q=>q.Status=="PENDING"))" OnClick="@(()=>Request(p))">@(p.Id==d.PlanId?"Solicitar renovación":"Solicitar cambio")</MudButton>
                             }
                         </MudPaper>
                     </MudItem>
                 }
             </MudGrid>
-            @if(selected is { } selection)
-            {
-                <MudAlert Severity="Severity.Info" Class="mt-3">Solicitar @selection.Name por @selection.MonthlyPrice.ToString("0.00") €/mes. El operador verificará el pago antes de activar el plan.</MudAlert>
-                <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Request" Disabled="@(busy||stale)">Confirmar solicitud</MudButton>
-                <MudButton OnClick="@(()=>selected=null)" Disabled="@busy">Cancelar</MudButton>
-            }
         </section>
         <section class="cg-team-panel mt-4 cg-subscription-history" aria-labelledby="subscription-history-heading">
             <div class="cg-team-panel-head">
@@ -178,25 +172,24 @@
     private sealed record Change(Guid Id,string TargetPlanId,string Status,decimal MonthlyPrice,DateTime CreatedAt,DateTime? ResolvedAt,string? FromPlanId = null);
     private sealed record SubscriptionEvent(string? PlanId,string? StatusId,DateTime? EndDate,bool IsActive,DateTime RecordedAt,string EventKind);
     private sealed record Overview(string? PlanId,string? Status,DateTime? EndDate,Plan[] Plans,Usage[] Usage,Change[] History,SubscriptionEvent[]? Events);
-    private Overview? data; private Plan? selected;
+    private Overview? data;
     private string? error,notice; private bool loading,busy,stale;
     protected override Task OnInitializedAsync()=>Load();
     private async Task Load()
     {
-        loading=true;error=null;selected=null;
+        loading=true;error=null;
         try { data=await Session.GetAsync<Overview>("api/tenant/subscription");stale=false; }
         catch(HttpRequestException ex) when(ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized) { data=null;stale=true;error="Solo el titular de la suscripción puede acceder a esta sección."; }
         catch { stale=true;error="No se pudo consultar la suscripción. Comprueba tu conexión y actualiza."; }
         finally { loading=false; }
     }
-    private void Select(Plan p)=>selected=p;
-    private async Task Request()
+    private async Task Request(Plan target)
     {
-        if(busy||stale||selected is not { } target)return;
-        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Confirmar solicitud", $"Solicitar {target.Name} por {target.MonthlyPrice:N2} €/mes.", "Enviar solicitud", false, "No se realizará ningún cargo. El operador verificará el pago antes de activar el plan."))||busy||stale||selected?.Id!=target.Id)return;
+        if(busy||loading||stale||data is null||data.History.Any(q=>q.Status=="PENDING"))return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Confirmar solicitud", $"Solicitar {target.Name} por {Money(target.MonthlyPrice)}/mes.", "Enviar solicitud", false, "No se realizará ningún cargo. El operador verificará el pago antes de activar el plan."))||busy||loading||stale||data is null||data.History.Any(q=>q.Status=="PENDING"))return;
         busy=true;notice=null;error=null;
         try {
-            using var response=await Session.SendAsync(HttpMethod.Post,"api/tenant/subscription/requests",new { PlanId=selected.Id });
+            using var response=await Session.SendAsync(HttpMethod.Post,"api/tenant/subscription/requests",new { PlanId=target.Id });
             if(response.StatusCode==System.Net.HttpStatusCode.Conflict){error="Ya existe una solicitud pendiente o el plan no está disponible.";stale=true;return;}
             response.EnsureSuccessStatusCode();notice="Solicitud enviada. Revisa aquí su estado.";await Load();
         } catch { stale=true;error="No se pudo confirmar la solicitud. Actualiza antes de volver a intentarlo."; }

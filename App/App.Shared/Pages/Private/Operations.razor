@@ -918,7 +918,7 @@
             : new("Bloquear lote", "Impedirá nuevas reservas de este lote. Las existencias se conservan.", "Bloquear", true),
         "orders" => new("Confirmar pedido", $"Se registrará el pedido con {draftLines.Count} líneas y se reservarán las existencias disponibles.", "Confirmar pedido"),
         _ when path.EndsWith("/prepare", StringComparison.Ordinal) => new("Confirmar preparación", "El pedido quedará preparado para la entrega.", "Confirmar preparación"),
-        _ when path.EndsWith("/cancel", StringComparison.Ordinal) => new("Cancelar reservas pendientes", "Se liberarán las cantidades no entregadas. Las entregas confirmadas se conservan.", "Cancelar pedido", true),
+        _ when path.EndsWith("/cancel", StringComparison.Ordinal) => new("Cancelar reservas pendientes", "Se liberarán las cantidades no entregadas. Las entregas confirmadas se conservan.", "Cancelar pendientes", true),
         _ when path.EndsWith("/deliver", StringComparison.Ordinal) => new("Confirmar entrega y albarán", "Se descontarán las cantidades entregadas del almacén y se generará el albarán comercial.", "Confirmar entrega"),
         _ when path.EndsWith("/return", StringComparison.Ordinal) => new("Confirmar devolución completa", "Se generará un documento compensatorio y se devolverá todo el stock apto. Solo se permite sin cobros ni devolución anterior.", "Confirmar devolución", true),
         _ when path.EndsWith("/collections", StringComparison.Ordinal) => new("Registrar cobro", $"Se registrará un cobro de {payment:N2} € en este albarán.", "Registrar cobro"),

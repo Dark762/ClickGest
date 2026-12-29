@@ -78,8 +78,14 @@
         decision.TrySetResult(accepted && !disposed);
     }
 
-    private void SessionChanged(Task<AuthenticationState> state) => _ = InvokeAsync(Cancel);
-    private void LocationChanged(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(Cancel);
+    private void SessionChanged(Task<AuthenticationState> state) => CancelPendingDecision();
+    private void LocationChanged(object? sender, LocationChangedEventArgs args) => CancelPendingDecision();
+    private void CancelPendingDecision()
+    {
+        var decision = pending;
+        if (decision is not null)
+            _ = InvokeAsync(() => { if (ReferenceEquals(pending, decision)) Cancel(); });
+    }
 
     public void Dispose()
     {
