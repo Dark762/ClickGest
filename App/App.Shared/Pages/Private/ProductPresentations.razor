@@ -35,7 +35,7 @@
                         <div class="cg-catalog-form">
                             <label>Nombre<input required maxlength="100" @bind="name" placeholder="Ej. Caja de 24" /></label>
                             <label>Formato<select required @bind="unit">@foreach(var u in Units){<option value="@u.Code">@u.Label</option>}</select></label>
-                            <label>Equivalencia en @UnitLabel(d.BaseUnit)<input required type="number" min="0.000001" step="0.000001" max="999999999999.999999" @bind="quantity" /></label>
+                            <label>Equivalencia en @UnitLabel(d.BaseUnit)<input required type="number" min="@(!active&&editingId.HasValue?"0.000001":StockQuantity.Step(d.BaseUnit))" step="@(!active&&editingId.HasValue?"any":StockQuantity.Step(d.BaseUnit))" max="999999999999.999999" @bind="quantity" @bind:event="oninput" /><small>@StockQuantity.Hint(d.BaseUnit)</small></label>
                             <label>Precio de la presentación (EUR, sin impuestos)<input required type="number" min="0" step="0.01" max="9999999999999999.99" @bind="price" /></label>
                             <label>Código de barras (opcional)<input maxlength="80" @bind="barcode" /></label>
                             <label>Estado<select @bind="EditorState"><option value="active">Activa</option><option value="archived">Archivada</option></select></label>
@@ -68,7 +68,7 @@
     private sealed record PresentationRow(Guid Id,string Name,string UnitCode,decimal BaseQuantity,decimal Price,string? Barcode,bool IsActive,long Version);
     private sealed record PresentationPage(Guid ProductId,string ProductName,string? BaseUnit,bool ProductActive,PresentationRow[] Presentations);
     private sealed record Problem(string? Title);
-    private static readonly (string Code,string Label)[] Units=[("unit","Unidad"),("box","Caja"),("pack","Paquete"),("kg","Kilogramo"),("l","Litro"),("m","Metro")];
+    private static readonly IReadOnlyList<(string Code,string Label)> Units=StockQuantity.Units;
     private static string UnitLabel(string? code)=>Units.FirstOrDefault(x=>x.Code==code).Label??"Pendiente";
     private Guid userId,tenantId;
     private PresentationPage? data;
@@ -105,6 +105,7 @@
     private async Task Save()
     {
         if(busy||!SameIdentity||!CanManage||data?.ProductId!=ProductId)return;
+        if(!StockQuantity.ValidFactor(quantity,data.BaseUnit)&&!(editingId.HasValue&&!active&&data.Presentations.Any(x=>x.Id==editingId&&x.BaseQuantity==quantity))){error=StockQuantity.Hint(data.BaseUnit);return;}
         busy=true;error=notice=null;bool saved=false;
         try
         {

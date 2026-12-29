@@ -1,3 +1,4 @@
+using ClickGest.Shared.Inventory;
 using System.Data;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -11,27 +12,29 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
 {
     private const string Today = "(now() AT TIME ZONE 'Europe/Madrid')::date";
     private const string Eligible = "NOT blocked AND (expires_on IS NULL OR expires_on>"+Today+")";
-    private const string LotFields = """
+    // SQL availability mirrors the shared per-unit policy; never rewrite or round stored balances.
+    private static readonly string ReservableSql="CASE "+string.Join(" ",StockQuantity.Units.GroupBy(x=>StockQuantity.Precision(x.Code)).Select(g=>$"WHEN p.unit_code IN ({string.Join(",",g.Select(x=>$"'{x.Code}'"))}) THEN trunc(l.on_hand-l.reserved,{g.Key})"))+" ELSE 0 END";
+    private static readonly string LotFields = """
         SELECT l.id AS Id,l.product_id AS ProductId,p.name AS ProductName,l.lot_code AS LotCode,l.expires_on::timestamp AS ExpiresOn,l.blocked AS Blocked,l.on_hand AS OnHand,l.reserved AS Reserved,
           CASE WHEN coalesce(p.is_active,false) AND NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date)
             AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)
-            THEN l.on_hand-l.reserved ELSE 0 END AS Available,
+            THEN {RESERVABLE} ELSE 0 END AS Available,
           ((NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)) AS ControlComplete,
           coalesce(l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date,false) AS IsExpired,
-          coalesce(l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date AND l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+30,false) AS IsExpiring,coalesce(p.is_active,false) AS ProductActive
-        """;
+          coalesce(l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date AND l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+30,false) AS IsExpiring,coalesce(p.is_active,false) AS ProductActive,p.unit_code AS UnitCode
+        """.Replace("{RESERVABLE}",ReservableSql);
     private const string LotSource = """
          FROM Management.stock_lots l JOIN Management.products p ON p.id=l.product_id AND p.tenant_id=l.tenant_id
          LEFT JOIN Management.inventory_settings s ON s.tenant_id=l.tenant_id AND s.product_id=l.product_id
         """;
-    private const string ProductFields = """
+    private static readonly string ProductFields = """
         SELECT p.id AS Id,p.name AS Name,p.sku AS Sku,p.unit_code AS UnitCode,coalesce(p.is_active,false) AS IsActive,
           coalesce(s.requires_lot,false) AS RequiresLot,coalesce(s.requires_expiry,false) AS RequiresExpiry,
           coalesce(sum(l.on_hand),0) AS OnHand,coalesce(sum(l.reserved),0) AS Reserved,
-          coalesce(sum(l.on_hand-l.reserved) FILTER(WHERE coalesce(p.is_active,false) AND NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date) AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)),0) AS Available
+          coalesce(sum({RESERVABLE}) FILTER(WHERE coalesce(p.is_active,false) AND NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date) AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)),0) AS Available
         FROM Management.products p LEFT JOIN Management.inventory_settings s ON s.tenant_id=p.tenant_id AND s.product_id=p.id
         LEFT JOIN Management.stock_lots l ON l.tenant_id=p.tenant_id AND l.product_id=p.id
-        """;
+        """.Replace("{RESERVABLE}",ReservableSql);
     private const string ProductGroup = " GROUP BY p.id,p.name,p.sku,p.unit_code,p.is_active,s.requires_lot,s.requires_expiry";
     private const string OrderLineFields = """
         SELECT id AS Id,product_id AS ProductId,product_name AS ProductName,sku AS Sku,category_name AS CategoryName,
@@ -230,8 +233,8 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             var format=await FindFormat(c,tx,tenant,item.Id,fid);if(format is null)return Bad("Presentación no disponible.");
             factor=format.Factor;
         }
-        var qty=input.Quantity*factor;
-        if(!Quantity(qty))return Bad("La conversión excede la precisión o cantidad permitida.");
+        var converted=StockQuantity.Convert(input.Quantity,item.UnitCode,factor,input.PresentationId.HasValue);
+        if(converted is not decimal qty)return Bad(StockQuantity.Hint(item.UnitCode,input.PresentationId.HasValue)+" La equivalencia también debe ser válida para la unidad base.");
         var expires=input.ExpiresOn?.ToDateTime(TimeOnly.MinValue);
         var lot=await c.ExecuteScalarAsync<Guid>("""
             INSERT INTO Management.stock_lots(tenant_id,product_id,lot_code,expires_on,on_hand)
@@ -243,7 +246,10 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         return Ok(lot);
     });
     public Task<OperationResult> Adjust(Guid tenant,Guid actor,AdjustInput input)=>Write(tenant,actor,input.OperationId,"StockAdjustment",input,InventoryPermissions,async(c,tx)=>{
-        if(!Quantity(Math.Abs(input.Quantity))||!Text(input.Reason,250))return Bad("Introduce una cantidad distinta de cero y un motivo.");
+        if(input.Quantity < -StockQuantity.Maximum||input.Quantity>StockQuantity.Maximum||input.Quantity==0||!Text(input.Reason,250))return Bad("Introduce una cantidad distinta de cero y un motivo.");
+        var unit=await c.QuerySingleOrDefaultAsync<string?>("SELECT p.unit_code FROM Management.stock_lots l JOIN Management.products p ON p.tenant_id=l.tenant_id AND p.id=l.product_id WHERE l.tenant_id=@TenantId AND l.id=@LotId",new {TenantId=tenant,input.LotId},tx);
+        if(unit is null)return Bad("Lote no disponible o sin unidad de medida.",409);
+        if(!StockQuantity.Valid(Math.Abs(input.Quantity),unit))return Bad(StockQuantity.Hint(unit));
         var updated=await c.ExecuteAsync("UPDATE Management.stock_lots SET on_hand=on_hand+@Quantity WHERE tenant_id=@TenantId AND id=@LotId AND on_hand+@Quantity>=reserved",new {TenantId=tenant,input.LotId,input.Quantity},tx);
         if(updated!=1)return Bad("Lote no disponible o ajuste invade existencias reservadas.",409);
         await Move(c,tx,tenant,actor,input.LotId,input.Quantity,"ADJUSTMENT",input.Reason!.Trim(),reference:input.OperationId);
@@ -291,8 +297,9 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
                 var format=await FindFormat(c,tx,tenant,item.Id,fid);if(format is null)return Bad("Presentación no disponible.");
                 factor=format.Factor;price=format.Price;presentation=format.Name;
             }
-            var qty=line.Quantity*factor;
-            if(!Quantity(qty)||price<0||line.Quantity*price>999_999_999_999m)return Bad("Conversión o importe fuera de límites.");
+            var converted=StockQuantity.Convert(line.Quantity,unit,factor,line.PresentationId.HasValue);
+            if(converted is not decimal qty)return Bad(StockQuantity.Hint(unit,line.PresentationId.HasValue)+" La equivalencia también debe ser válida para la unidad base.");
+            if(price<0||line.Quantity*price>999_999_999_999m)return Bad("Importe fuera de límites.");
             var lineId=Guid.NewGuid();
             await c.ExecuteAsync("""
                 INSERT INTO Management.commercial_order_lines(id,tenant_id,order_id,product_id,product_name,sku,category_name,unit_code,presentation_name,factor,quantity,price,discount,tax_rate,surcharge_rate)
@@ -301,7 +308,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             var lots=(await c.QueryAsync<Lot>("SELECT id AS Id,lot_code AS LotCode,expires_on::timestamp AS ExpiresOn,on_hand AS OnHand,reserved AS Reserved,blocked AS Blocked FROM Management.stock_lots WHERE tenant_id=@TenantId AND product_id=@ProductId AND on_hand>reserved AND "+Eligible+" AND (NOT @RequiresLot OR lot_code<>'') AND (NOT @RequiresExpiry OR expires_on IS NOT NULL) ORDER BY expires_on NULLS LAST,created_at,id",new {TenantId=tenant,ProductId=item.Id,item.RequiresLot,item.RequiresExpiry},tx)).ToArray();
             foreach(var lot in lots)
             {
-                var take=Math.Min(qty,lot.OnHand-lot.Reserved);
+                var take=Math.Min(qty,StockQuantity.Reservable(lot.OnHand-lot.Reserved,unit));
                 if(take<=0)continue;
                 await c.ExecuteAsync("UPDATE Management.stock_lots SET reserved=reserved+@Take WHERE tenant_id=@TenantId AND id=@LotId; INSERT INTO Management.order_lot_allocations(tenant_id,line_id,lot_id,reserved) VALUES(@TenantId,@LineId,@LotId,@Take)",new {TenantId=tenant,LotId=lot.Id,LineId=lineId,Take=take},tx);
                 qty-=take;if(qty==0)break;
@@ -385,8 +392,8 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         foreach(var requested in input.Lines)
         {
             if(!lines.TryGetValue(requested.LineId,out var line)||requested.Quantity>line.Quantity-line.Delivered)return Bad("Cantidad superior a la pendiente.",409);
-            var remaining=requested.Quantity*line.Factor;
-            if(!Quantity(remaining))return Bad("La cantidad base no es representable.");
+            var converted=StockQuantity.Convert(requested.Quantity,line.UnitCode,line.Factor,line.PresentationName is not null);
+            if(converted is not decimal remaining)return Bad(StockQuantity.Hint(line.UnitCode,line.PresentationName is not null)+" La equivalencia también debe ser válida para la unidad base.");
             var docLine=Guid.NewGuid();
             var docLots=new List<DocumentLot>();
             var allocations=(await c.QueryAsync<Allocation>("""
@@ -398,6 +405,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             {
                 if(!Usable(allocation.ExpiresOn,allocation.Blocked,date))return Bad("El lote reservado ya no es apto. Cancela lo pendiente y reserva de nuevo.",409);
                 var take=Math.Min(remaining,allocation.Reserved);
+                if(!StockQuantity.Exact(take,line.UnitCode))return Bad("La reserva histórica contiene fracciones incompatibles con la unidad. Cancela lo pendiente y reserva de nuevo.",409);
                 await c.ExecuteAsync("""
                     UPDATE Management.stock_lots SET on_hand=on_hand-@Take,reserved=reserved-@Take WHERE tenant_id=@TenantId AND id=@LotId;
                     UPDATE Management.order_lot_allocations SET reserved=reserved-@Take WHERE tenant_id=@TenantId AND line_id=@LineId AND lot_id=@LotId

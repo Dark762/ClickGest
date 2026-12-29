@@ -137,7 +137,7 @@
     private ExportPreview? exportPreview;
     private ExportCategory[] exportCategories=[];
     private readonly HashSet<Guid> selected=[];
-    private static string UnitLabel(string? code)=>code switch {"unit"=>"Unidad","box"=>"Caja","pack"=>"Paquete","kg"=>"Kilogramo","l"=>"Litro","m"=>"Metro",_=>code??"Pendiente"};
+    private static string UnitLabel(string? code)=>StockQuantity.Label(code);
     private static string GrossLabel(ExportProduct p)=>p.TaxPercentage is decimal rate?$"{decimal.Round(p.BasePrice*(1+rate/100),2,MidpointRounding.AwayFromZero):N2} €":"Pendiente";
     private ImportPreview? preview;
     private bool SameIdentity=>!disposed&&userId!=Guid.Empty&&tenantId!=Guid.Empty&&Session.User?.Id==userId&&Session.Tenant?.Id==tenantId;

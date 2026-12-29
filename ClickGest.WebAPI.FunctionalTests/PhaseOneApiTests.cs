@@ -1145,17 +1145,18 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.Created,(await other.PostAsJsonAsync(otherPath,Presentation())).StatusCode);
         Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync(path,Presentation("Pack",null,6))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync(root+"/products/"+id,Product("kg",1))).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(factor:12.5m,version:1))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(factor:12.5m,version:1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(factor:12m,version:1))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(version:1))).StatusCode);
         // Both selector choices must survive creation, editing and a subsequent reload.
         using var archived=await owner.PostAsJsonAsync(path,Presentation("Formato archivado",null,2,active:false));
         Assert.Equal(HttpStatusCode.Created,archived.StatusCode);
         var archivedId=(await archived.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
-        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(factor:12.5m,version:2,active:false))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(factor:12m,version:2,active:false))).StatusCode);
         var afterArchive=await owner.GetFromJsonAsync<PresentationStatePage>(path);
         Assert.False(Assert.Single(afterArchive!.Presentations,x=>x.Id==archivedId).IsActive);
         Assert.False(Assert.Single(afterArchive.Presentations,x=>x.Id==row).IsActive);
-        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(factor:12.5m,version:3,active:true))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(path+"/"+row,Presentation(factor:12m,version:3,active:true))).StatusCode);
         var afterReactivate=await owner.GetFromJsonAsync<PresentationStatePage>(path);
         Assert.True(Assert.Single(afterReactivate!.Presentations,x=>x.Id==row).IsActive);
         var result=await owner.GetFromJsonAsync<CatalogTestPage>(root+"?search=001234");
@@ -1164,7 +1165,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.NoContent,(await owner.PutAsJsonAsync(root+"/products/"+id+"/state",new {IsActive=false,Version=1L})).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(path,Presentation("Pallet",null))).StatusCode);
         await using var c=new NpgsqlConnection(db.ConnectionString);
-        Assert.Equal(12.5m,await c.ExecuteScalarAsync<decimal>("SELECT base_quantity FROM Management.product_presentations WHERE tenant_id=@tenant AND id=@row",new {tenant=a.Tenant!.Id,row}));
+        Assert.Equal(12m,await c.ExecuteScalarAsync<decimal>("SELECT base_quantity FROM Management.product_presentations WHERE tenant_id=@tenant AND id=@row",new {tenant=a.Tenant!.Id,row}));
         Assert.Equal(0,await c.ExecuteScalarAsync<int>("SELECT current_stock FROM Management.products WHERE id=@id",new {id}));
     }
 
@@ -1361,7 +1362,10 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         await Post(owner,root+"/inventory/settings",new {OperationId=Guid.NewGuid(),ProductId=product,RequiresLot=true,RequiresExpiry=true});
         var first=new {OperationId=Guid.NewGuid(),ProductId=product,SupplierId=supplier,Quantity=6m,LotCode="FIRST",ExpiresOn=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(10))};
         var later=new {OperationId=Guid.NewGuid(),ProductId=product,SupplierId=supplier,Quantity=12m,LotCode="LATER",ExpiresOn=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30))};
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/inventory/receipts",new {OperationId=Guid.NewGuid(),first.ProductId,first.SupplierId,Quantity=0.9m,first.LotCode,first.ExpiresOn})).StatusCode);
         var firstLot=await Post(owner,root+"/inventory/receipts",first);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/inventory/adjustments",new {OperationId=Guid.NewGuid(),LotId=firstLot,Quantity=0.9m,Reason="No admite fracciones"})).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/orders",new {OperationId=Guid.NewGuid(),ClientId=client,Lines=new[]{new {ProductId=product,Quantity=0.9m}}})).StatusCode);
         Assert.Equal(firstLot,await Post(owner,root+"/inventory/receipts",first));
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/inventory/receipts",new {first.OperationId,first.ProductId,first.SupplierId,Quantity=7m,first.LotCode,first.ExpiresOn})).StatusCode);
         await Post(owner,root+"/inventory/receipts",later);
@@ -1403,6 +1407,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.NotFound,(await other.GetAsync(root+"/orders/"+orderId)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/inventory/adjustments",new {OperationId=Guid.NewGuid(),LotId=firstLot,Quantity=-1m,Reason="No invade reserva"})).StatusCode);
         await Post(owner,root+"/orders/"+orderId+"/prepare",new {OperationId=Guid.NewGuid()});
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/orders/"+orderId+"/deliver",new {OperationId=Guid.NewGuid(),Lines=new[]{new {LineId=line.Id,Quantity=0.9m}}})).StatusCode);
         var part=new {OperationId=Guid.NewGuid(),Lines=new[]{new {LineId=line.Id,Quantity=4m}}};
         var doc=await Post(owner,root+"/orders/"+orderId+"/deliver",part);
         Assert.Equal(doc,await Post(owner,root+"/orders/"+orderId+"/deliver",part));
@@ -1519,6 +1524,44 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         await Post(root+"/inventory/receipts",new {OperationId=Guid.NewGuid(),ProductId=lotOnly,SupplierId=supplier,Quantity=1m,LotCode="BATCH-1"});
         var lotOnlyPage=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.PagedRows<ClickGest.Application.Features.Operations.StockLot>>(root+"/inventory/lots?search=BATCH-1"))!;
         Assert.Null(Assert.Single(lotOnlyPage.Rows).ExpiresOn);
+    }
+
+    [Fact]
+    public async Task MeasuredStockAdmitsThreeDecimalsAndRejectsImpreciseWrites()
+    {
+        await using var factory=Factory();using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"MEASURE-A","measure-a@example.com",credential);
+        using var owner=factory.CreateClient();var login=await Login(anon,"measure-a@example.com",credential);Authenticate(owner,login);
+        const string root="/api/tenant/operations";
+        async Task<Guid> Post(string path,object body,HttpStatusCode status=HttpStatusCode.OK)
+        {
+            using var response=await owner.PostAsJsonAsync(path,body);
+            Assert.True(response.StatusCode==status,$"{path}: {response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+            return (await response.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        }
+        var product=await Post("/api/tenant/catalog/products",new {Name="Aceite",UnitCode="l",BasePrice=2m,TaxPercentage=10m},HttpStatusCode.Created);
+        var supplier=await Post("/api/tenant/parties/suppliers",new {Name="Proveedor medida",TaxId="SUP-M"},HttpStatusCode.Created);
+        var client=await Post("/api/tenant/parties/clients",new {Name="Cliente medida",TaxId="CLI-M",Address="Calle 1"},HttpStatusCode.Created);
+        var presentationPath=$"/api/tenant/catalog/products/{product}/presentations";
+        var format=await Post(presentationPath,new {Name="Botella 850 ml",UnitCode="bottle",BaseQuantity=0.850m,Price=2m},HttpStatusCode.Created);
+        object Receipt(decimal q,Guid? presentation=null)=>new {OperationId=Guid.NewGuid(),ProductId=product,SupplierId=supplier,Quantity=q,PresentationId=presentation};
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/inventory/receipts",Receipt(0.8501m))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/inventory/receipts",Receipt(0.5m,format))).StatusCode);
+        var lot=await Post(root+"/inventory/receipts",Receipt(0.850m));
+        await Post(root+"/inventory/receipts",Receipt(2m,format));
+        object Adjustment(decimal q)=>new {OperationId=Guid.NewGuid(),LotId=lot,Quantity=q,Reason="Recuento"};
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/inventory/adjustments",Adjustment(0.0001m))).StatusCode);
+        await Post(root+"/inventory/adjustments",Adjustment(0.125m));
+        object Order(decimal q)=>new {OperationId=Guid.NewGuid(),ClientId=client,Lines=new[]{new {ProductId=product,Quantity=q}}};
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/orders",Order(0.8501m))).StatusCode);
+        await Post(root+"/orders",Order(0.850m));
+        var page=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.PagedRows<ClickGest.Application.Features.Operations.StockLot>>(root+"/inventory/lots"))!;
+        var row=Assert.Single(page.Rows);
+        Assert.Equal("l",row.UnitCode);
+        Assert.Equal(2.675m,row.OnHand);
+        Assert.Equal(0.850m,row.Reserved);
+        Assert.Equal(1.825m,row.Available);
     }
 
     private sealed record PresentationStatePage(PresentationStateRow[] Presentations);

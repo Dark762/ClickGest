@@ -6,7 +6,7 @@ namespace ClickGest.WebAPI.FunctionalTests;
 
 public class LotManagementPreviewTests
 {
-    private static StockLot Lot()=>new(Guid.NewGuid(),Guid.NewGuid(),"Producto","L-1",null,false,50m,10m,40m,true,false,false,true);
+    private static StockLot Lot()=>new(Guid.NewGuid(),Guid.NewGuid(),"Producto","L-1",null,false,50m,10m,40m,true,false,false,true,"unit");
 
     [Fact]
     public void EntryAndExitRespectPhysicalStockAndReservations()
@@ -23,7 +23,10 @@ public class LotManagementPreviewTests
         Assert.Equal(10m,exit.OnHandAfter);
         Assert.Equal(0m,exit.AvailableAfter);
         Assert.False(LotManagementPreview.Evaluate(lot,false,41m).Valid);
-        Assert.True(LotManagementPreview.Evaluate(lot,true,0.123456m).Valid);
+        Assert.False(LotManagementPreview.Evaluate(lot,true,0.9m).Valid);
+        Assert.True(LotManagementPreview.Evaluate(lot with { UnitCode="l" },true,0.850m).Valid);
+        Assert.False(LotManagementPreview.Evaluate(lot with { UnitCode="l" },true,0.8501m).Valid);
+        Assert.Equal(9m,LotManagementPreview.AvailableFor(lot with { Reserved=0m },9.999996m,false));
     }
 
     [Fact]
