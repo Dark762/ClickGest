@@ -21,7 +21,7 @@
             @if(d.EndDate is { } end && end>DateTime.UtcNow && end<=DateTime.UtcNow.AddDays(7)){<MudAlert Severity="Severity.Warning" Class="mt-3">Tu suscripción vence próximamente (@BusinessTime.Format(end,"dd/MM/yyyy")). Puedes solicitar la renovación antes del vencimiento.</MudAlert>}
             <div class="cg-platform-overview mt-3">
                 <div class="cg-platform-stat"><div><span>Plan</span><strong>@(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.Name ?? d.PlanId ?? "Sin plan")</strong></div></div>
-                <div class="cg-platform-stat"><div><span>Estado</span><strong>@Status(d.Status,d.EndDate)</strong></div></div>
+                <div class="cg-platform-stat"><div><span>Estado</span><ContextHelp Label="@Status(d.Status,d.EndDate)" Text="@PlanStateHelp(Status(d.Status,d.EndDate))"><strong>@Status(d.Status,d.EndDate)</strong></ContextHelp></div></div>
                 <div class="cg-platform-stat"><div><span>Vencimiento</span><strong>@(d.EndDate is { } expiry ? BusinessTime.Format(expiry,"dd/MM/yyyy HH:mm") : "Sin fecha")</strong></div></div>
                 <div class="cg-platform-stat"><div><span>Empresas</span><strong>@d.Usage.Length / @Limit(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.MaxTenants)</strong></div></div>
             </div>
@@ -215,6 +215,7 @@
         : e.StatusId == "active" ? Icons.Material.Filled.CheckCircle
         : e.StatusId is "trialing" or "past_due" ? Icons.Material.Filled.Schedule : Icons.Material.Filled.Info;
     private static string RequestKind(Change q) => string.IsNullOrWhiteSpace(q.FromPlanId) ? "Solicitud de plan" : q.FromPlanId == q.TargetPlanId ? "Renovación" : "Cambio de plan";
+    private static string PlanStateHelp(string status)=>status switch {"En prueba"=>"Periodo de evaluación del plan antes de su vencimiento.","Activa"=>"Suscripción vigente, sujeta a los límites del plan.","En gracia"=>"Hay un pago pendiente; el acceso depende de la vigencia concedida.","Impagada"=>"El pago no se ha confirmado y el acceso puede estar restringido.","Cancelada"=>"Suscripción cancelada.","Vencida"=>"Ha terminado el periodo de vigencia de la suscripción.","Suspendida"=>"El acceso a la suscripción está suspendido.",_=>"Estado registrado en la plataforma."};
     private static string RequestHelp(string status)=>status switch {"PENDING"=>"Solicitud enviada; el plan no cambia hasta confirmar el pago.","APPROVED"=>"Solicitud aprobada y cambio o renovación confirmado.","REJECTED"=>"Solicitud rechazada; no se aplica el cambio pedido.",_=>"Estado registrado de la solicitud."};
     private static string RequestTone(string status) => status switch { "APPROVED" => "cg-team-pill-good", "PENDING" => "cg-team-pill-pending", _ => "cg-team-pill-ended" };
     private static string RequestIcon(string status) => status switch { "APPROVED" => Icons.Material.Filled.CheckCircle, "PENDING" => Icons.Material.Filled.Schedule, "REJECTED" => Icons.Material.Filled.Cancel, _ => Icons.Material.Filled.Info };

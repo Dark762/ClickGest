@@ -1359,6 +1359,11 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.BadRequest,(await owner.GetAsync(root+"/inventory/movements?offset=-1")).StatusCode);
         var inv=await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.InventoryPage>(root+"/inventory");
         Assert.Equal(18m,Assert.Single(inv!.Products).OnHand);
+        await Post(owner,root+"/inventory/lots/state",new {OperationId=Guid.NewGuid(),LotId=firstLot,Blocked=true,Reason="Control de calidad"});
+        var blockedLots=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.PagedRows<ClickGest.Application.Features.Operations.StockLot>>(root+"/inventory/lots?search=FIRST"))!;
+        Assert.True(Assert.Single(blockedLots.Rows).Blocked);
+        Assert.Equal(0m,Assert.Single(blockedLots.Rows).Available);
+        await Post(owner,root+"/inventory/lots/state",new {OperationId=Guid.NewGuid(),LotId=firstLot,Blocked=false,Reason="Control superado"});
         var orderId=await Post(owner,root+"/orders",new {OperationId=Guid.NewGuid(),ClientId=client,Lines=new[]{new {ProductId=product,Quantity=8m,Discount=0m,SurchargeRate=1.4m}}});
         var order=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OrderDetails>(root+"/orders/"+orderId))!;
         var line=Assert.Single(order.Lines);
@@ -1413,6 +1418,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.OK,xlsx.StatusCode);
         using var zipped=new ZipArchive(new MemoryStream(await xlsx.Content.ReadAsByteArrayAsync()),ZipArchiveMode.Read);
         Assert.NotNull(zipped.GetEntry("xl/worksheets/sheet1.xml"));Assert.NotNull(zipped.GetEntry("xl/worksheets/sheet2.xml"));
+        using(var reader=new StreamReader(zipped.GetEntry("xl/worksheets/sheet1.xml")!.Open())){var xml=await reader.ReadToEndAsync();Assert.Contains("Fecha UTC",xml);Assert.Contains("Fecha España (Europe/Madrid)",xml);}
         var summary=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.ReportSummary>(root+"/summary"))!;
         Assert.Equal(11.14m,summary.DeliveredTotal);Assert.Equal(5m,summary.Collected);Assert.Equal(6.14m,summary.Pending);
     }
