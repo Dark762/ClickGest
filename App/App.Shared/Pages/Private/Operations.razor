@@ -405,8 +405,6 @@
             {
                 <section class="cg-team-panel cg-order-builder-panel">
                     <div class="cg-team-panel-head"><div><h2>Nuevo pedido</h2><p>Selecciona un cliente, añade productos y confirma para reservar sus existencias.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.AddShoppingCart" /></span></div>
-                    @if(options is not null)
-                    {
                         <div class="cg-order-builder">
                             <div class="cg-order-entry">
                                 <section class="cg-receipt-block">
@@ -418,25 +416,15 @@
                                 </section>
                                 <section class="cg-receipt-block">
                                     <div class="cg-receipt-heading"><span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span><h3>Añadir producto</h3></div>
-                                    <form class="cg-receipt-search" @onsubmit="SearchOrderProducts" @onsubmit:preventDefault>
-                                        <div class="cg-receipt-search-input"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" /><input type="search" aria-label="Buscar producto" placeholder="Nombre o referencia (SKU)" maxlength="200" @bind="optionSearch" @bind:event="oninput" disabled="@Locked" /></div>
-                                        <button class="cg-receipt-search-button" type="submit" disabled="@Locked">Buscar</button>
-                                        @if(optionSearch.Length>0||orderAppliedSearch.Length>0){<MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="ClearOrderProductSearch">Limpiar</MudButton>}
-                                    </form>
-                                    <div class="cg-receipt-field"><label for="order-product">Producto <span class="cg-receipt-required">*</span></label>
-                                        <select id="order-product" @bind="SelectedProduct" disabled="@(Locked||options.Products.Length==0)"><option value="@Guid.Empty">Seleccionar producto</option>@foreach(var p in options.Products){<option value="@p.Id">@p.Name (@UnitLabel(p.UnitCode))</option>}</select>
-                                        @if(options.Products.Length==0){<small role="status">No hay productos activos con unidad base en este resultado.</small>}
-                                        @if(optionOffset>0||options.Products.Length==100)
-                                        {<div class="cg-receipt-results"><small>@(options.Products.Length==0?"Sin resultados":$"Productos {optionOffset+1}–{optionOffset+options.Products.Length}")</small><div class="cg-receipt-page-buttons">
-                                            @if(optionOffset>0){<MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.ChevronLeft" Disabled="@Locked" OnClick="PreviousOptions">Anterior</MudButton>}
-                                            @if(options.Products.Length==100){<MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" EndIcon="@Icons.Material.Filled.ChevronRight" Disabled="@Locked" OnClick="NextOptions">Siguiente</MudButton>}
-                                        </div></div>}
+                                    <div class="cg-receipt-field">
+                                        <label id="order-product-label" for="order-product">Producto <span class="cg-receipt-required">*</span></label>
+                                        <OperationProductPicker Value="@orderProductSelection" ValueChanged="SetOrderProduct" Search="SearchOrderProducts" Disabled="@Locked" />
                                     </div>
                                     <div class="cg-order-fields">
-                                        <div class="cg-receipt-field"><label for="order-presentation">Presentación</label><select id="order-presentation" @bind="presentationId" disabled="@(Locked||ReceiptProduct is null)"><option value="@Guid.Empty">@(ReceiptProduct is { } baseProduct?$"Unidad base · {UnitLabel(baseProduct.UnitCode)}":"Unidad base")</option>@foreach(var fmt in options.Presentations.Where(p=>p.ProductId==productId)){<option value="@fmt.Id">@fmt.Name (@Q(fmt.Factor) unidades base)</option>}</select></div>
+                                        <div class="cg-receipt-field"><label for="order-presentation">Presentación</label><select id="order-presentation" @bind="presentationId" disabled="@(Locked||ReceiptProduct is null)"><option value="@Guid.Empty">@(ReceiptProduct is { } baseProduct?$"Unidad base · {UnitLabel(baseProduct.UnitCode)}":"Unidad base")</option>@foreach(var fmt in (orderProductSelection?.Presentations??[]).Where(p=>p.ProductId==productId)){<option value="@fmt.Id">@fmt.Name (@Q(fmt.Factor) unidades base)</option>}</select></div>
                                         <div class="cg-receipt-field"><label for="order-quantity">Cantidad</label><input id="order-quantity" type="number" min="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" step="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" max="1000000000" @bind="quantity" @bind:event="oninput" disabled="@(Locked||ReceiptProduct is null)" /><small>@StockQuantity.Hint(ReceiptProduct?.UnitCode,FormatId.HasValue)</small>@if(ReceiptProduct is not null&&!OrderQuantityValid){<small class="cg-receipt-warning">Comprueba la cantidad y la equivalencia.</small>}</div>
-                                        <div class="cg-receipt-field"><label for="order-discount">Descuento (%)</label><input id="order-discount" type="number" min="0" max="100" step="0.01" @bind="discount" @bind:event="oninput" disabled="@Locked" /></div>
-                                        <div class="cg-receipt-field"><label for="order-surcharge"><ContextHelp Label="Recargo de equivalencia (%)" Text="Recargo aplicable al cliente cuando corresponda. Se añade al IVA; no es un descuento." /></label><input id="order-surcharge" type="number" min="0" max="100" step="0.01" @bind="surcharge" @bind:event="oninput" disabled="@Locked" /></div>
+                                        <div class="cg-receipt-field"><label for="order-discount">Descuento (%)</label><input id="order-discount" type="number" min="0" max="100" step="0.01" @bind="discount" @bind:event="oninput" disabled="@(Locked||ReceiptProduct is null)" /></div>
+                                        <div class="cg-receipt-field"><label for="order-surcharge"><ContextHelp Label="Recargo de equivalencia (%)" Text="Recargo aplicable al cliente cuando corresponda. Se añade al IVA; no es un descuento." /></label><input id="order-surcharge" type="number" min="0" max="100" step="0.01" @bind="surcharge" @bind:event="oninput" disabled="@(Locked||ReceiptProduct is null)" /></div>
                                     </div>
                                     @if(ReceiptProduct is not null){<div class="cg-order-price"><span>Precio por @(ReceiptPresentation?.Name??UnitLabel(ReceiptProduct.UnitCode))</span><strong>@Euros(ReceiptPresentation?.Price??ReceiptProduct.Price)</strong><small>Sin impuestos</small></div>}
                                     @if(!OrderPercentValid){<small class="cg-receipt-warning" role="status">Los porcentajes deben estar entre 0 y 100, con hasta dos decimales.</small>}
@@ -459,8 +447,6 @@
                                 <div class="cg-order-cart-footer"><small role="status">@(OrderClient is null?"Selecciona el cliente del pedido.":draftLines.Count==0?"Añade al menos un producto.":"Al confirmar se reservan las cantidades del pedido.")</small><MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!OrderReady)" OnClick="CreateOrder">Confirmar pedido y reservar</MudButton></div>
                             </section>
                         </div>
-                    }
-                    else if(!busy){<MudButton Color="Color.Primary" Variant="Variant.Outlined" OnClick="OptionsReload">Volver a cargar productos</MudButton>}
                 </section>
             }
             @if(orderTab=="list"&&orderPage is { } orders)
@@ -607,7 +593,8 @@
     private Guid userId,tenantId;
     private bool disposed,busy,requireLot,requireExpiry,confirmCancel,confirmReturn;
     private string? previousArea,error,notice;
-    private string orderTab="list",orderAppliedSearch="";
+    private string orderTab="list";
+    private OperationProductSelection? orderProductSelection;
     private bool orderDialogOpen,orderStale,lastDelivered;
     private static readonly DialogOptions OrderDialogOptions=new(){FullWidth=true,MaxWidth=MaxWidth.ExtraLarge,BackdropClick=false,CloseOnEscapeKey=false};
     private string inventoryTab="products",optionSearch="",lotCode="",reason="",adjustReason="",blockReason="",method="CASH",paymentReference="",reportStatus="all";
@@ -667,8 +654,8 @@
     private string Subtitle=>Area switch {"inventory"=>"Recepciones, lotes y existencias del almacén.","orders"=>"Reserva, prepara y entrega tu mercancía.","documents"=>"Documentos comerciales y seguimiento de cobro.","reports"=>"Indicadores y exportaciones conciliables.",_=>""};
     private string AreaIcon=>Area switch {"inventory"=>Icons.Material.Filled.Inventory2,"orders"=>Icons.Material.Filled.ShoppingCart,"documents"=>Icons.Material.Filled.Description,_=>Icons.Material.Filled.Assessment};
     private Guid SelectedProduct { get=>productId;set {if(productId==value)return;productId=value;presentationId=Guid.Empty;if(Area=="inventory"){lotCode="";expiry=null;}} }
-    private OperationProduct? ReceiptProduct=>options?.Products.FirstOrDefault(x=>x.Id==productId);
-    private OperationPresentation? ReceiptPresentation=>options?.Presentations.FirstOrDefault(x=>x.Id==presentationId&&x.ProductId==productId);
+    private OperationProduct? ReceiptProduct=>Area=="orders"?orderProductSelection?.Product:options?.Products.FirstOrDefault(x=>x.Id==productId);
+    private OperationPresentation? ReceiptPresentation=>(Area=="orders"?orderProductSelection?.Presentations:options?.Presentations)?.FirstOrDefault(x=>x.Id==presentationId&&x.ProductId==productId);
     private decimal? ReceiptBaseQuantity=>ReceiptProduct is null||(presentationId!=Guid.Empty&&ReceiptPresentation is null)?null:ReceiptQuantityPreview.Calculate(receiptQuantity,ReceiptProduct.UnitCode,ReceiptPresentation?.Factor??1m,FormatId.HasValue);
     private bool OrderPercentValid=>discount>=0&&discount<=100&&decimal.Round(discount,2)==discount&&surcharge>=0&&surcharge<=100&&decimal.Round(surcharge,2)==surcharge;
     private bool OrderReady=>CanCreateOrder&&OrderClient is not null&&draftLines.Count is >0 and <=100;
@@ -707,21 +694,21 @@
     protected override async Task OnParametersSetAsync()
     {
         if(previousArea==Area)return;
-        previousArea=Area;inventoryTab="products";orderTab="list";orderAppliedSearch="";optionOffset=0;optionSearch="";foreach(var grid in AllGrids)grid.Reset();ClearView();
+        previousArea=Area;inventoryTab="products";orderTab="list";optionOffset=0;optionSearch="";foreach(var grid in AllGrids)grid.Reset();ClearView();
         if(!busy&&pending is null)await Reload();
     }
     private void SessionChanged(Task<AuthenticationState> state)=>_=InvokeAsync(()=>{
         if(!SameIdentity||!CanRead){ClearView();foreach(var grid in AllGrids)grid.Reset();pending=null;error=notice=null;}
         else
         {
-            if(!CanReceive&&!CanCreateOrder){options=null;ReceiptSupplier=null;OrderClient=null;draftLines.Clear();if(Area=="orders")orderTab="list";if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
+            if(!CanReceive&&!CanCreateOrder){options=null;ReceiptSupplier=null;OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;draftLines.Clear();if(Area=="orders")orderTab="list";if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
             if(!CanViewCollections)collection=null;
             if(!CanSummary)summary=null;
             if(!CanManage){settingsProduct=null;editLot=null;confirmCancel=false;}
         }
         StateHasChanged();
     });
-    private void ClearView(){orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderAppliedSearch="";inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
+    private void ClearView(){orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -731,7 +718,7 @@
     private async Task RefreshWorkspace()
     {
         if(Locked)return;
-        if(Area=="orders"&&CanCreateOrder&&orderTab=="new")options=null;
+        if(Area=="orders"&&CanCreateOrder&&orderTab=="new"){orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;}
         await Reload();
     }
     private async Task Reload()
@@ -742,7 +729,7 @@
     private void ClearLoadedPage()
     {
         if(Area=="inventory"){inventory=null;lots=null;movements=null;settingsProduct=null;editLot=null;if(inventoryTab=="receipts")options=null;}
-        else if(Area=="orders"){if(orderTab=="list")orderPage=null;else options=null;}
+        else if(Area=="orders"){if(orderTab=="list")orderPage=null;else{orderProductSelection=null;SelectedProduct=Guid.Empty;}}
         else if(Area=="documents"){docPage=null;collection=null;}
         else summary=null;
     }
@@ -780,7 +767,6 @@
         else if(area=="orders")
         {
             if(orderTab=="list"){var result=await FetchPage<OrderPage>(orderGrid,"orders",x=>x.Total);if(CanRead&&Area==area)orderPage=result;}
-            else if(CanCreateOrder&&options is null)await LoadOptionsCore(area);
         }
         else if(area=="documents")
         {
@@ -846,15 +832,26 @@
         PageChanged="@(next=>GoPage(grid,next,total))" PageSizeChanged="@(size=>ChangeSize(grid,size,total))" />;
     private async Task LoadOptionsCore(string area)
     {
-        var search=area=="inventory"?receiptAppliedSearch:orderAppliedSearch;
-        var r=await Get<OperationOptions>($"{(area=="inventory"?"receipt-options":"order-options")}?search={Uri.EscapeDataString(search)}&offset={optionOffset}");
-        if(Area!=area||!SameIdentity||!(CanReceive||CanCreateOrder))return;
+        var r=await Get<OperationOptions>($"receipt-options?search={Uri.EscapeDataString(receiptAppliedSearch)}&offset={optionOffset}");
+        if(Area!=area||!SameIdentity||!CanReceive)return;
         options=r;if(!r.Products.Any(p=>p.Id==productId))SelectedProduct=Guid.Empty;
         if(presentationId!=Guid.Empty&&!r.Presentations.Any(p=>p.Id==presentationId&&p.ProductId==productId))presentationId=Guid.Empty;
     }
     private async Task OptionsReload(){if(Locked)return;busy=true;try{await LoadOptionsCore(Area);}catch{options=null;error="No se pudieron cargar las opciones.";}finally{busy=false;}}
-    private async Task SearchOrderProducts(){if(Locked||!CanCreateOrder)return;error=null;orderAppliedSearch=optionSearch.Trim();optionOffset=0;await OptionsReload();}
-    private async Task ClearOrderProductSearch(){if(Locked||!CanCreateOrder)return;optionSearch="";await SearchOrderProducts();}
+    private async Task<OperationOptions> SearchOrderProducts(string search,int offset)
+    {
+        if(!CanCreateOrder||!SameIdentity||orderTab!="new")throw new InvalidOperationException("No se pueden consultar los productos.");
+        var result=await Get<OperationOptions>($"order-options?search={Uri.EscapeDataString(search)}&offset={offset}");
+        if(!CanCreateOrder||!SameIdentity||orderTab!="new")throw new InvalidOperationException("No se pueden consultar los productos.");
+        return result;
+    }
+    private void SetOrderProduct(OperationProductSelection? selection)
+    {
+        if(Locked||!CanCreateOrder||orderTab!="new")return;
+        if(orderProductSelection?.Product.Id!=selection?.Product.Id){quantity=1;discount=surcharge=0;presentationId=Guid.Empty;}
+        orderProductSelection=selection;SelectedProduct=selection?.Product.Id??Guid.Empty;
+        if(FormatId.HasValue&&ReceiptPresentation is null)presentationId=Guid.Empty;
+    }
     private void SetOrderClient(SupplierLookupOption? value){if(!Locked&&CanCreateOrder)OrderClient=value;}
     private async Task<PagedRows<SupplierLookupOption>> SearchOrderClients(string search,int offset,int size)
     {
@@ -918,7 +915,7 @@
             }
             pending=null;notice=operation.Message;
             var oldOrder=order?.Order.Id;var oldDoc=document?.Document.Id;
-            if(operation.Path=="orders"){draftLines.Clear();draftGrid.Reset();OrderClient=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;orderGrid.Reset();orderTab="list";}
+            if(operation.Path=="orders"){draftLines.Clear();draftGrid.Reset();OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;orderGrid.Reset();orderTab="list";}
             if(Area=="orders"&&operation.Path.EndsWith("/deliver",StringComparison.Ordinal))lastDelivered=true;
             if(operation.Path=="inventory/receipts"){receiptQuantity=1;lotCode=reason="";expiry=null;}
             settingsProduct=null;editLot=null;confirmCancel=confirmReturn=false;payment=0;paymentReference="";
@@ -958,10 +955,10 @@
     private Task BlockLot()=>!Locked&&CanManage&&editLot is { } l&&LotManagementPreview.CanChangeBlock(l)&&LotManagementPreview.ValidReason(blockReason)?Submit("inventory/lots/state",new BlockLotInput(Guid.NewGuid(),l.Id,!l.Blocked,blockReason),l.Blocked?"Lote desbloqueado.":"Lote bloqueado."):Task.CompletedTask;
     private void AddLine()
     {
-        if(Locked||!CanCreateOrder||!OrderQuantityValid||!OrderPercentValid||quantity is not decimal amount||options?.Products.FirstOrDefault(x=>x.Id==productId) is not { } p||draftLines.Count>=100)return;
-        var format=options.Presentations.FirstOrDefault(x=>x.Id==presentationId&&x.ProductId==productId);
+        if(Locked||!CanCreateOrder||!OrderQuantityValid||!OrderPercentValid||quantity is not decimal amount||orderProductSelection?.Product is not { } p||draftLines.Count>=100)return;
+        var format=ReceiptPresentation;
         draftLines.Add(new(Guid.NewGuid(),new OrderLineInput(p.Id,format?.Id,amount,discount,surcharge),p.Name+(format is null?"":" · "+format.Name),format?.Price??p.Price));
-        quantity=1;discount=surcharge=0;
+        orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;
     }
     private void RemoveDraft(Draft line){draftLines.Remove(line);draftGrid.Offset=Math.Min(draftGrid.Offset,LastOffset(draftLines.Count,draftGrid.Size));}
     private Task CreateOrder()=>!Locked&&OrderReady&&OrderClient is { } client?Submit("orders",new CreateOrderInput(Guid.NewGuid(),client.Id,draftLines.Select(x=>x.Input).ToArray()),"Pedido confirmado y existencias reservadas."):Task.CompletedTask;

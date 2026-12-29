@@ -1,0 +1,142 @@
+@namespace App.Shared.Components
+@using App.Shared.Models.Operations
+@using App.Shared.Services
+@implements IDisposable
+
+<div class="cg-supplier-picker" @onkeydown="HandleKey">
+    <button id="order-product" @ref="trigger" class="cg-supplier-trigger cg-operation-product-trigger @(Value is null?"cg-supplier-placeholder":"")"
+            type="button" disabled="@Disabled" aria-labelledby="order-product-label order-product-value"
+            aria-expanded="@(open?"true":"false")" aria-controls="@(open?"order-product-options":null)" @onclick="Toggle">
+        <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
+        <span id="order-product-value" class="cg-product-picker-selected">
+            @if(Value is { } selected)
+            {
+                <strong>@selected.Product.Name</strong><small>@Description(selected.Product)</small>
+            }
+            else{<span>Buscar o seleccionar producto</span>}
+        </span>
+        <MudIcon Icon="@(open?Icons.Material.Filled.ExpandLess:Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+    </button>
+    @if(open)
+    {
+        <div id="order-product-options" class="cg-supplier-options" role="group" aria-label="Buscar y seleccionar producto" aria-busy="@(loading?"true":"false")">
+            <div class="cg-receipt-search-input cg-supplier-search">
+                <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
+                <input @ref="searchInput" type="search" aria-label="Buscar producto por nombre o SKU" placeholder="Nombre o referencia (SKU)" maxlength="200" value="@query" @oninput="SearchChanged" />
+            </div>
+            @if(Value is not null)
+            {
+                <div class="cg-supplier-current"><span>Seleccionado: <strong>@Value.Product.Name</strong></span><button type="button" class="cg-supplier-link" @onclick="ClearSelection">Quitar</button></div>
+            }
+            @if(rows.Count>0)
+            {
+                <div class="cg-supplier-list" role="group" aria-label="Productos disponibles">
+                    @foreach(var row in rows)
+                    {
+                        <button @key="row.Product.Id" type="button" class="cg-supplier-option cg-operation-product-option @(Value?.Product.Id==row.Product.Id?"cg-supplier-option-selected":"")" aria-pressed="@(Value?.Product.Id==row.Product.Id?"true":"false")" @onclick="()=>Choose(row)">
+                            <span><strong>@row.Product.Name</strong><small>@Description(row.Product)</small></span>
+                            <span class="cg-product-picker-price">@row.Product.Price.ToString("N2") €<small>Sin impuestos</small></span>
+                            @if(Value?.Product.Id==row.Product.Id){<MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" />}
+                        </button>
+                    }
+                </div>
+                <div class="cg-supplier-footer">
+                    <small role="status">@rows.Count productos mostrados</small>
+                    @if(hasMore&&!loading&&!error){<button class="cg-supplier-link" type="button" @onclick="LoadMore">Mostrar más</button>}
+                </div>
+            }
+            @if(error)
+            {
+                <div class="cg-supplier-message" role="status">No se pudieron consultar los productos. Comprueba la conexión.</div>
+                <button class="cg-supplier-link" type="button" @onclick="Retry">Reintentar búsqueda</button>
+            }
+            else if(loading)
+            {
+                <div class="cg-supplier-message" role="status"><MudProgressCircular Indeterminate="true" Size="Size.Small" /> Buscando productos…</div>
+            }
+            else if(rows.Count==0)
+            {
+                <div class="cg-supplier-message" role="status">@(string.IsNullOrWhiteSpace(query)?"No hay productos activos con unidad base.":"No hay coincidencias. Prueba otro nombre o referencia.")</div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public OperationProductSelection? Value {get;set;}
+    [Parameter] public EventCallback<OperationProductSelection?> ValueChanged {get;set;}
+    [Parameter,EditorRequired] public Func<string,int,Task<OperationOptions>> Search {get;set;}=default!;
+    [Parameter] public bool Disabled {get;set;}
+    private readonly List<OperationProductSelection> rows=[];
+    private string query="";
+    private int version,nextOffset;
+    private bool open,loading,error,hasMore,disposed,focusSearch,focusTrigger;
+    private ElementReference searchInput,trigger;
+    private static string Description(OperationProduct product)=>string.IsNullOrWhiteSpace(product.Sku)?StockQuantity.Label(product.UnitCode):$"{product.Sku} · {StockQuantity.Label(product.UnitCode)}";
+    protected override void OnParametersSet(){if(Disabled&&open)Close(false);}
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(disposed)return;
+        try
+        {
+            if(focusSearch&&open){focusSearch=false;await searchInput.FocusAsync();}
+            if(focusTrigger&&!open){focusTrigger=false;if(!Disabled)await trigger.FocusAsync();}
+        }
+        catch(JSException){}
+        catch(InvalidOperationException){}
+    }
+    private async Task Toggle()
+    {
+        if(Disabled||disposed)return;
+        if(open){Close(true);return;}
+        open=true;query="";focusSearch=true;focusTrigger=false;await Query(false,false);
+    }
+    private async Task SearchChanged(ChangeEventArgs args)
+    {
+        if(Disabled||!open||disposed)return;
+        query=args.Value?.ToString()??"";await Query(false,true);
+    }
+    private Task Retry()=>Query(false,false);
+    private Task LoadMore()=>loading||!hasMore?Task.CompletedTask:Query(true,false);
+    private async Task Query(bool append,bool debounce)
+    {
+        if(Disabled||!open||disposed)return;
+        var request=++version;var search=query.Trim();
+        if(!append){rows.Clear();nextOffset=0;hasMore=false;}
+        loading=true;error=false;
+        try
+        {
+            if(debounce)await Task.Delay(250);
+            if(!IsCurrent(request))return;
+            var page=await Search(search,append?nextOffset:0);
+            if(!IsCurrent(request))return;
+            nextOffset+=page.Products.Length;
+            foreach(var item in page.Products)
+                if(!rows.Any(x=>x.Product.Id==item.Id))
+                    rows.Add(new(item,page.Presentations.Where(p=>p.ProductId==item.Id).ToArray()));
+            hasMore=page.Products.Length>0&&page.HasMoreProducts;
+        }
+        catch
+        {
+            if(IsCurrent(request)){rows.Clear();nextOffset=0;hasMore=false;error=true;}
+        }
+        finally{if(IsCurrent(request))loading=false;}
+    }
+    private bool IsCurrent(int request)=>!disposed&&open&&!Disabled&&request==version;
+    private void Close(bool returnFocus)
+    {
+        version++;open=loading=error=hasMore=focusSearch=false;rows.Clear();nextOffset=0;query="";focusTrigger=returnFocus;
+    }
+    private async Task Choose(OperationProductSelection row)
+    {
+        if(Disabled||!open||disposed)return;
+        Close(true);await ValueChanged.InvokeAsync(row);
+    }
+    private async Task ClearSelection()
+    {
+        if(Disabled||!open||disposed)return;
+        Close(true);await ValueChanged.InvokeAsync(null);
+    }
+    private void HandleKey(KeyboardEventArgs args){if(args.Key=="Escape"&&open)Close(true);}
+    public void Dispose(){disposed=true;version++;}
+}
