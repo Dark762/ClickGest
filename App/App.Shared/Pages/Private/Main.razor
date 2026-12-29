@@ -30,11 +30,7 @@ else
                     <div class="cg-dashboard-controls">
                         @if (CanSales || CanOrders)
                         {
-                            <div class="cg-dashboard-periods" role="group" aria-label="Período">
-                                @PeriodButton("day","Hoy")
-                                @PeriodButton("month","Este mes")
-                                @PeriodButton("year","Este año")
-                            </div>
+                            <ClickGestPeriodFilter Value="@period" ValueChanged="ChangePeriod" Disabled="@busy" />
                         }
                         <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@busy" OnClick="Load">Actualizar</MudButton>
                     </div>
@@ -68,54 +64,12 @@ else
                         <div class="cg-dashboard-panels">
                             <section class="cg-dashboard-card cg-dashboard-chart">
                                 <div class="cg-dashboard-card-title"><div><h2>Evolución comercial</h2><p>Ventas con impuestos y cobros por fecha</p></div><MudIcon Icon="@Icons.Material.Filled.BarChart" Color="Color.Primary" /></div>
-                                @if (chart.Points.Length==0)
-                                {
-                                    <div class="cg-dashboard-empty"><MudIcon Icon="@Icons.Material.Filled.BarChart" Size="Size.Large" /><strong>Todavía no hay actividad comercial</strong><small>Las ventas y los cobros del período aparecerán aquí.</small></div>
-                                }
-                                else
-                                {
-                                    <div class="cg-dashboard-legend"><span><i class="cg-dashboard-sale-color"></i> Ventas</span><span><i class="cg-dashboard-payment-color"></i> Cobros</span></div>
-                                    var points=FillPoints(chart);
-                                    var max=points.SelectMany(x=>new[]{Math.Abs(x.Total),Math.Abs(x.Collected)}).DefaultIfEmpty(0).Max();
-                                    <div class="cg-dashboard-chart-caption"><span>@Money(max)</span><span>Máximo absoluto del período</span></div>
-                                    <div class="cg-dashboard-chart-scroll">
-                                        <div class="cg-dashboard-bars @(points.Any(x=>x.Total<0||x.Collected<0)?"cg-dashboard-has-negative":"")" style="@($"--cg-point-count:{points.Count}")" role="img" aria-label="Gráfico de ventas con impuestos y cobros; datos exactos disponibles en la tabla siguiente">
-                                            @foreach(var point in points)
-                                            {
-                                                <div class="cg-dashboard-point" title="@($"{PointLabel(point.Period)} · Ventas {Money(point.Total)} · Cobros {Money(point.Collected)}")">
-                                                    <div class="cg-dashboard-positive">
-                                                        <span class="cg-dashboard-sale-color" style="@Height(point.Total,max)"></span>
-                                                        <span class="cg-dashboard-payment-color" style="@Height(point.Collected,max)"></span>
-                                                    </div>
-                                                    <div class="cg-dashboard-negative">
-                                                        <span class="cg-dashboard-sale-color" style="@Height(-point.Total,max)"></span>
-                                                        <span class="cg-dashboard-payment-color" style="@Height(-point.Collected,max)"></span>
-                                                    </div>
-                                                    <small>@PointLabel(point.Period)</small>
-                                                </div>
-                                            }
-                                        </div>
-                                    </div>
-                                    <details class="cg-dashboard-details">
-                                        <summary>Ver importes exactos</summary>
-                                        <div class="cg-dashboard-chart-scroll"><table class="cg-dashboard-table"><thead><tr><th>Período</th><th>Ventas con impuestos</th><th>Cobros</th></tr></thead><tbody>
-                                            @foreach(var point in points){<tr><td>@PointLabel(point.Period)</td><td>@Money(point.Total)</td><td>@Money(point.Collected)</td></tr>}
-                                        </tbody></table></div>
-                                    </details>
-                                }
+                                <ClickGestChart Points="@chart.Points" From="@from" To="@to" Group="@(period=="day"?"hour":period=="year"?"month":"day")" IncludeTaxes="true" />
                                 <a class="cg-dashboard-link" href="/operations/reports">Ver informes <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
                             </section>
                             <section class="cg-dashboard-card">
                                 <div class="cg-dashboard-card-title"><div><h2>Productos destacados</h2><p>Por importe neto vendido</p></div><MudIcon Icon="@Icons.Material.Filled.Inventory2" Color="Color.Primary" /></div>
-                                @if(chart.TopProducts.Length==0){<div class="cg-dashboard-empty"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /><strong>Sin productos vendidos</strong></div>}
-                                else
-                                {
-                                    var maxProduct=chart.TopProducts.Select(x=>Math.Abs(x.Net)).DefaultIfEmpty(0).Max();
-                                    @foreach(var product in chart.TopProducts)
-                                    {
-                                        <div class="cg-dashboard-ranking"><div><strong>@product.Name</strong><span>@Money(product.Net)</span></div><div class="cg-dashboard-track"><span style="@Width(product.Net,maxProduct)" class="@(product.Net<0?"cg-dashboard-negative-value":"")"></span></div></div>
-                                    }
-                                }
+                                <ClickGestRanking Items="@(chart.TopProducts.Select(x=>new ClickGestRanking.Entry(x.Name,x.Net)).ToArray())" />
                             </section>
                         </div>
                     }
@@ -182,20 +136,7 @@ else
     private string RangeLabel=>CanSales||CanOrders?$"{from:dd/MM/yyyy} – {to:dd/MM/yyyy}":"Situación actual";
     private static string Money(decimal amount)=>amount.ToString("C2",Spanish);
     private static decimal Average(SalesDashboard d){var count=d.Points.Sum(x=>x.Deliveries);return count>0?d.Points.Sum(x=>x.Net)/count:0m;}
-    private string PointLabel(DateTime date)=>date.ToString(period=="day"?"HH'h'":period=="year"?"MMM":"dd",Spanish);
-    private static string Height(decimal value,decimal max)=>$"height:{(max==0?0:Math.Max(0,value)/max*100).ToString("0.##",CultureInfo.InvariantCulture)}%";
-    private static string Width(decimal value,decimal max)=>$"width:{(max==0?0:Math.Abs(value)/max*100).ToString("0.##",CultureInfo.InvariantCulture)}%";
-    private List<SalesPoint> FillPoints(SalesDashboard d)
-    {
-        var lookup=d.Points.ToDictionary(x=>x.Period);
-        var end=period=="day"?to.AddHours(23):period=="year"?new DateTime(to.Year,to.Month,1):to;
-        var list=new List<SalesPoint>();
-        for(var cursor=from;cursor<=end;cursor=period=="day"?cursor.AddHours(1):period=="year"?cursor.AddMonths(1):cursor.AddDays(1))
-            list.Add(lookup.TryGetValue(cursor,out var value)?value:new(cursor,0,0,0,0));
-        return list;
-    }
-    private RenderFragment PeriodButton(string key,string label)=>@<button type="button" aria-pressed="@(period==key?"true":"false")" class="@(period==key?"cg-dashboard-period-active":"")" @onclick="()=>ChangePeriod(key)">@label</button>;
-    private RenderFragment Metric(string label,string value,string detail,string icon,string color)=>@<div class="cg-dashboard-kpi"><div class="cg-dashboard-kpi-top"><span class="cg-dashboard-icon @color"><MudIcon Icon="@icon" /></span><span>@label</span></div><strong>@value</strong><small>@detail</small></div>;
+    private RenderFragment Metric(string label,string value,string detail,string icon,string color)=>@<ClickGestKpiCard Label="@label" Value="@value" Detail="@detail" Icon="@icon" Tone="@color" />;
     private RenderFragment Alert(string url,string label,int count,string icon,string color)=>@<a href="@url" class="cg-dashboard-alert"><span class="cg-dashboard-icon @color"><MudIcon Icon="@icon" /></span><span>@label</span><strong>@count</strong><MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" /></a>;
     private RenderFragment Shortcut(string url,string label,string detail,string icon)=>@<a href="@url" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@icon" /></span><span><strong>@label</strong><small>@detail</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>;
     protected override async Task OnInitializedAsync(){Session.AuthenticationStateChanged+=SessionChanged;await Load();}

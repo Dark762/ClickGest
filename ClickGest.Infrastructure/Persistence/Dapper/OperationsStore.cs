@@ -882,6 +882,45 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             """,a,tx)).ToArray();
         tx.Commit();return new(points,top);
     }
+    public async Task<PagedRows<ProductSalesRank>> ProductSales(Guid tenant,DateOnly from,DateOnly to,string search,string category,string sort,string? unit,int offset,int pageSize)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);
+        var a=new {TenantId=tenant,From=from.ToDateTime(TimeOnly.MinValue),Until=to.AddDays(1).ToDateTime(TimeOnly.MinValue),Search=search,Category=category,Unit=unit,Offset=offset,PageSize=pageSize,Sort=sort};
+        const string grouped="""
+            FROM Management.commercial_document_lines l
+            JOIN Management.commercial_documents d ON d.id=l.document_id AND d.tenant_id=l.tenant_id
+            JOIN Management.commercial_order_lines o ON o.id=l.order_line_id AND o.tenant_id=l.tenant_id
+            WHERE l.tenant_id=@TenantId AND d.issued_at>=CAST(@From AS timestamp) AT TIME ZONE 'Europe/Madrid'
+            AND d.issued_at<CAST(@Until AS timestamp) AT TIME ZONE 'Europe/Madrid'
+            AND (@Search='' OR strpos(lower(l.product_name),lower(@Search))>0 OR strpos(lower(coalesce(l.sku,'')),lower(@Search))>0)
+            AND (@Category='' OR strpos(lower(coalesce(l.category_name,'')),lower(@Category))>0)
+            AND (CAST(@Unit AS text) IS NULL OR l.unit_code=@Unit)
+            GROUP BY o.product_id,l.product_name,l.sku,l.category_name,l.unit_code
+            """;
+        var total=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM (SELECT o.product_id "+grouped+") q",a,tx);
+        var rows=(await c.QueryAsync<ProductSalesRank>("SELECT o.product_id AS ProductId,l.product_name AS Name,l.sku AS Sku,l.category_name AS Category,l.unit_code AS Unit,sum(l.base_quantity) AS Quantity,sum(l.net) AS Net "+grouped+
+            " ORDER BY CASE WHEN @Sort='quantity' THEN sum(l.base_quantity) ELSE sum(l.net) END DESC,l.product_name,o.product_id,l.unit_code,l.sku,l.category_name LIMIT @PageSize OFFSET @Offset",a,tx)).ToArray();
+        tx.Commit();return new(rows,total);
+    }
+    public async Task<CommercialPaymentReport> PaymentReport(Guid tenant,DateOnly from,DateOnly to)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);
+        var a=new {TenantId=tenant,From=from.ToDateTime(TimeOnly.MinValue),Until=to.AddDays(1).ToDateTime(TimeOnly.MinValue)};
+        var methods=(await c.QueryAsync<PaymentMethodTotal>("""
+            SELECT method AS Method,sum(amount) AS Amount,count(*)::int AS Count FROM Management.commercial_collections
+            WHERE tenant_id=@TenantId AND collected_at>=CAST(@From AS timestamp) AT TIME ZONE 'Europe/Madrid'
+            AND collected_at<CAST(@Until AS timestamp) AT TIME ZONE 'Europe/Madrid' GROUP BY method ORDER BY sum(amount) DESC,method
+            """,a,tx)).ToArray();
+        var outstanding=await c.ExecuteScalarAsync<decimal>("""
+            SELECT coalesce(sum(greatest(d.total-coalesce(p.amount,0),0)),0)
+            FROM Management.commercial_documents d LEFT JOIN (
+                SELECT document_id,sum(amount) AS amount FROM Management.commercial_collections WHERE tenant_id=@TenantId GROUP BY document_id
+            ) p ON p.document_id=d.id
+            WHERE d.tenant_id=@TenantId AND d.original_id IS NULL
+            AND NOT EXISTS(SELECT 1 FROM Management.commercial_documents r WHERE r.tenant_id=d.tenant_id AND r.original_id=d.id)
+            """,a,tx);
+        tx.Commit();return new(methods,outstanding);
+    }
     public async Task<ReportData?> Report(Guid tenant,DateOnly from,DateOnly to,string status)
     {
         using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);

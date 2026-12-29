@@ -594,53 +594,106 @@
         }
         else if(Area=="reports")
         {
-            @if(summary is { } stats)
-            {
-                <section class="cg-operations-stats">
-                    @foreach(var metric in new[]{("Pedidos pendientes",stats.PendingOrders.ToString()),("Lotes próximos a caducar",stats.ExpiringLots.ToString()),("Total comercial acumulado con impuestos",Euros(stats.DeliveredTotal)),("Cobrado",Euros(stats.Collected)),("Pendiente de cobro",Euros(stats.Pending))})
-                    {<div class="cg-team-panel"><span class="cg-team-muted">@metric.Item1</span><h2>@metric.Item2</h2></div>}
-                </section>
-            }
             @if(CanViewCollections)
             {
-                <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>Actividad comercial</h2><p>Ventas por fecha de entrega, cobros por fecha de registro. Importes comerciales, no facturación fiscal.</p></div></div>
-                    <div class="cg-team-actions">
-                        <MudButton Color="Color.Primary" Variant="@(dashboardPeriod=="day"?Variant.Filled:Variant.Outlined)" Disabled="@Locked" OnClick="@(()=>ChangePeriod("day"))">Hoy</MudButton>
-                        <MudButton Color="Color.Primary" Variant="@(dashboardPeriod=="month"?Variant.Filled:Variant.Outlined)" Disabled="@Locked" OnClick="@(()=>ChangePeriod("month"))">Este mes</MudButton>
-                        <MudButton Color="Color.Primary" Variant="@(dashboardPeriod=="year"?Variant.Filled:Variant.Outlined)" Disabled="@Locked" OnClick="@(()=>ChangePeriod("year"))">Este año</MudButton>
-                    </div>
-                    @if(dashboard is { } data)
-                    {
-                        <p class="cg-team-muted">@dashboardFrom.ToString("dd/MM/yyyy") – @dashboardTo.ToString("dd/MM/yyyy") · España peninsular</p>
-                        <div class="cg-operations-stats">
-                            @foreach(var metric in new[]{("Ventas netas sin impuestos",Euros(data.Points.Sum(x=>x.Net))),("Total con impuestos",Euros(data.Points.Sum(x=>x.Total))),("Cobros registrados",Euros(data.Points.Sum(x=>x.Collected))),("Albaranes emitidos",data.Points.Sum(x=>x.Deliveries).ToString())})
-                            {<div class="cg-team-panel"><span class="cg-team-muted">@metric.Item1</span><h2>@metric.Item2</h2></div>}
-                        </div>
-                        @if(data.Points.Length==0){<p>No hay movimientos comerciales en este periodo.</p>}
-                        else
+                <nav class="cg-team-tabs" aria-label="Secciones de informes">
+                    @ReportTab("sales","Ventas",Icons.Material.Filled.ShowChart)
+                    @ReportTab("products","Productos",Icons.Material.Filled.Inventory2)
+                    @ReportTab("payments","Cobros",Icons.Material.Filled.AccountBalanceWallet)
+                    @if(CanExport){@ReportTab("export","Exportaciones",Icons.Material.Filled.Download)}
+                </nav>
+                @if(reportTab!="export")
+                {
+                    <section class="cg-team-panel cg-reports-filter">
+                        <div class="cg-team-panel-head"><div><h2>Actividad comercial</h2><p>Selecciona el período que quieres analizar. Horario de España peninsular.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.CalendarToday" /></span></div>
+                        <ClickGestPeriodFilter Value="@dashboardPeriod" ValueChanged="ChangePeriod" Extended="true" Disabled="@Locked" />
+                        @if(dashboardPeriod=="custom")
                         {
-                            <h3>Evolución de ventas netas y cobros</h3>
-                            <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Periodo</th><th>Ventas netas</th><th>Cobros registrados</th></tr></thead><tbody>
-                                @foreach(var point in data.Points)
-                                {
-                                    <tr><td>@point.Period.ToString(dashboardPeriod=="year"?"MM/yyyy":"dd/MM")</td><td><strong>@Euros(point.Net)</strong><div role="presentation" style="@DashboardBar(point.Net,data)"></div></td><td><strong>@Euros(point.Collected)</strong><div role="presentation" style="@DashboardBar(point.Collected,data,true)"></div></td></tr>
-                                }
-                            </tbody></table></div>
-                            <h3>Productos por venta neta</h3>
-                            <div class="cg-team-table-wrap"><table class="cg-team-table"><tbody>@foreach(var item in data.TopProducts){<tr><td>@item.Name</td><td>@Euros(item.Net)</td></tr>}</tbody></table></div>
+                            <div class="cg-reports-custom"><label>Desde<input type="date" @bind="customFrom" disabled="@Locked" /></label><label>Hasta<input type="date" @bind="customTo" disabled="@Locked" /></label><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(Locked||!ValidCustom)" OnClick="ApplyCustomRange">Aplicar período</MudButton></div>
+                            @if(!ValidCustom){<small>Selecciona un período válido de hasta 367 días, sin fechas futuras.</small>}
                         }
+                        <p class="cg-team-muted">Período consultado: @dashboardFrom.ToString("dd/MM/yyyy") – @dashboardTo.ToString("dd/MM/yyyy")</p>
+                    </section>
+                }
+                @if(reportTab=="sales"&&dashboard is { } data)
+                {
+                    <section class="cg-reports-kpis">
+                        <ClickGestKpiCard Label="Ventas netas" Value="@Euros(data.Points.Sum(x=>x.Net))" Detail="Sin impuestos; incluye devoluciones" Icon="@Icons.Material.Filled.TrendingUp" />
+                        <ClickGestKpiCard Label="Ventas con impuestos" Value="@Euros(data.Points.Sum(x=>x.Total))" Detail="Importe comercial del período" Icon="@Icons.Material.Filled.ReceiptLong" />
+                        <ClickGestKpiCard Label="Cobros registrados" Value="@Euros(data.Points.Sum(x=>x.Collected))" Detail="Por fecha de cobro" Icon="@Icons.Material.Filled.AccountBalanceWallet" Tone="paid" />
+                        <ClickGestKpiCard Label="Documentos de venta" Value="@(data.Points.Sum(x=>x.Deliveries).ToString())" Detail="Sin documentos de devolución" Icon="@Icons.Material.Filled.Description" />
+                    </section>
+                    <section class="cg-team-panel">
+                        <div class="cg-team-panel-head"><div><h2>Evolución de ventas netas y cobros</h2><p>Las ventas excluyen impuestos y los cobros se registran por fecha de pago; su diferencia no equivale a deuda pendiente.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.BarChart" /></span></div>
+                        <ClickGestChart Points="@data.Points" From="@dashboardFrom" To="@dashboardTo" Group="@dashboardGroup" />
+                    </section>
+                    @if(summary is { } stats)
+                    {
+                        <details class="cg-team-panel cg-reports-summary"><summary>Resumen acumulado de la empresa</summary><p class="cg-team-muted">Situación global, independiente del período.</p><div class="cg-reports-kpis">
+                            <ClickGestKpiCard Label="Pedidos pendientes" Value="@stats.PendingOrders.ToString()" Icon="@Icons.Material.Filled.ShoppingCart" Tone="orders"/>
+                            <ClickGestKpiCard Label="Lotes próximos a caducar" Value="@stats.ExpiringLots.ToString()" Icon="@Icons.Material.Filled.CalendarToday" />
+                            <ClickGestKpiCard Label="Total comercial acumulado" Value="@Euros(stats.DeliveredTotal)" Detail="Con impuestos" Icon="@Icons.Material.Filled.Description" />
+                            <ClickGestKpiCard Label="Cobrado acumulado" Value="@Euros(stats.Collected)" Icon="@Icons.Material.Filled.AccountBalanceWallet" Tone="paid" />
+                        </div></details>
                     }
-                </section>
-            }
-            @if(CanExport)
-            {
-                <section class="cg-team-panel"><div class="cg-team-panel-head"><div><h2>Exportación para asesoría</h2><p>Cabeceras y líneas comerciales conciliables; no son facturas.</p></div></div>
+                }
+                @if(reportTab=="products")
+                {
+                    <section class="cg-team-panel">
+                        <div class="cg-team-panel-head"><div><h2>Productos por @(rankSort=="net"?"venta neta":"cantidad neta")</h2><p>Clasificación del período, descontando devoluciones. Cantidades en unidad base.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span></div>
+                        <div class="cg-reports-rank-filters">
+                            <label>Mostrar<select @bind="rankLimit" disabled="@Locked"><option value="5">Top 5</option><option value="10">Top 10</option><option value="20">Top 20</option></select></label>
+                            <label>Ordenar por<select @bind="rankSortDraft" disabled="@Locked"><option value="net">Importe neto</option><option value="quantity">Cantidad neta</option></select></label>
+                            @if(rankSortDraft=="quantity")
+                            {<label>Unidad base<select @bind="rankUnitDraft" disabled="@Locked">@foreach(var u in StockQuantity.Units){<option value="@u.Code">@u.Label</option>}</select></label>}
+                            <label>Producto o referencia<input maxlength="200" @bind="rankSearchDraft" placeholder="Buscar por nombre o SKU" disabled="@Locked" /></label>
+                            <label>Categoría<input maxlength="200" @bind="rankCategoryDraft" placeholder="Todas las categorías" disabled="@Locked" /></label>
+                            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Search" Disabled="@Locked" OnClick="ApplyRankFilters">Aplicar filtros</MudButton>
+                        </div>
+                        @if(rankTop is { } top)
+                        {
+                            <div class="cg-reports-rank-meta"><span>@top.Rows.Length de @top.Total resultados · @(rankSort=="quantity"?UnitLabel(rankUnit):"importe neto")</span><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.List" Disabled="@(Locked||top.Total==0)" OnClick="OpenRank">Ver listado completo</MudButton></div>
+                            <ClickGestRanking Items="@RankingEntries(top.Rows)" UnitLabel="@(rankSort=="quantity"?UnitLabel(rankUnit):null)" />
+                        }
+                    </section>
+                    <MudDialog Visible="@(rankDialog&&CanViewCollections)" VisibleChanged="RankDialogChanged" Options="@OrderDialogOptions">
+                        <TitleContent><div class="cg-order-dialog-title"><MudIcon Icon="@Icons.Material.Filled.BarChart" /><div><h2>Todos los productos del informe</h2><small>Resultados de los filtros aplicados</small></div></div></TitleContent>
+                        <DialogContent>
+                            @if(busy){<MudProgressLinear Indeterminate="true" />}
+                            @if(rankPage is { } list)
+                            {
+                                <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Categoría</th><th>Cantidad neta</th><th>Venta neta</th></tr></thead><tbody>
+                                @foreach(var item in list.Rows){<tr><td data-label="Producto"><strong>@item.Name</strong><small>@item.Sku</small></td><td data-label="Categoría">@(item.Category??"Sin categoría")</td><td data-label="Cantidad neta">@Q(item.Quantity) @UnitLabel(item.Unit)</td><td data-label="Venta neta">@Euros(item.Net)</td></tr>}
+                                </tbody></table></div>
+                                @Pagination(rankGrid,list.Total)
+                            }
+                        </DialogContent>
+                        <DialogActions><MudButton Color="Color.Primary" Variant="Variant.Outlined" OnClick="CloseRank">Cerrar</MudButton></DialogActions>
+                    </MudDialog>
+                }
+                @if(reportTab=="payments"&&paymentReport is { } cash)
+                {
+                    <section class="cg-reports-kpis">
+                        <ClickGestKpiCard Label="Cobros del período" Value="@Euros(cash.Methods.Sum(x=>x.Amount))" Icon="@Icons.Material.Filled.AccountBalanceWallet" Tone="paid" />
+                        <ClickGestKpiCard Label="Operaciones de cobro" Value="@(cash.Methods.Sum(x=>x.Count).ToString())" Icon="@Icons.Material.Filled.ReceiptLong" />
+                        <ClickGestKpiCard Label="Saldo pendiente actual" Value="@Euros(cash.Outstanding)" Detail="Todos los documentos vigentes, no solo el período" Icon="@Icons.Material.Filled.PendingActions" />
+                    </section>
+                    <section class="cg-team-panel">
+                        <div class="cg-team-panel-head"><div><h2>Cobros por medio de pago</h2><p>Importes registrados en el período seleccionado.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.CreditCard" /></span></div>
+                        <ClickGestRanking Items="@(cash.Methods.Select(x=>new ClickGestRanking.Entry(PaymentLabel(x.Method),x.Amount,$"{x.Count} cobros")).ToArray())" />
+                        <MudButton Href="/operations/documents" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Description">Consultar albaranes y cobros</MudButton>
+                    </section>
+                }
+                @if(reportTab=="export"&&CanExport)
+                {
+                    <section class="cg-team-panel"><div class="cg-team-panel-head"><div><h2>Exportación para asesoría</h2><p>Cabeceras y líneas comerciales conciliables; no son facturas.</p></div></div>
                     <div class="cg-operations-fields"><label>Desde<input type="date" @bind="from" disabled="@Locked" /></label><label>Hasta<input type="date" @bind="to" disabled="@Locked" /></label><label>Estado<select @bind="reportStatus" disabled="@Locked"><option value="all">Todos</option><option value="pending">Con saldo pendiente</option><option value="paid">Cobrados</option><option value="returned">Devueltos</option></select></label></div>
                     <div class="cg-team-actions"><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Download" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("xlsx"))">Excel (2 hojas)</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("headers"))">CSV cabeceras</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("lines"))">CSV líneas</MudButton></div>
-                </section>
+
+                    </section>
+                }
             }
-            else{<MudAlert Severity="Severity.Info">La exportación requiere permisos de informes, albaranes y cobros.</MudAlert>}
+            else{<MudAlert Severity="Severity.Info">Los indicadores comerciales requieren permisos de informes, albaranes y cobros.</MudAlert>}
         }
         <FeedbackDialog Message="@feedback" Busy="@busy" OnDismiss="DismissFeedback"
                         ActionLabel="@(pending is not null?"Reintentar confirmación":null)" OnAction="Retry">
@@ -713,7 +766,7 @@
     private Task SaveAlertSettings()=>CanAlertSettings&&!Locked?Submit("inventory/alert-preferences",new SaveAlertPreferences(Guid.NewGuid(),alertDays,alertEmail),"Preferencias guardadas. Se aplicarán en la próxima revisión."):Task.CompletedTask;
     private readonly GridState alertGrid=new(),stockGrid=new(),lotGrid=new(),movementGrid=new(),orderGrid=new(),documentGrid=new(),paymentGrid=new(),savedDraftGrid=new(),receiptHistoryGrid=new();
     private readonly GridState draftGrid=new(true),orderLineGrid=new(true),documentLineGrid=new(true),receiptLineGrid=new(true),receiptDetailGrid=new(true);
-    private GridState[] AllGrids=>[alertGrid,stockGrid,lotGrid,movementGrid,orderGrid,documentGrid,paymentGrid,draftGrid,orderLineGrid,documentLineGrid,savedDraftGrid,receiptHistoryGrid,receiptLineGrid,receiptDetailGrid];
+    private GridState[] AllGrids=>[alertGrid,stockGrid,lotGrid,movementGrid,orderGrid,documentGrid,paymentGrid,draftGrid,orderLineGrid,documentLineGrid,savedDraftGrid,receiptHistoryGrid,receiptLineGrid,receiptDetailGrid,rankGrid];
     private StockProduct? settingsProduct;
     private StockLot? editLot;
     private OrderPage? orderPage;
@@ -723,15 +776,40 @@
     private CollectionStatus? collection;
     private ReportSummary? summary;
     private SalesDashboard? dashboard;
-    private string dashboardPeriod="month",directMethod="CASH",directReference="";
-    private DateTime dashboardFrom,dashboardTo;
-    private async Task ChangePeriod(string period){if(Locked)return;dashboardPeriod=period;await Reload();}
-    private static string DashboardBar(decimal value,SalesDashboard data,bool payment=false)
+    private string dashboardPeriod="month",directMethod="CASH",directReference="",reportTab="sales",dashboardGroup="day";
+    private DateTime dashboardFrom=BusinessTime.Today.AddDays(1-BusinessTime.Today.Day),dashboardTo=BusinessTime.Today;
+    private DateTime customFrom=BusinessTime.Today.AddDays(1-BusinessTime.Today.Day),customTo=BusinessTime.Today;
+    private DateTime customAppliedFrom=BusinessTime.Today.AddDays(1-BusinessTime.Today.Day),customAppliedTo=BusinessTime.Today;
+    private int rankLimit=5,rankAppliedLimit=5;
+    private string rankSortDraft="net",rankSort="net",rankUnitDraft="unit",rankUnit="unit",rankSearchDraft="",rankSearch="",rankCategoryDraft="",rankCategory="";
+    private PagedRows<ProductSalesRank>? rankTop,rankPage;
+    private CommercialPaymentReport? paymentReport;
+    private bool rankDialog;
+    private readonly GridState rankGrid=new();
+    private bool ValidCustom=>customFrom.Year>=2000&&customTo>=customFrom&&customTo<=BusinessTime.Today&&(customTo-customFrom).TotalDays<=366;
+    private (DateTime Start,DateTime End,string Group) ReportRange()
     {
-        var max=data.Points.SelectMany(x=>new[]{Math.Abs(x.Net),Math.Abs(x.Collected)}).DefaultIfEmpty(0).Max();
-        var width=(max==0?0:Math.Abs(value)/max*100).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);
-        return $"height:8px;margin-top:8px;border-radius:4px;width:{width}%;background:{(value<0?"#c2410c":payment?"#0f766e":"#5143d4")}";
+        var today=BusinessTime.Today;
+        var start=dashboardPeriod switch {"day"=>today,"week"=>today.AddDays(-((int)today.DayOfWeek+6)%7),"year"=>new DateTime(today.Year,1,1),"custom"=>customAppliedFrom,_=>new DateTime(today.Year,today.Month,1)};
+        var end=dashboardPeriod=="custom"?customAppliedTo:today;
+        var group=dashboardPeriod=="day"||dashboardPeriod=="custom"&&start==end?"hour":dashboardPeriod=="year"||(end-start).TotalDays>31?"month":"day";
+        return(start,end,group);
     }
+    private async Task ChangePeriod(string period)
+    {
+        if(Locked||dashboardPeriod==period)return;
+        if(period=="custom"){customFrom=customAppliedFrom=dashboardFrom;customTo=customAppliedTo=dashboardTo;}
+        dashboardPeriod=period;rankGrid.Reset();await Reload();
+    }
+    private async Task ApplyCustomRange(){if(Locked||!ValidCustom)return;customAppliedFrom=customFrom;customAppliedTo=customTo;rankGrid.Reset();await Reload();}
+    private async Task SelectReportTab(string tab){if(Locked||reportTab==tab||tab=="export"&&!CanExport)return;reportTab=tab;rankDialog=false;rankPage=null;await Reload();}
+    private RenderFragment ReportTab(string key,string label,string icon)=>@<button type="button" class="cg-team-tab @(reportTab==key?"cg-team-tab-active":"")" aria-pressed="@(reportTab==key)" disabled="@Locked" @onclick="()=>SelectReportTab(key)"><MudIcon Icon="@icon" Size="Size.Small" /> @label</button>;
+    private string RankQuery=>$"search={Uri.EscapeDataString(rankSearch)}&category={Uri.EscapeDataString(rankCategory)}&sort={rankSort}"+(rankSort=="quantity"?$"&unit={Uri.EscapeDataString(rankUnit)}":"");
+    private async Task ApplyRankFilters(){if(Locked)return;rankAppliedLimit=rankLimit;rankSort=rankSortDraft;rankUnit=rankUnitDraft;rankSearch=rankSearchDraft.Trim();rankCategory=rankCategoryDraft.Trim();rankGrid.Reset();await Reload();}
+    private async Task OpenRank(){if(Locked||!CanViewCollections)return;rankDialog=true;rankGrid.Reset();rankPage=null;await Reload();}
+    private void CloseRank(){rankDialog=false;rankPage=null;}
+    private Task RankDialogChanged(bool visible){if(!visible)CloseRank();return Task.CompletedTask;}
+    private ClickGestRanking.Entry[] RankingEntries(ProductSalesRank[] rows)=>rows.Select(x=>new ClickGestRanking.Entry(x.Name,rankSort=="quantity"?x.Quantity:x.Net,$"{(x.Sku is null?"":x.Sku+" · ")}{Q(x.Quantity)} {UnitLabel(x.Unit)} · {x.Category??"Sin categoría"}")).ToArray();
     private bool DirectReady=>CanCreateOrder&&CanDeliver&&CanCollect&&draftLines.Count is >0 and <=100&&draftVersion>0&&!draftDirty&&(OrderClient is not null||directAnonymous&&!string.IsNullOrWhiteSpace(directReference)&&draftLines.All(l=>l.Input.SurchargeRate==0));
     private Task DirectSale()=>!Locked&&DirectReady?Submit($"order-drafts/{draftId}/direct-sale",new DirectSaleInput(Guid.NewGuid(),draftVersion,directMethod,directReference,OrderClient is null&&directAnonymous),"Venta comercial y cobro registrados. Emite la factura correspondiente en tu sistema fiscal."):Task.CompletedTask;
     private sealed record Draft(Guid Id,OrderLineInput Input,string Name,decimal Price,string UnitCode,decimal Factor);
@@ -815,7 +893,7 @@
     protected override async Task OnParametersSetAsync()
     {
         if(previousArea==Area)return;
-        previousArea=Area;inventoryTab="products";orderTab="list";foreach(var grid in AllGrids)grid.Reset();ClearView();
+        previousArea=Area;inventoryTab="products";orderTab="list";reportTab="sales";foreach(var grid in AllGrids)grid.Reset();ClearView();
         if(Area=="orders"&&RequestedTab=="new"&&CanCreateOrder)orderTab="new";
         if(Area=="inventory"&&RequestedTab=="receipts"&&CanReceive)inventoryTab="receipts";
         if(Area=="inventory"&&RequestedTab=="alerts"&&CanRead)inventoryTab="alerts";
@@ -827,12 +905,12 @@
         {
             if(!CanReceive&&!CanCreateOrder){ResetReceiptEditor();receiptPage=null;receiptDetail=null;ReceiptSupplier=null;OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;ResetDraft();savedDrafts=null;if(Area=="orders")orderTab="list";if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
             if(!CanViewCollections)collection=null;
-            if(!CanSummary)summary=null;if(!CanViewCollections)dashboard=null;
+            if(!CanSummary)summary=null;if(!CanViewCollections){dashboard=null;rankTop=rankPage=null;paymentReport=null;rankDialog=false;}if(!CanExport&&reportTab=="export")reportTab="sales";
             if(!CanManage){settingsProduct=null;editLot=null;}
         }
         StateHasChanged();
     });
-    private void ClearView(){ResetReceiptEditor();receiptPage=null;receiptDetail=null;receiptTab="list";feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;inventoryAlerts=null;alertPrefs=null;lots=null;movements=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;dashboard=null;directReference="";directAnonymous=false;settingsProduct=null;editLot=null;ResetDraft();savedDrafts=null;deliverQuantities.Clear();productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;}
+    private void ClearView(){ResetReceiptEditor();receiptPage=null;receiptDetail=null;receiptTab="list";feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;inventoryAlerts=null;alertPrefs=null;lots=null;movements=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;dashboard=null;rankTop=rankPage=null;paymentReport=null;rankDialog=false;directReference="";directAnonymous=false;settingsProduct=null;editLot=null;ResetDraft();savedDrafts=null;deliverQuantities.Clear();productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -855,7 +933,7 @@
         if(Area=="inventory"){inventory=null;inventoryAlerts=null;lots=null;movements=null;settingsProduct=null;editLot=null;if(inventoryTab=="receipts")receiptPage=null;}
         else if(Area=="orders"){if(orderTab=="list")orderPage=null;else if(orderTab=="drafts")savedDrafts=null;else draftStock.Clear();}
         else if(Area=="documents"){docPage=null;collection=null;}
-        else {summary=null;dashboard=null;}
+        else {summary=null;dashboard=null;rankTop=rankPage=null;paymentReport=null;rankDialog=false;}
     }
     private async Task LoadCurrent()
     {
@@ -906,13 +984,36 @@
         }
         else if(area=="reports")
         {
-            if(CanSummary){var result=await Get<ReportSummary>("summary");if(CanSummary&&Area==area)summary=result;}
-            if(CanViewCollections)
+            if(!CanViewCollections||reportTab=="export")return;
+            var (start,end,group)=ReportRange();
+            var range=$"from={start:yyyy-MM-dd}&to={end:yyyy-MM-dd}";
+            dashboardFrom=start;dashboardTo=end;dashboardGroup=group;
+            if(reportTab=="sales")
             {
-                var today=BusinessTime.Today;
-                var start=dashboardPeriod switch {"day"=>today,"year"=>new DateTime(today.Year,1,1),_=>new DateTime(today.Year,today.Month,1)};
-                var result=await Get<SalesDashboard>($"dashboard?from={start:yyyy-MM-dd}&to={today:yyyy-MM-dd}&group={(dashboardPeriod=="year"?"month":"day")}");
-                if(CanRead&&CanViewCollections&&Area==area){dashboard=result;dashboardFrom=start;dashboardTo=today;}
+                dashboard=null;
+                if(CanSummary){var stats=await Get<ReportSummary>("summary");if(CanSummary&&Area==area)summary=stats;}
+                var result=await Get<SalesDashboard>($"dashboard?{range}&group={group}");
+                if(CanRead&&CanViewCollections&&Area==area&&reportTab=="sales")dashboard=result;
+            }
+            else if(reportTab=="products")
+            {
+                rankTop=null;rankPage=null;
+                var top=await Get<PagedRows<ProductSalesRank>>($"reports/products?{range}&{RankQuery}&offset=0&pageSize={rankAppliedLimit}");
+                if(!CanRead||!CanViewCollections||Area!=area||reportTab!="products")return;
+                rankTop=top;
+                if(rankDialog)
+                {
+                    var path=$"reports/products?{range}&{RankQuery}";
+                    var list=await Get<PagedRows<ProductSalesRank>>($"{path}&offset={rankGrid.Offset}&pageSize={rankGrid.Size}");
+                    if(rankGrid.Offset>0&&rankGrid.Offset>=list.Total&&CanViewCollections){rankGrid.Offset=LastOffset(list.Total,rankGrid.Size);list=await Get<PagedRows<ProductSalesRank>>($"{path}&offset={rankGrid.Offset}&pageSize={rankGrid.Size}");}
+                    if(CanRead&&CanViewCollections&&Area==area&&reportTab=="products"&&rankDialog)rankPage=list;
+                }
+            }
+            else if(reportTab=="payments")
+            {
+                paymentReport=null;
+                var cash=await Get<CommercialPaymentReport>($"reports/payments?{range}");
+                if(CanRead&&CanViewCollections&&Area==area&&reportTab=="payments")paymentReport=cash;
             }
         }
     }
