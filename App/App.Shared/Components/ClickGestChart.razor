@@ -1,0 +1,113 @@
+@namespace App.Shared.Components
+@using App.Shared.Models.Operations
+@using System.Globalization
+
+<div class="cg-chart">
+    <div class="cg-chart-toolbar">
+        <div class="cg-chart-legend"><span><i class="cg-chart-sales"></i> @SalesLabel</span><span><i class="cg-chart-paid"></i> Cobros registrados</span></div>
+        <div class="cg-chart-switch" role="group" aria-label="Tipo de gráfico">
+            <button type="button" class="@(kind=="bar"?"active":"")" aria-pressed="@(kind=="bar")" @onclick='()=>kind="bar"'><MudIcon Icon="@Icons.Material.Filled.BarChart" Size="Size.Small" /> Barras</button>
+            <button type="button" class="@(kind=="line"?"active":"")" aria-pressed="@(kind=="line")" @onclick='()=>kind="line"'><MudIcon Icon="@Icons.Material.Filled.ShowChart" Size="Size.Small" /> Líneas</button>
+        </div>
+    </div>
+    @if (Points.Length==0)
+    {
+        <div class="cg-chart-empty"><MudIcon Icon="@Icons.Material.Filled.BarChart" Size="Size.Large" /><strong>Sin actividad comercial en este período</strong><small>Selecciona otro período para consultar las operaciones.</small></div>
+    }
+    else if (filled.Count>0)
+    {
+        <div class="cg-chart-plot">
+            <div class="cg-chart-axis" aria-hidden="true">@foreach(var tick in Ticks){<span>@Amount(tick)</span>}</div>
+            <div class="cg-chart-canvas">
+                <svg viewBox="0 0 640 240" preserveAspectRatio="none" role="group" aria-label="Evolución comercial. Selecciona un período para consultar sus importes.">
+                    @foreach(var tick in Ticks){<line x1="0" x2="640" y1="@N(Y(tick))" y2="@N(Y(tick))" stroke="currentColor" opacity=".14" vector-effect="non-scaling-stroke" />}
+                    <line x1="0" x2="640" y1="@N(Y(0))" y2="@N(Y(0))" stroke="currentColor" opacity=".5" vector-effect="non-scaling-stroke"/>
+                    @if(kind=="line")
+                    {
+                        <polyline points="@Line(false)" fill="none" stroke="var(--cg-primary,#7460df)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+                        <polyline points="@Line(true)" fill="none" stroke="#0d9488" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+                    }
+                    @for(var index=0;index<filled.Count;index++)
+                    {
+                        var i=index;var point=filled[i];var value=Sale(point);var bw=Math.Min(Step*.32,18);
+                        <g tabindex="0" role="button" aria-label="@Describe(point)" @onmouseenter="()=>selected=i" @onfocus="()=>selected=i" @onclick="()=>selected=i" @onkeydown="e=>Choose(e,i)">
+                            <title>@Describe(point)</title>
+                            @if(kind=="bar")
+                            {
+                                <rect x="@N(X(i)-bw-1)" y="@N(Math.Min(Y(value),Y(0)))" width="@N(bw)" height="@N(Math.Abs(Y(value)-Y(0)))" rx="2" fill="var(--cg-primary,#7460df)" />
+                                <rect x="@N(X(i)+1)" y="@N(Math.Min(Y(point.Collected),Y(0)))" width="@N(bw)" height="@N(Math.Abs(Y(point.Collected)-Y(0)))" rx="2" fill="#0d9488" />
+                            }
+                            else
+                            {
+                                <circle cx="@N(X(i))" cy="@N(Y(value))" r="3" fill="var(--cg-primary,#7460df)" />
+                                <circle cx="@N(X(i))" cy="@N(Y(point.Collected))" r="3" fill="#0d9488" />
+                            }
+                            <rect x="@N(i*Step)" y="0" width="@N(Step)" height="240" fill="transparent" stroke="@(selected==i?"currentColor":"none")" stroke-opacity=".22" vector-effect="non-scaling-stroke" />
+                        </g>
+                    }
+                </svg>
+                <div class="cg-chart-labels" style="@($"grid-template-columns:repeat({filled.Count},minmax(0,1fr))")">
+                    @for(var i=0;i<filled.Count;i++){<span>@(i%LabelEvery==0||i==filled.Count-1?ShortLabel(filled[i].Period):"")</span>}
+                </div>
+            </div>
+        </div>
+        @if(selected is int pos && pos>=0 && pos<filled.Count)
+        {
+            var point=filled[pos];
+            <div class="cg-chart-tooltip" role="status"><strong>@FullLabel(point.Period)</strong><span>@SalesLabel: <b>@Money(Sale(point))</b></span><span>Cobros: <b>@Money(point.Collected)</b></span></div>
+        }
+        else { <p class="cg-chart-hint">Selecciona una barra o punto para ver el importe exacto.</p> }
+        <details class="cg-chart-detail">
+            <summary>Ver importes exactos</summary>
+            <div class="cg-chart-table-wrap"><table class="cg-chart-table"><thead><tr><th>Período</th><th>@SalesLabel</th><th>Cobros</th></tr></thead><tbody>
+            @foreach(var row in filled.Skip(offset).Take(size)){<tr><td>@FullLabel(row.Period)</td><td>@Money(Sale(row))</td><td>@Money(row.Collected)</td></tr>}
+            </tbody></table></div>
+            <GridPaginator Total="@filled.Count" Offset="@offset" PageSize="@size" PageChanged="@(x=>offset=x)" PageSizeChanged="@(x=>{size=x;offset=0;})" />
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter,EditorRequired] public SalesPoint[] Points {get;set;}=[];
+    [Parameter] public DateTime From {get;set;}
+    [Parameter] public DateTime To {get;set;}
+    [Parameter] public string Group {get;set;}="day";
+    [Parameter] public bool IncludeTaxes {get;set;}
+    private string SalesLabel=>IncludeTaxes?"Ventas con impuestos":"Ventas netas";
+    private static readonly CultureInfo Spanish=CultureInfo.GetCultureInfo("es-ES");
+    private string kind="bar";
+    private int? selected;
+    private int offset,size=10;
+    private List<SalesPoint> filled=[];
+    private decimal min,max;
+    private SalesPoint[]? previous;
+    private string? previousRange;
+    protected override void OnParametersSet()
+    {
+        var key=$"{From:yyyyMMdd}:{To:yyyyMMdd}:{Group}:{IncludeTaxes}";
+        if(ReferenceEquals(previous,Points)&&previousRange==key)return;
+        previous=Points;previousRange=key;selected=null;offset=0;filled=[];
+        if(Points.Length==0||To<From)return;
+        var lookup=Points.ToDictionary(x=>x.Period);
+        var start=Group=="month"?new DateTime(From.Year,From.Month,1):From.Date;
+        var end=Group=="month"?new DateTime(To.Year,To.Month,1):Group=="hour"?To.Date.AddHours(23):To.Date;
+        for(var cursor=start;cursor<=end;cursor=Group=="hour"?cursor.AddHours(1):Group=="month"?cursor.AddMonths(1):cursor.AddDays(1))
+            filled.Add(lookup.TryGetValue(cursor,out var value)?value:new(cursor,0,0,0,0));
+        var all=filled.SelectMany(x=>new[]{Sale(x),x.Collected}).Append(0m).ToArray();
+        min=all.Min();max=all.Max();if(min==max)max=1m;
+    }
+    private double Step=>640d/Math.Max(1,filled.Count);
+    private double X(int i)=>(i+.5)*Step;
+    private double Y(decimal value)=>240d*(double)((max-value)/(max-min));
+    private decimal[] Ticks=>Enumerable.Range(0,5).Select(i=>max-(max-min)*i/4m).ToArray();
+    private int LabelEvery=>Math.Max(1,(int)Math.Ceiling(filled.Count/8d));
+    private decimal Sale(SalesPoint p)=>IncludeTaxes?p.Total:p.Net;
+    private string Line(bool paid)=>string.Join(" ",filled.Select((p,i)=>$"{N(X(i))},{N(Y(paid?p.Collected:Sale(p)))}"));
+    private static string N(double n)=>n.ToString("0.###",CultureInfo.InvariantCulture);
+    private static string Money(decimal n)=>n.ToString("C2",Spanish);
+    private static string Amount(decimal n)=>n.ToString("N0",Spanish)+" €";
+    private string ShortLabel(DateTime p)=>p.ToString(Group=="hour"?"HH'h'":Group=="month"?"MMM":"dd/MM",Spanish);
+    private string FullLabel(DateTime p)=>p.ToString(Group=="hour"?"dd/MM/yyyy HH:mm":Group=="month"?"MMMM yyyy":"dd/MM/yyyy",Spanish);
+    private string Describe(SalesPoint p)=>$"{FullLabel(p.Period)} · {SalesLabel}: {Money(Sale(p))} · Cobros: {Money(p.Collected)}";
+    private void Choose(KeyboardEventArgs e,int i){if(e.Key is "Enter" or " ")selected=i;}
+}

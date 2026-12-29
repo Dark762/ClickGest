@@ -115,6 +115,14 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
         =>!ValidDashboardRange(from,to)?BadRequest():Ok(await store.DashboardOrders(tenant.TenantId,from,to));
     [HttpGet("dashboard/inventory"),Authorize(Policy=PermissionCodes.InventoryRead)]
     public async Task<IActionResult> DashboardInventory()=>Ok(await store.DashboardInventory(tenant.TenantId));
+    [HttpGet("reports/products"),Authorize(Policy=PermissionCodes.ReportsRead),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead)]
+    public async Task<IActionResult> ProductSales(DateOnly from,DateOnly to,string search="",string category="",string sort="net",string? unit=null,int offset=0,int pageSize=10)
+        =>!ValidDashboardRange(from,to)||!ValidPage(offset)||!ValidSize(pageSize)||(search?.Length??0)>200||(category?.Length??0)>200
+            ||sort is not ("net" or "quantity")||unit is not (null or "unit" or "box" or "pack" or "bottle" or "pallet" or "kg" or "g" or "l" or "ml" or "m")
+            ||sort=="quantity"&&unit is null?BadRequest():Ok(await store.ProductSales(tenant.TenantId,from,to,search?.Trim()??"",category?.Trim()??"",sort,unit,offset,pageSize));
+    [HttpGet("reports/payments"),Authorize(Policy=PermissionCodes.ReportsRead),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead)]
+    public async Task<IActionResult> PaymentReport(DateOnly from,DateOnly to)
+        =>!ValidDashboardRange(from,to)?BadRequest():Ok(await store.PaymentReport(tenant.TenantId,from,to));
     [HttpGet("export"),Authorize(Policy=PermissionCodes.ReportsRead),Authorize(Policy=PermissionCodes.ReportsExport),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead)]
     public async Task<IActionResult> Export(DateOnly from,DateOnly to,string status="all",string format="xlsx")
     {

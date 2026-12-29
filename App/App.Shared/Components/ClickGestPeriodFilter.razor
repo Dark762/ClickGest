@@ -1,0 +1,14 @@
+@namespace App.Shared.Components
+<div class="cg-period-filter" role="group" aria-label="Período">
+    @foreach(var option in options.Where(x=>Extended||x.Key is not ("week" or "custom")))
+    {
+        <button type="button" class="@(Value==option.Key?"selected":"")" aria-pressed="@(Value==option.Key)" disabled="@Disabled" @onclick="()=>ValueChanged.InvokeAsync(option.Key)">@option.Label</button>
+    }
+</div>
+@code {
+    [Parameter] public string Value {get;set;}="month";
+    [Parameter] public EventCallback<string> ValueChanged {get;set;}
+    [Parameter] public bool Extended {get;set;}
+    [Parameter] public bool Disabled {get;set;}
+    private static readonly (string Key,string Label)[] options=[("day","Hoy"),("week","Esta semana"),("month","Este mes"),("year","Este año"),("custom","Personalizado")];
+}

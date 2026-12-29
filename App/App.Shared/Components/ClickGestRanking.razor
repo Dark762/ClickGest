@@ -1,0 +1,31 @@
+@namespace App.Shared.Components
+@using System.Globalization
+<div class="cg-ranking">
+    @if(Items.Count==0)
+    {
+        <div class="cg-ranking-empty"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /><strong>Sin resultados para estos filtros</strong></div>
+    }
+    else
+    {
+        var max=Items.Max(x=>Math.Abs(x.Value));
+        @for(var i=0;i<Items.Count;i++)
+        {
+            var item=Items[i];
+            <div class="cg-ranking-row">
+                <div class="cg-ranking-info">
+                    <span class="cg-ranking-position">@(i+1)</span>
+                    <div class="cg-ranking-label"><strong>@item.Name</strong>@if(!string.IsNullOrWhiteSpace(item.Detail)){<small>@item.Detail</small>}</div>
+                    <strong class="cg-ranking-value">@Format(item.Value)</strong>
+                </div>
+                <div class="cg-ranking-track" aria-hidden="true"><span class="@(item.Value<0?"negative":"")" style="@($"width:{(max==0?0:Math.Abs(item.Value)/max*100).ToString("0.##",CultureInfo.InvariantCulture)}%")"></span></div>
+            </div>
+        }
+    }
+</div>
+@code {
+    public sealed record Entry(string Name,decimal Value,string? Detail=null);
+    [Parameter,EditorRequired] public IReadOnlyList<Entry> Items {get;set;}=[];
+    [Parameter] public string? UnitLabel {get;set;}
+    private static readonly CultureInfo Spanish=CultureInfo.GetCultureInfo("es-ES");
+    private string Format(decimal n)=>UnitLabel is null?n.ToString("C2",Spanish):$"{n.ToString("0.###",Spanish)} {UnitLabel}";
+}

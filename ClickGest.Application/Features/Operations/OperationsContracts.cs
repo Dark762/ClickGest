@@ -53,6 +53,9 @@ public sealed record InventoryAlert(Guid SubjectId,string Kind,string ProductNam
 public sealed record SalesPoint(DateTime Period,decimal Net,decimal Total,decimal Collected,int Deliveries);
 public sealed record SalesRanking(string Name,decimal Net);
 public sealed record SalesDashboard(SalesPoint[] Points,SalesRanking[] TopProducts);
+public sealed record ProductSalesRank(Guid ProductId,string Name,string? Sku,string? Category,string Unit,decimal Quantity,decimal Net);
+public sealed record PaymentMethodTotal(string Method,decimal Amount,int Count);
+public sealed record CommercialPaymentReport(PaymentMethodTotal[] Methods,decimal Outstanding);
 public sealed record DashboardOrderCounts(int PeriodOrders,int PendingOrders);
 public sealed record DashboardInventoryCounts(int LowStock,int Expiring,int Expired);
 public sealed record ReportSummary(int PendingOrders,int ExpiringLots,decimal DeliveredTotal,decimal Collected,decimal Pending);
@@ -102,6 +105,8 @@ public interface IOperationsStore
  Task FinishAlertMail(Guid id,Guid claimId,bool sent,bool cancelled,CancellationToken cancellationToken);
  Task<PagedRows<InventoryAlert>> Alerts(Guid tenant,int offset,int size);
  Task<SalesDashboard> Dashboard(Guid tenant,DateOnly from,DateOnly to,string? group=null);
+ Task<PagedRows<ProductSalesRank>> ProductSales(Guid tenant,DateOnly from,DateOnly to,string search,string category,string sort,string? unit,int offset,int pageSize);
+ Task<CommercialPaymentReport> PaymentReport(Guid tenant,DateOnly from,DateOnly to);
  Task<DashboardOrderCounts> DashboardOrders(Guid tenant,DateOnly from,DateOnly to);
  Task<DashboardInventoryCounts> DashboardInventory(Guid tenant);
  Task<OperationResult> DirectSale(Guid tenant,Guid actor,Guid id,DirectSaleInput input);
