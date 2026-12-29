@@ -162,16 +162,10 @@
     </DialogContent>
     <DialogActions><MudButton Disabled="@busy" OnClick="ClosePassword">Cancelar</MudButton><MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy || string.IsNullOrWhiteSpace(oldPassword) || newPassword.Length<8 || newPassword!=confirmation)" OnClick="ChangePassword">Cambiar contraseña</MudButton></DialogActions>
 </MudDialog>
-<MudDialog @bind-Visible="revokeDialog" Options="@ModalOptions">
-    <TitleContent>@(revokeOthers ? "Cerrar las demás sesiones" : "Cerrar sesión")</TitleContent>
-    <DialogContent>
-        <p>@(revokeOthers ? "Se cerrarán todos tus otros accesos a ClickGest. Tu sesión actual seguirá abierta." : selected?.Current == true ? "Se cerrará tu sesión actual y volverás al inicio de sesión." : "Se cerrará el acceso seleccionado. No se cerrará tu sesión actual.")</p>
-        @if (!revokeOthers && selected is not null) { <p class="cg-team-muted mt-2">@DeviceTitle(selected)</p> }
-        @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-3">@error</MudAlert> }
-    </DialogContent>
-    <DialogActions><MudButton Disabled="@busy" OnClick="@(() => revokeDialog=false)">Cancelar</MudButton><MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="@busy" OnClick="Revoke">Confirmar cierre</MudButton></DialogActions>
-</MudDialog>
+<ConfirmationDialog @ref="confirmDialog" />
+
 @code {
+    private ConfirmationDialog? confirmDialog;
     private sealed record SessionRow(Guid Id, DateTime CreatedAt, DateTime ExpiresAt, bool Current, string? ClientPlatform, string? ClientOs, string? ClientBrowser, DateTime? StartedAt);
     private sealed record Tab(string Id, string Label, string Icon);
     private static readonly Tab[] Tabs = [new("profile","Perfil",Icons.Material.Filled.Person),new("security","Seguridad",Icons.Material.Filled.Lock),new("sessions","Sesiones",Icons.Material.Filled.Devices),new("preferences","Preferencias",Icons.Material.Filled.Settings)];
@@ -179,8 +173,7 @@
     private SessionRow[] sessions=[];
     private string activeTab="profile",name="",oldPassword="",newPassword="",confirmation="";
     private string? error,notice;
-    private bool busy, loading, sessionsLoaded,profileDialog,passwordDialog,revokeDialog,revokeOthers;
-    private SessionRow? selected;
+    private bool busy, loading, sessionsLoaded,profileDialog,passwordDialog;
     private Guid userId;
     protected override async Task OnInitializedAsync()
     {
@@ -224,6 +217,7 @@
     private void ClosePassword(){oldPassword=newPassword=confirmation="";passwordDialog=false;error=null;}
     private async Task SaveName()
     {
+        if(busy||confirmDialog is null||!await confirmDialog.AskAsync(new("Guardar datos personales","Se actualizará el nombre de tu perfil.","Guardar"))||busy)return;
         busy=true; error=null; notice=null;
         try { await Session.UpdateDisplayNameAsync(name.Trim(),userId); profileDialog=false; notice="Datos guardados."; }
         catch { error="No se pudieron guardar los cambios."; }
@@ -231,7 +225,8 @@
     }
     private async Task ChangePassword()
     {
-        if (newPassword!=confirmation || newPassword.Length<8) return;
+        if (newPassword!=confirmation || newPassword.Length<8 || busy) return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Cambiar contraseña","Se cerrarán todas tus sesiones. Tendrás que iniciar sesión de nuevo con la nueva contraseña.","Cambiar contraseña",true))||busy||newPassword!=confirmation||newPassword.Length<8)return;
         busy=true; error=null; notice=null;
         try
         {
@@ -242,16 +237,19 @@
         catch { error="No se pudo confirmar el cambio. Si se realizó, inicia sesión con la nueva contraseña."; }
         finally { oldPassword=newPassword=confirmation=""; busy=false; }
     }
-    private void Confirm(SessionRow row){selected=row;revokeOthers=false;error=notice=null;revokeDialog=true;}
-    private void ConfirmOthers(){selected=null;revokeOthers=true;error=notice=null;revokeDialog=true;}
-    private async Task Revoke()
+    private Task Confirm(SessionRow row)=>Revoke(row,false);
+    private Task ConfirmOthers()=>Revoke(null,true);
+    private async Task Revoke(SessionRow? selected,bool revokeOthers)
     {
-        if (!revokeOthers && selected is null) return;
+        if (busy || (!revokeOthers && selected is null)) return;
+        var action = new ConfirmationRequest(revokeOthers?"Cerrar las demás sesiones":"Cerrar sesión",
+            revokeOthers?"Se cerrarán todos tus otros accesos a ClickGest. Tu sesión actual seguirá abierta.":selected?.Current==true?"Se cerrará tu sesión actual y volverás al inicio de sesión.":"Se cerrará el acceso seleccionado. No se cerrará tu sesión actual.",
+            "Confirmar cierre",true,selected is null?null:DeviceTitle(selected));
+        if(confirmDialog is null||!await confirmDialog.AskAsync(action)||busy)return;
         busy=true; error=notice=null;
         try
         {
             using var r=await Session.SendAsync(HttpMethod.Delete,revokeOthers?"api/me/sessions/others":$"api/me/sessions/{selected!.Id}",expectedUserId:userId); r.EnsureSuccessStatusCode();
-            revokeDialog=false;
             if (selected?.Current==true) { await Session.ForgetRevokedSessionAsync(); Nav.NavigateTo("/login"); }
             else { await Load(); notice="Sesiones cerradas correctamente."; }
         }

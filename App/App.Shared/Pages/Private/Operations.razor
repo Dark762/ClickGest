@@ -495,7 +495,6 @@
                             @Pagination(orderLineGrid,detail.Lines.Length)
                             @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL")
                             {<div class="cg-order-instruction" role="status"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>@DeliveryStatus @if(detail.Lines.Length>orderLineGrid.Size){<span>La confirmación incluye todas las páginas del pedido.</span>}</span></div>}
-                            @if(confirmCancel){<div class="cg-team-confirm"><div><h3>Cancelar reservas pendientes</h3><p>Se liberarán las cantidades no entregadas. Las entregas confirmadas se conservan.</p></div><MudButton Color="Color.Error" Variant="Variant.Filled" Disabled="@(Locked||orderStale)" OnClick="CancelOrder">Confirmar cancelación</MudButton><MudButton Disabled="@Locked" OnClick="@(()=>confirmCancel=false)">Volver</MudButton></div>}
                         </div>
                     }
                 </DialogContent>
@@ -506,7 +505,7 @@
                             <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@Locked" OnClick="RefreshOrder">Actualizar pedido</MudButton>
                             <div class="cg-order-dialog-primary">
                                 <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="CloseOrder">Cerrar</MudButton>
-                                @if(CanManage&&detail.Order.Status is "RESERVED" or "PREPARED" or "PARTIAL"){<MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@(Locked||orderStale)" OnClick="@(()=>confirmCancel=true)">Cancelar lo pendiente</MudButton>}
+                                @if(CanManage&&detail.Order.Status is "RESERVED" or "PREPARED" or "PARTIAL"){<MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@(Locked||orderStale)" OnClick="CancelOrder">Cancelar lo pendiente</MudButton>}
                                 @if(CanManage&&detail.Order.Status=="RESERVED"){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Check" Disabled="@(Locked||orderStale)" OnClick="Prepare">Confirmar preparación</MudButton>}
                                 @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.LocalShipping" Disabled="@(Locked||!DeliveryReady)" OnClick="Deliver">Confirmar entrega y albarán</MudButton>}
                             </div>
@@ -540,8 +539,7 @@
                     <div class="cg-operations-totals"><span>Base <strong>@Euros(doc.Document.Net)</strong></span><span>IVA <strong>@Euros(doc.Document.Tax)</strong></span><span>Recargo <strong>@Euros(doc.Document.Surcharge)</strong></span><span>Total <strong>@Euros(doc.Document.Total)</strong></span></div>
                     @if(CanDeliver && doc.Document.OriginalId is null && (collection is null||!collection.Returned&&collection.Collected==0))
                     {
-                        <MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@Locked" OnClick="@(()=>confirmReturn=true)">Devolución completa</MudButton>
-                        @if(confirmReturn){<div class="cg-team-confirm"><div><h3>Confirmar devolución de mercancía apta</h3><p>Solo sin cobros ni devolución anterior. Genera un documento compensatorio y devuelve todo el stock.</p></div><MudButton Color="Color.Error" Variant="Variant.Filled" Disabled="@Locked" OnClick="Return">Confirmar devolución</MudButton><MudButton Disabled="@Locked" OnClick="@(()=>confirmReturn=false)">Cancelar</MudButton></div>}
+                        <MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@Locked" OnClick="Return">Devolución completa</MudButton>
                     }
                 </section>
                 @if(collection is { } paymentStatus)
@@ -590,11 +588,14 @@
         </FeedbackDialog>
     }
 </main>
+<ConfirmationDialog @ref="confirmDialog" />
+
 @code {
+    private ConfirmationDialog? confirmDialog;
     [Parameter] public string Area {get;set;}="inventory";
     private const string Root="api/tenant/operations";
     private Guid userId,tenantId;
-    private bool disposed,busy,requireLot,requireExpiry,confirmCancel,confirmReturn;
+    private bool disposed,busy,requireLot,requireExpiry;
     private string? previousArea;
     private FeedbackMessage? feedback;
     private string orderTab="list";
@@ -708,11 +709,11 @@
             if(!CanReceive&&!CanCreateOrder){options=null;ReceiptSupplier=null;OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;draftLines.Clear();if(Area=="orders")orderTab="list";if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
             if(!CanViewCollections)collection=null;
             if(!CanSummary)summary=null;
-            if(!CanManage){settingsProduct=null;editLot=null;confirmCancel=false;}
+            if(!CanManage){settingsProduct=null;editLot=null;}
         }
         StateHasChanged();
     });
-    private void ClearView(){feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
+    private void ClearView(){feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -890,6 +891,9 @@
     private async Task ResetReceipt()
     {
         if(Locked||!CanReceive)return;
+        if((partyId!=Guid.Empty||productId!=Guid.Empty||receiptQuantity!=1||!string.IsNullOrWhiteSpace(lotCode)||!string.IsNullOrWhiteSpace(reason)||expiry.HasValue)
+            &&(confirmDialog is null||!await confirmDialog.AskAsync(new("Limpiar recepción", "Se descartarán los datos de la entrada que aún no has registrado.", "Limpiar", true))))return;
+        if(Locked||!CanReceive)return;
         feedback=null;partyId=productId=presentationId=Guid.Empty;receiptQuantity=1;
         ReceiptSupplier=null;lotCode=reason=optionSearch=receiptAppliedSearch="";expiry=null;optionOffset=0;
         await OptionsReload();
@@ -899,9 +903,28 @@
     private async Task Submit(string path,object payload,string message)
     {
         if(Locked)return;
+        var area=Area;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(ConfirmationFor(path))||Locked||Area!=area)return;
         pending=new(path,payload,message);
         await Retry();
     }
+    private ConfirmationRequest ConfirmationFor(string path) => path switch
+    {
+        "inventory/receipts" => new("Registrar entrada", "Se incorporará la mercancía indicada al almacén y se registrará el movimiento.", "Registrar entrada"),
+        "inventory/settings" => new("Guardar control de existencias", "Se actualizarán los requisitos de lote y caducidad del producto.", "Guardar"),
+        "inventory/adjustments" => new("Ajustar existencias", "Se modificará la cantidad física del lote y quedará constancia del motivo.", "Aplicar ajuste", true),
+        "inventory/lots/state" => editLot?.Blocked == true
+            ? new("Desbloquear lote", "Permitirá nuevas reservas si el lote cumple los demás requisitos de disponibilidad.", "Desbloquear")
+            : new("Bloquear lote", "Impedirá nuevas reservas de este lote. Las existencias se conservan.", "Bloquear", true),
+        "orders" => new("Confirmar pedido", $"Se registrará el pedido con {draftLines.Count} líneas y se reservarán las existencias disponibles.", "Confirmar pedido"),
+        _ when path.EndsWith("/prepare", StringComparison.Ordinal) => new("Confirmar preparación", "El pedido quedará preparado para la entrega.", "Confirmar preparación"),
+        _ when path.EndsWith("/cancel", StringComparison.Ordinal) => new("Cancelar reservas pendientes", "Se liberarán las cantidades no entregadas. Las entregas confirmadas se conservan.", "Cancelar pendientes", true),
+        _ when path.EndsWith("/deliver", StringComparison.Ordinal) => new("Confirmar entrega y albarán", "Se descontarán las cantidades entregadas del almacén y se generará el albarán comercial.", "Confirmar entrega"),
+        _ when path.EndsWith("/return", StringComparison.Ordinal) => new("Confirmar devolución completa", "Se generará un documento compensatorio y se devolverá todo el stock apto. Solo se permite sin cobros ni devolución anterior.", "Confirmar devolución", true),
+        _ when path.EndsWith("/collections", StringComparison.Ordinal) => new("Registrar cobro", $"Se registrará un cobro de {payment:N2} € en este albarán.", "Registrar cobro"),
+        _ => new("Confirmar operación", "Se guardarán los cambios indicados.", "Confirmar")
+    };
+
     private async Task Retry()
     {
         if(busy||!CanRead||pending is not { } operation)return;
@@ -928,7 +951,7 @@
             if(operation.Path=="orders"){draftLines.Clear();draftGrid.Reset();OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;orderGrid.Reset();orderTab="list";}
             if(Area=="orders"&&operation.Path.EndsWith("/deliver",StringComparison.Ordinal))lastDelivered=true;
             if(operation.Path=="inventory/receipts"){receiptQuantity=1;lotCode=reason="";expiry=null;}
-            settingsProduct=null;editLot=null;confirmCancel=confirmReturn=false;payment=0;paymentReference="";
+            settingsProduct=null;editLot=null;payment=0;paymentReference="";
             try
             {
                 await LoadCurrent();
@@ -991,20 +1014,25 @@
         draftLines.Add(new(Guid.NewGuid(),new OrderLineInput(p.Id,format?.Id,amount,discount,surcharge),p.Name+(format is null?"":" · "+format.Name),format?.Price??p.Price));
         orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;
     }
-    private void RemoveDraft(Draft line){draftLines.Remove(line);draftGrid.Offset=Math.Min(draftGrid.Offset,LastOffset(draftLines.Count,draftGrid.Size));}
+    private async Task RemoveDraft(Draft line)
+    {
+        if(Locked||!draftLines.Contains(line)||confirmDialog is null||
+            !await confirmDialog.AskAsync(new("Quitar producto del pedido", $"Se quitará {line.Name} del borrador. No se modificará el almacén.", "Quitar", true))||Locked)return;
+        draftLines.Remove(line);draftGrid.Offset=Math.Min(draftGrid.Offset,LastOffset(draftLines.Count,draftGrid.Size));
+    }
     private Task CreateOrder()=>!Locked&&OrderReady&&OrderClient is { } client?Submit("orders",new CreateOrderInput(Guid.NewGuid(),client.Id,draftLines.Select(x=>x.Input).ToArray()),"Pedido confirmado y existencias reservadas."):Task.CompletedTask;
     private async Task LoadOrderCore(Guid id)
     {
         var loaded=await Get<OrderDetails>($"orders/{id}");
         if(!CanRead||Area!="orders")return;
-        if(order?.Order.Id!=id)orderLineGrid.Reset();order=loaded;deliverQuantities.Clear();foreach(var l in loaded.Lines)deliverQuantities[l.Id]=l.Quantity-l.Delivered;confirmCancel=false;orderStale=false;
+        if(order?.Order.Id!=id)orderLineGrid.Reset();order=loaded;deliverQuantities.Clear();foreach(var l in loaded.Lines)deliverQuantities[l.Id]=l.Quantity-l.Delivered;orderStale=false;
     }
     private async Task OpenOrder(Guid id){if(Locked)return;busy=true;feedback=null;lastDelivered=false;try{await LoadOrderCore(id);if(CanRead&&Area=="orders"&&order?.Order.Id==id)orderDialogOpen=true;}catch{order=null;orderDialogOpen=false;feedback=new(Severity.Error,"No se pudo consultar el pedido","Comprueba la conexión e inténtalo de nuevo.");}finally{busy=false;}}
-    private void CloseOrder(){if(Locked)return;orderDialogOpen=false;order=null;deliverQuantities.Clear();confirmCancel=orderStale=lastDelivered=false;feedback=null;}
+    private void CloseOrder(){if(Locked)return;orderDialogOpen=false;order=null;deliverQuantities.Clear();orderStale=lastDelivered=false;feedback=null;}
     private void OrderDialogVisibilityChanged(bool visible){if(!visible)CloseOrder();}
     private async Task RefreshOrder(){if(Locked||order is not { } d)return;busy=true;feedback=null;try{await LoadOrderCore(d.Order.Id);await LoadCurrent();}catch{orderStale=true;feedback=new(Severity.Error,"No se pudo actualizar el pedido","Comprueba la conexión e inténtalo de nuevo.");}finally{busy=false;}}
     private Task Prepare()=>!Locked&&!orderStale&&CanManage&&order is { } d&&d.Order.Status=="RESERVED"?Submit($"orders/{d.Order.Id}/prepare",new OrderActionInput(Guid.NewGuid()),"Pedido preparado."):Task.CompletedTask;
-    private Task CancelOrder()=>!Locked&&!orderStale&&CanManage&&confirmCancel&&order is { } d&&(d.Order.Status is "RESERVED" or "PREPARED" or "PARTIAL")?Submit($"orders/{d.Order.Id}/cancel",new OrderActionInput(Guid.NewGuid()),"Reservas pendientes canceladas."):Task.CompletedTask;
+    private Task CancelOrder()=>!Locked&&!orderStale&&CanManage&&order is { } d&&(d.Order.Status is "RESERVED" or "PREPARED" or "PARTIAL")?Submit($"orders/{d.Order.Id}/cancel",new OrderActionInput(Guid.NewGuid()),"Reservas pendientes canceladas."):Task.CompletedTask;
     private void SetDelivery(Guid id,string? value){deliverQuantities[id]=decimal.TryParse(value,System.Globalization.NumberStyles.AllowLeadingSign|System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var parsed)?parsed:null;}
     private bool DeliveryQuantityValid(OrderLine line)=>deliverQuantities.GetValueOrDefault(line.Id) is decimal q&&(q==0||(q<=line.Quantity-line.Delivered&&StockQuantity.Convert(q,line.UnitCode,line.Factor,line.PresentationName is not null).HasValue));
     private bool DeliveryReady=>CanDeliver&&!orderStale&&order is { } d&&(d.Order.Status is "PREPARED" or "PARTIAL")&&d.DeliveryReadiness?.Ready==true&&d.Lines.All(DeliveryQuantityValid)&&deliverQuantities.Values.Any(x=>x>0);
@@ -1016,7 +1044,7 @@
         var loaded=await Get<DocumentDetails>($"documents/{id}");
         if(!CanRead||Area!="documents")return;
         if(document?.Document.Id!=id){paymentGrid.Reset();documentLineGrid.Reset();}
-        document=loaded;collection=null;confirmReturn=false;
+        document=loaded;collection=null;
         if(CanViewCollections)await LoadPayments(id);
     }
     private async Task LoadPayments(Guid id)
@@ -1031,7 +1059,7 @@
         try{await LoadPayments(current.Document.Id);}catch{collection=null;feedback=new(Severity.Error,"No se pudo consultar el historial de cobros","Comprueba la conexión e inténtalo de nuevo.");}finally{busy=false;}
     }
     private async Task OpenDocument(Guid id){if(Locked)return;busy=true;try{await LoadDocumentCore(id);}catch{CloseDocument();feedback=new(Severity.Error,"No se pudo consultar el albarán","Comprueba la conexión e inténtalo de nuevo.");}finally{busy=false;}}
-    private void CloseDocument(){document=null;collection=null;confirmReturn=false;paymentGrid.Reset();documentLineGrid.Reset();}
+    private void CloseDocument(){document=null;collection=null;paymentGrid.Reset();documentLineGrid.Reset();}
     private Task Return()=>document is { } d?Submit($"documents/{d.Document.Id}/return",new OrderActionInput(Guid.NewGuid()),"Devolución registrada."):Task.CompletedTask;
     private Task Collect()=>document is { } d?Submit($"documents/{d.Document.Id}/collections",new CollectionInput(Guid.NewGuid(),payment,method,paymentReference),"Cobro registrado."):Task.CompletedTask;
     private Task DownloadPdf(DocumentRow d)=>Download($"documents/{d.Id}/pdf",Reference(d)+".pdf","application/pdf");

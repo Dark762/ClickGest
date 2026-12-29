@@ -120,16 +120,6 @@
                             </div>
                         </div>
                     }
-                    @if (removingMember is not null)
-                    {
-                        <div class="cg-team-confirm" role="group" aria-label="Confirmar revocación">
-                            <div><h3>¿Revocar acceso a @removingMember.FullName?</h3><p>Perderá el acceso a esta empresa y se revocarán sus sesiones correspondientes.</p></div>
-                            <div class="cg-team-actions">
-                                <MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="@(busy || loading)" OnClick="Remove">Revocar acceso</MudButton>
-                                <MudButton Disabled="@(busy || loading)" OnClick="ClearMemberAction">Cancelar</MudButton>
-                            </div>
-                        </div>
-                    }
                     @if (members.Length == 0)
                     {
                         <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" /><h3>@(memberOverall == 0 ? "Aún no hay miembros" : "No se encontraron usuarios")</h3><p>@(memberOverall == 0 ? "Los miembros de tu empresa aparecerán aquí." : "Prueba con otro término de búsqueda.")</p></div>
@@ -382,21 +372,6 @@
                         </DialogContent>
                         <DialogActions><MudButton Color="Color.Primary" OnClick="CloseCustomRoleDetails">Cerrar</MudButton></DialogActions>
                     </MudDialog>
-                    <MudDialog @bind-Visible="stateDialog" Options="@confirmDialogOptions">
-                        <TitleContent><MudText Typo="Typo.h6">@(deletingRole ? "Eliminar rol" : stateRole?.IsActive == true ? "Archivar rol" : "Reactivar rol")</MudText></TitleContent>
-                        <DialogContent>
-                            @if (stateRole is { } target)
-                            {
-                                <MudText Typo="Typo.body1"><strong>@RoleLabel(target.Name)</strong></MudText>
-                                <MudText Typo="Typo.body2">@(deletingRole ? "Esta acción es definitiva. Solo se permite si el rol nunca se ha utilizado." : target.IsActive ? "El rol quedará fuera de las nuevas asignaciones. Podrás reactivarlo posteriormente." : "El rol volverá a estar disponible para asignar.")</MudText>
-                                @if (roleActionError is not null) { <MudAlert Severity="Severity.Warning" Class="mt-3">@roleActionError</MudAlert> }
-                            }
-                        </DialogContent>
-                        <DialogActions>
-                            <MudButton Disabled="@busy" OnClick="CloseRoleAction">Cancelar</MudButton>
-                            <MudButton Variant="Variant.Filled" Color="@(deletingRole ? Color.Error : stateRole?.IsActive == true ? Color.Warning : Color.Primary)" Disabled="@(busy || loading || !fresh || stateRole is null)" OnClick="ChangeRoleState">@(deletingRole ? "Eliminar definitivamente" : "Confirmar")</MudButton>
-                        </DialogActions>
-                    </MudDialog>
                     @if (futureRoles.Length > 0)
                     {
                         <section class="cg-team-future-section" aria-label="Módulos planificados">
@@ -420,13 +395,6 @@
                 <div class="cg-team-split cg-team-invite-split">
                     <section class="cg-team-panel" aria-labelledby="team-invitations-heading">
                         <div class="cg-team-panel-head"><div><h2 id="team-invitations-heading">Invitaciones enviadas</h2><p>@invitationTotal registros</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Large" /></span></div>
-                        @if (cancellingInvitation is not null)
-                        {
-                            <div class="cg-team-confirm" role="group" aria-label="Confirmar cancelación">
-                                <div><h3>¿Cancelar la invitación?</h3><p>@cancellingInvitation.Email ya no podrá utilizarla.</p></div>
-                                <div class="cg-team-actions"><MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="@(busy || loading)" OnClick="Cancel">Confirmar</MudButton><MudButton Disabled="@(busy || loading)" OnClick="@(() => cancellingInvitation = null)">Volver</MudButton></div>
-                            </div>
-                        }
                         @if (invitations.Length == 0)
                         {
                             <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Large" /><h3>Aún no hay invitaciones</h3><p>Las invitaciones y su estado aparecerán en esta sección.</p></div>
@@ -447,7 +415,7 @@
                                                 <td data-label="Acciones">
                                                     @if (CanManageUsers && invitation.Status == "PENDING" && (IsOwner || roles.FirstOrDefault(r => r.Id == invitation.RoleId)?.TemplateCode != "administrator"))
                                                     {
-                                                        <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="@(busy || loading)" OnClick="@(() => cancellingInvitation = invitation)">Cancelar</MudButton>
+                                                        <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="@(busy || loading)" OnClick="@(() => CancelInvitation(invitation))">Cancelar</MudButton>
                                                     }
                                                     else { <span class="cg-team-muted">—</span> }
                                                 </td>
@@ -500,7 +468,10 @@
         }
     }
 </main>
+<ConfirmationDialog @ref="confirmDialog" />
+
 @code {
+    private ConfirmationDialog? confirmDialog;
     private sealed record Member(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName, bool IsBillingHolder, bool IsEligibleForOwnership, Guid[]? AdditionalRoleIds = null);
     private sealed record Role(Guid Id, string Name, string? Description, bool IsActive, string? TemplateCode, string[] Permissions, int? MemberCount, int? PendingInvitationCount = null, bool? HasUsageHistory = null, DateTime? CreatedAt = null);
     private sealed record Invitation(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
@@ -516,14 +487,11 @@
     private readonly HashSet<string> selected = new(StringComparer.Ordinal);
     private string tab = "users", search = "", roleName = "", roleDescription = "", email = "";
     private Guid? inviteRoleId, assignmentRoleId, editingRoleId, viewRoleId;
-    private Member? editingMember, removingMember;
-    private Role? stateRole;
-    private bool stateDialog, deletingRole, duplicatingRole;
-    private string? roleError, roleActionError;
+    private Member? editingMember;
+    private bool duplicatingRole;
+    private string? roleError;
     private readonly DialogOptions roleDialogOptions = new() { FullWidth = true, MaxWidth = MaxWidth.Medium, BackdropClick = false, CloseOnEscapeKey = false };
-    private readonly DialogOptions confirmDialogOptions = new() { FullWidth = true, MaxWidth = MaxWidth.Small, BackdropClick = false, CloseOnEscapeKey = false };
     private readonly HashSet<Guid> assignmentExtras = [];
-    private Invitation? cancellingInvitation;
     private string? error, notice, invitationWarning;
 
     private void ChangeInvitationEmail(string value)
@@ -635,7 +603,7 @@
     private Task SearchMembers(){appliedSearch=search.Trim();memberOffset=0;ClearMemberAction();return Load();}
     private Task GoMembers(int next){memberOffset=next;ClearMemberAction();return Load();}
     private Task ResizeMembers(int size){memberSize=size;return GoMembers(0);}
-    private Task GoInvitations(int next){invitationOffset=next;cancellingInvitation=null;return Load();}
+    private Task GoInvitations(int next){invitationOffset=next;return Load();}
     private Task ResizeInvitations(int size){invitationSize=size;return GoInvitations(0);}
     private static int FitOffset(int offset,int size,int total)=>total==0?0:Math.Min(offset,(total-1)/size*size);
 
@@ -648,7 +616,6 @@
         if (busy || loading) return;
         tab = value;
         ClearMemberAction();
-        cancellingInvitation = null;
         CloseRoleEditor();
         CloseCustomRoleDetails();
     }
@@ -757,7 +724,7 @@
     }
     private void ClearMemberAction()
     {
-        editingMember = removingMember = null;
+        editingMember = null;
         assignmentRoleId = null;
         assignmentExtras.Clear();
     }
@@ -768,10 +735,12 @@
         assignmentRoleId = AssignableRoles.Any(r => r.Id == member.RoleId) ? member.RoleId : null;
         assignmentExtras.UnionWith(member.AdditionalRoleIds ?? []);
     }
-    private void BeginRemove(Member member)
+    private async Task BeginRemove(Member member)
     {
-        ClearMemberAction();
-        removingMember = member;
+        if(!CanManageUsers||busy||loading||!fresh||member.RoleName=="Owner"||member.IsBillingHolder)return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Revocar acceso", $"¿Revocar el acceso de {member.FullName} a esta empresa?", "Revocar acceso", true, "Perderá el acceso y se revocarán sus sesiones correspondientes.")))return;
+        if(!CanManageUsers||!fresh)return;
+        await Change(HttpMethod.Delete, $"api/tenant/admin/members/{member.UserId}", null, "Acceso revocado.", ClearMemberAction);
     }
 
     private async Task Refresh()
@@ -830,6 +799,7 @@
     private async Task SaveRole()
     {
         if (!CanManageRoles || !ValidRoleName || !fresh || busy || loading) return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Guardar rol", $"Se guardará el perfil {roleName.Trim()} con los permisos seleccionados.", "Guardar rol"))||!CanManageRoles||!ValidRoleName||!fresh||busy||loading)return;
         busy = true; roleError = error = notice = null;
         try
         {
@@ -848,23 +818,21 @@
         catch { fresh = false; roleError = "No se pudo confirmar la operación. Actualiza la información antes de intentarlo de nuevo."; }
         finally { busy = false; }
     }
-    private Task Assign() => CanManageUsers && editingMember is { RoleName: not "Owner" } member && assignmentRoleId is Guid id
-        && AssignableRoles.Any(r => r.Id == id) && AssignmentChanged
-        ? Change(HttpMethod.Put, $"api/tenant/admin/members/{member.UserId}/roles", new { PrimaryRoleId = id, AdditionalRoleIds = assignmentExtras.ToArray() }, "Roles actualizados.", ClearMemberAction)
-        : Task.CompletedTask;
-    private void BeginRoleAction(Role role, bool delete)
+    private async Task Assign()
     {
-        if (!CanManageRoles || busy || loading || !fresh || (delete ? !CanDelete(role) : role.IsActive && !CanArchive(role))) return;
-        stateRole = role; deletingRole = delete; roleActionError = null; stateDialog = true;
+        if(!CanManageUsers||editingMember is not { RoleName: not "Owner" } member||assignmentRoleId is not Guid id||!AssignableRoles.Any(r=>r.Id==id)||!AssignmentChanged||busy||loading||!fresh)return;
+        var extra=assignmentExtras.ToArray();
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Actualizar roles", $"Se modificarán los accesos de {member.FullName} a esta empresa.", "Actualizar roles"))||!CanManageUsers||editingMember?.UserId!=member.UserId||assignmentRoleId!=id)return;
+        await Change(HttpMethod.Put, $"api/tenant/admin/members/{member.UserId}/roles", new { PrimaryRoleId = id, AdditionalRoleIds = extra }, "Roles actualizados.", ClearMemberAction);
     }
-    private void CloseRoleAction()
+    private async Task BeginRoleAction(Role role, bool deletingRole)
     {
-        stateDialog = false; stateRole = null; deletingRole = false; roleActionError = null;
-    }
-    private async Task ChangeRoleState()
-    {
-        if (busy || loading || !fresh || !CanManageRoles || stateRole is not { } role) return;
-        busy = true; error = notice = roleActionError = null;
+        if (!CanManageRoles || busy || loading || !fresh || (deletingRole ? !CanDelete(role) : role.IsActive && !CanArchive(role))) return;
+        var action = new ConfirmationRequest(deletingRole?"Eliminar rol":role.IsActive?"Archivar rol":"Reactivar rol",RoleLabel(role.Name),
+            deletingRole?"Eliminar definitivamente":role.IsActive?"Archivar":"Reactivar",deletingRole||role.IsActive,
+            deletingRole?"Esta acción es definitiva. Solo se permite si el rol nunca se ha utilizado.":role.IsActive?"El rol quedará fuera de las nuevas asignaciones. Podrás reactivarlo posteriormente.":"El rol volverá a estar disponible para asignar.");
+        if(confirmDialog is null||!await confirmDialog.AskAsync(action)||!CanManageRoles||busy||loading||!fresh)return;
+        busy = true; error = notice = null;
         try
         {
             using var response = await Session.SendAsync(deletingRole ? HttpMethod.Delete : HttpMethod.Put,
@@ -874,26 +842,27 @@
             {
                 var message = deletingRole ? "Este rol tiene uso actual o histórico y no se puede eliminar. Puedes archivarlo cuando esté libre." :
                     "Reasigna los usuarios y cancela las invitaciones pendientes antes de archivar.";
-                CloseRoleAction(); await Load(); error = message; return;
+                await Load(); error = message; return;
             }
             response.EnsureSuccessStatusCode();
             var success = deletingRole ? "Rol eliminado." : role.IsActive ? "Rol archivado." : "Rol reactivado.";
             if (viewRoleId == role.Id) viewRoleId = null;
             if (customViewRoleId == role.Id) CloseCustomRoleDetails();
-            CloseRoleAction(); notice = success; await Load();
+            notice = success; await Load();
         }
-        catch { fresh = false; roleActionError = "No se pudo confirmar la operación. Cierra la ventana y actualiza la información."; }
+        catch { fresh = false; error = "No se pudo confirmar la operación. Actualiza la información antes de intentarlo de nuevo."; }
         finally { busy = false; }
     }
-    private Task Remove() => CanManageUsers && removingMember is { RoleName: not "Owner" } member
-        ? Change(HttpMethod.Delete, $"api/tenant/admin/members/{member.UserId}", null, "Acceso revocado.", ClearMemberAction)
-        : Task.CompletedTask;
-    private Task Cancel() => CanManageUsers && cancellingInvitation is { Status: "PENDING" } invitation
-        ? Change(HttpMethod.Delete, $"api/tenant/admin/invitations/{invitation.Id}", null, "Invitación cancelada.", () => cancellingInvitation = null)
-        : Task.CompletedTask;
+    private async Task CancelInvitation(Invitation invitation)
+    {
+        if(!CanManageUsers||invitation.Status!="PENDING"||busy||loading||!fresh)return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Cancelar invitación", $"{invitation.Email} ya no podrá utilizar este enlace.", "Cancelar invitación", true))||!CanManageUsers||!fresh)return;
+        await Change(HttpMethod.Delete, $"api/tenant/admin/invitations/{invitation.Id}", null, "Invitación cancelada.", ()=>{});
+    }
     private async Task Invite()
     {
         if (busy || loading || !fresh || !CanManageUsers || !ValidInvitation) return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Enviar invitación", $"Se enviará una invitación a {email.Trim()} con el rol seleccionado.", "Enviar invitación"))||busy||loading||!fresh||!CanManageUsers||!ValidInvitation)return;
         busy = true;
         error = notice = invitationWarning = null;
         try

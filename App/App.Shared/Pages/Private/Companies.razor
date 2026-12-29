@@ -197,7 +197,10 @@
     </DialogContent>
     <DialogActions><MudButton Disabled="@busy" OnClick="CloseDialogs">Cancelar</MudButton><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||!CanCreate||!ValidCreation)" OnClick="Create">Crear empresa</MudButton></DialogActions>
 </MudDialog>
+<ConfirmationDialog @ref="confirmDialog" />
+
 @code {
+    private ConfirmationDialog? confirmDialog;
     private sealed record Company(Guid Id,string Name,string Role,bool Available,string? CountryId,Guid? BillingAccountId,string? PlanName,int? MaxTenants,int? UsedTenants);
     private sealed record CompanyGroup(string Name,Company[] Items);
     private sealed record Country(string Id,string Name);
@@ -297,6 +300,8 @@
     }
     private async Task SaveCompany()
     {
+        if(busy||!CanEditSelected||string.IsNullOrWhiteSpace(editName))return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Guardar empresa", $"Se actualizarán los datos de {editName}.", "Guardar")))return;
         if(busy||!CanEditSelected||string.IsNullOrWhiteSpace(editName))return;busy=true;dialogError=null;notice=null;
         try
         {
@@ -308,6 +313,8 @@
     }
     private async Task Create()
     {
+        if(busy||!CanCreate||!ValidCreation)return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Crear empresa", "Se registrará una nueva empresa en tu suscripción y ocupará una plaza del plan.", "Crear empresa")))return;
         if(busy||!CanCreate||!ValidCreation)return;busy=true;dialogError=null;notice=null;
         try
         {
