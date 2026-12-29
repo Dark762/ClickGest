@@ -46,6 +46,23 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Environment.SetEnvironmentVariable("Authentication__RateLimit__PermitLimit", "200");
         return new WebApplicationFactory<Program>().WithWebHostBuilder(b => { b.UseEnvironment("Development"); b.ConfigureTestServices(services => { services.RemoveAll<IAccountTokenDelivery>(); services.AddSingleton<IAccountTokenDelivery>(mail); }); });
     }
+    [Fact]
+    public async Task BackendDataSourcePinsUtcDespiteMadridDatabaseDefault()
+    {
+        await using var factory = Factory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var connections = scope.ServiceProvider.GetRequiredService<ClickGest.Shared.Abstractions.IDbConnectionFactory>();
+        using var sync = connections.CreateConnection();
+        sync.Open();
+        Assert.Equal("UTC", await sync.ExecuteScalarAsync<string>("SHOW TimeZone"));
+        using var asyncConnection = await connections.CreateConnectionAsync();
+        Assert.Equal("UTC", await asyncConnection.ExecuteScalarAsync<string>("SHOW TimeZone"));
+        await using var admin = new NpgsqlConnection(db.ConnectionString);
+        await admin.OpenAsync();
+        Assert.Equal("Europe/Madrid", await admin.ExecuteScalarAsync<string>("SHOW TimeZone"));
+    }
+
     private async Task<string> VerifiedAccount(HttpClient client, string email, string credential)
     {
         Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/registration/start", new { Email = email, Password = credential })).StatusCode);

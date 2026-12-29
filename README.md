@@ -101,6 +101,8 @@ Solo para una base nueva y vacía, `--cg-init-db` inicializa y migra. Nunca ejec
 DB.SQL ni reset para actualizar datos existentes. Consulta
 [validación operativa](docs/fases/fase-00-01/04-validacion-operativa.md) para backup/restore.
 
+Desde la migración 0027, las conexiones administrativas nuevas muestran la hora de España peninsular (`Europe/Madrid`); la API y el migrador mantienen UTC. Reconectar el cliente SQL tras migrar y comprobar con `SHOW TimeZone;`. No se modifican las fechas históricas.
+
 Detalle y rollback: [guía de migraciones PostgreSQL](docs/base-de-datos/migraciones.md).
 
 ## Build y tests

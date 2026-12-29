@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Npgsql;
+using ClickGest.Infrastructure.Persistence.Context;
 
 namespace ClickGest.Infrastructure.Persistence;
 
@@ -19,7 +20,7 @@ public static class PostgresMigrator
     }
     public static async Task<int> RunAsync(string connectionString, bool initializeEmpty = false, CancellationToken ct = default)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(PostgresSession.ForBackend(connectionString));
         await connection.OpenAsync(ct);
         async Task<object?> Scalar(string sql, NpgsqlTransaction? tx = null)
         {
