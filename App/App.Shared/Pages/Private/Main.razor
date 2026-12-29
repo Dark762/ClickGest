@@ -3,49 +3,239 @@
 @attribute [Authorize]
 @implements IDisposable
 @inject AuthSession Session
+@using App.Shared.Models.Operations
+@using System.Globalization
 
-<PageTitle>Inicio | ClickGest</PageTitle>
-<main class="cg-workspace-home">
-    <section class="cg-workspace-welcome">
-        <div><h1>@(FirstName.Length > 0 ? $"¡Bienvenido, {FirstName}!" : "¡Bienvenido a ClickGest!")</h1><p>@(Session.IsPlatformSession ? "Administra ClickGest y sus suscripciones." : "Tu espacio de trabajo.")</p></div>
-        <MudIcon Icon="@Icons.Material.Filled.Dashboard" Size="Size.Large" />
-    </section>
-    @if (WorkspaceNavigation.ShowCatalog(Session) || WorkspaceNavigation.ShowClients(Session) || WorkspaceNavigation.ShowSuppliers(Session) || (!Session.IsPlatformSession && (Session.Has("inventory.read") || Session.Has("orders.read") || Session.Has("delivery_notes.read") || Session.Has("reports.read"))))
-    {
-        <section class="cg-workspace-shortcuts">
-            <h2>Accesos rápidos</h2>
-            <div class="cg-workspace-grid">
-                @if (WorkspaceNavigation.ShowCatalog(Session)) {
-                <a href="/catalog" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span><span><strong>Productos</strong><small>Consulta y organiza tus referencias.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
-                <a href="/catalog?tab=categories" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Category" /></span><span><strong>Categorías</strong><small>Organiza tu catálogo.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
-                }
-                @if (WorkspaceNavigation.ShowClients(Session)) { <a href="/parties/clients" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.People" /></span><span><strong>Clientes</strong><small>Consulta y organiza tus clientes comerciales.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
-                @if (WorkspaceNavigation.ShowSuppliers(Session)) { <a href="/parties/suppliers" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" /></span><span><strong>Proveedores</strong><small>Gestiona tus contactos de compra.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
-                @if (Session.Has("inventory.read")) { <a href="/operations/inventory" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span><span><strong>Inventario</strong><small>Recepción, lotes y existencias.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
-                @if (Session.Has("orders.read")) { <a href="/operations/orders" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.ShoppingCart" /></span><span><strong>Pedidos</strong><small>Reserva, preparación y entrega.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
-                @if (Session.Has("delivery_notes.read")) { <a href="/operations/documents" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Description" /></span><span><strong>Albaranes</strong><small>Documentos comerciales y cobros.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
-                @if (Session.Has("reports.read")) { <a href="/operations/reports" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Assessment" /></span><span><strong>Informes</strong><small>Indicadores y exportaciones.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+<PageTitle>Dashboard | ClickGest</PageTitle>
+@if (Session.IsPlatformSession || Session.IsBillingOnly)
+{
+    <Applications />
+}
+else
+{
+    <main class="cg-workspace-home cg-dashboard">
+        <section class="cg-workspace-welcome cg-dashboard-welcome">
+            <div>
+                <h1>@(FirstName.Length > 0 ? $"¡Bienvenido, {FirstName}!" : "¡Bienvenido a ClickGest!")</h1>
+                <p>Consulta la actividad de @(Session.Tenant?.CommercialName ?? "tu empresa").</p>
             </div>
+            <a href="/applications" class="cg-dashboard-apps"><MudIcon Icon="@Icons.Material.Filled.Apps" /> Aplicaciones <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
         </section>
-    }
-    else if (Session.IsBillingOnly)
-    {
-        <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.CreditCard" /><h2>Acceso comercial restringido</h2><p>Renueva la suscripción para recuperar el acceso a tu empresa.</p>@if(WorkspaceNavigation.ShowSubscription(Session)){<MudButton Href="/settings/subscription" Variant="Variant.Filled" Color="Color.Primary">Mi suscripción</MudButton>}</section>
-    }
-    else if (Session.IsPlatformSession)
-    {
-        <AuthorizeView Policy="@PlatformAccessRequirement.PolicyName">
-            <Authorized><section class="cg-workspace-shortcuts"><h2>Acceso rápido</h2><div class="cg-workspace-grid"><a href="/admin/platform" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" /></span><span><strong>Administración SaaS</strong><small>Clientes, planes y suscripciones.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a></div></section></Authorized>
-        </AuthorizeView>
-    }
-    else
-    {
-        <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.Info" /><h2>Módulos operativos no disponibles</h2><p>Si necesitas acceder a un módulo, consulta con el administrador de tu empresa. Puedes actualizar tu acceso desde el menú de tu cuenta.</p></section>
-    }
-</main>
+
+        @if (CanSales || CanOrders || CanInventory)
+        {
+            <section class="cg-dashboard-section" aria-label="Resumen de actividad" aria-busy="@busy">
+                <div class="cg-dashboard-heading">
+                    <div><h2>Resumen de actividad</h2><p>@RangeLabel · hora peninsular española</p></div>
+                    <div class="cg-dashboard-controls">
+                        @if (CanSales || CanOrders)
+                        {
+                            <div class="cg-dashboard-periods" role="group" aria-label="Período">
+                                @PeriodButton("day","Hoy")
+                                @PeriodButton("month","Este mes")
+                                @PeriodButton("year","Este año")
+                            </div>
+                        }
+                        <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@busy" OnClick="Load">Actualizar</MudButton>
+                    </div>
+                </div>
+                @if (busy || identity!=ScopeKey)
+                {
+                    <MudProgressLinear Indeterminate="true" />
+                    <p class="cg-dashboard-status" role="status">Cargando datos de la empresa…</p>
+                }
+                else
+                {
+                    @if (CanSales && sales is null || CanOrders && orders is null || CanInventory && inventory is null)
+                    {
+                        <MudAlert Severity="Severity.Warning" Class="mb-3">No se han podido consultar todos los indicadores. Comprueba tu conexión o tus permisos y actualiza. No se muestran cifras sin verificar.</MudAlert>
+                    }
+                    <div class="cg-dashboard-kpis">
+                        @if (CanSales && sales is { } data)
+                        {
+                            @Metric("Ventas netas",Money(data.Points.Sum(x=>x.Net)),"Sin impuestos, incluye devoluciones",Icons.Material.Filled.TrendingUp,"sales")
+                            @Metric("Cobros registrados",Money(data.Points.Sum(x=>x.Collected)),"Por fecha de cobro",Icons.Material.Filled.AccountBalanceWallet,"paid")
+                            @Metric("Documentos de venta",data.Points.Sum(x=>x.Deliveries).ToString("N0",Spanish),"Sin contar documentos de devolución",Icons.Material.Filled.Description,"docs")
+                            @Metric("Venta neta media",Money(Average(data)),"Neto por documento de venta",Icons.Material.Filled.BarChart,"average")
+                        }
+                        @if (CanOrders && orders is { } orderCounts)
+                        {
+                            @Metric("Pedidos del período",orderCounts.PeriodOrders.ToString("N0",Spanish),"No incluye pedidos cancelados",Icons.Material.Filled.ShoppingCart,"orders")
+                        }
+                    </div>
+                    @if (CanSales && sales is { } chart)
+                    {
+                        <div class="cg-dashboard-panels">
+                            <section class="cg-dashboard-card cg-dashboard-chart">
+                                <div class="cg-dashboard-card-title"><div><h2>Evolución comercial</h2><p>Ventas con impuestos y cobros por fecha</p></div><MudIcon Icon="@Icons.Material.Filled.BarChart" Color="Color.Primary" /></div>
+                                @if (chart.Points.Length==0)
+                                {
+                                    <div class="cg-dashboard-empty"><MudIcon Icon="@Icons.Material.Filled.BarChart" Size="Size.Large" /><strong>Todavía no hay actividad comercial</strong><small>Las ventas y los cobros del período aparecerán aquí.</small></div>
+                                }
+                                else
+                                {
+                                    <div class="cg-dashboard-legend"><span><i class="cg-dashboard-sale-color"></i> Ventas</span><span><i class="cg-dashboard-payment-color"></i> Cobros</span></div>
+                                    var points=FillPoints(chart);
+                                    var max=points.SelectMany(x=>new[]{Math.Abs(x.Total),Math.Abs(x.Collected)}).DefaultIfEmpty(0).Max();
+                                    <div class="cg-dashboard-chart-caption"><span>@Money(max)</span><span>Máximo absoluto del período</span></div>
+                                    <div class="cg-dashboard-chart-scroll">
+                                        <div class="cg-dashboard-bars @(points.Any(x=>x.Total<0||x.Collected<0)?"cg-dashboard-has-negative":"")" style="@($"--cg-point-count:{points.Count}")" role="img" aria-label="Gráfico de ventas con impuestos y cobros; datos exactos disponibles en la tabla siguiente">
+                                            @foreach(var point in points)
+                                            {
+                                                <div class="cg-dashboard-point" title="@($"{PointLabel(point.Period)} · Ventas {Money(point.Total)} · Cobros {Money(point.Collected)}")">
+                                                    <div class="cg-dashboard-positive">
+                                                        <span class="cg-dashboard-sale-color" style="@Height(point.Total,max)"></span>
+                                                        <span class="cg-dashboard-payment-color" style="@Height(point.Collected,max)"></span>
+                                                    </div>
+                                                    <div class="cg-dashboard-negative">
+                                                        <span class="cg-dashboard-sale-color" style="@Height(-point.Total,max)"></span>
+                                                        <span class="cg-dashboard-payment-color" style="@Height(-point.Collected,max)"></span>
+                                                    </div>
+                                                    <small>@PointLabel(point.Period)</small>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                    <details class="cg-dashboard-details">
+                                        <summary>Ver importes exactos</summary>
+                                        <div class="cg-dashboard-chart-scroll"><table class="cg-dashboard-table"><thead><tr><th>Período</th><th>Ventas con impuestos</th><th>Cobros</th></tr></thead><tbody>
+                                            @foreach(var point in points){<tr><td>@PointLabel(point.Period)</td><td>@Money(point.Total)</td><td>@Money(point.Collected)</td></tr>}
+                                        </tbody></table></div>
+                                    </details>
+                                }
+                                <a class="cg-dashboard-link" href="/operations/reports">Ver informes <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+                            </section>
+                            <section class="cg-dashboard-card">
+                                <div class="cg-dashboard-card-title"><div><h2>Productos destacados</h2><p>Por importe neto vendido</p></div><MudIcon Icon="@Icons.Material.Filled.Inventory2" Color="Color.Primary" /></div>
+                                @if(chart.TopProducts.Length==0){<div class="cg-dashboard-empty"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /><strong>Sin productos vendidos</strong></div>}
+                                else
+                                {
+                                    var maxProduct=chart.TopProducts.Select(x=>Math.Abs(x.Net)).DefaultIfEmpty(0).Max();
+                                    @foreach(var product in chart.TopProducts)
+                                    {
+                                        <div class="cg-dashboard-ranking"><div><strong>@product.Name</strong><span>@Money(product.Net)</span></div><div class="cg-dashboard-track"><span style="@Width(product.Net,maxProduct)" class="@(product.Net<0?"cg-dashboard-negative-value":"")"></span></div></div>
+                                    }
+                                }
+                            </section>
+                        </div>
+                    }
+                    @if (CanOrders && orders is not null || CanInventory && inventory is not null)
+                    {
+                        <section class="cg-dashboard-card cg-dashboard-alerts">
+                            <div class="cg-dashboard-card-title"><div><h2>Requiere atención</h2><p>Situación actual, independiente del período seleccionado</p></div><MudIcon Icon="@Icons.Material.Filled.Notifications" Color="Color.Primary" /></div>
+                            <div class="cg-dashboard-alert-grid">
+                                @if(CanOrders && orders is { } o){@Alert("/operations/orders","Pedidos pendientes",o.PendingOrders,Icons.Material.Filled.ShoppingCart,"orders")}
+                                @if(CanInventory && inventory is { } inv)
+                                {
+                                    @Alert("/operations/inventory?tab=alerts","Stock bajo o agotado",inv.LowStock,Icons.Material.Filled.Warning,"warning")
+                                    @Alert("/operations/inventory?tab=alerts","Próximos a caducar",inv.Expiring,Icons.Material.Filled.CalendarToday,"warning")
+                                    @Alert("/operations/inventory?tab=alerts","Lotes caducados",inv.Expired,Icons.Material.Filled.ErrorOutline,"danger")
+                                }
+                            </div>
+                        </section>
+                    }
+                    @if (loadedAt is { } updated)
+                    {
+                        <p class="cg-dashboard-status">Última consulta: @BusinessTime.Format(updated) (España peninsular)</p>
+                    }
+                }
+            </section>
+        }
+        else
+        {
+            <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.Info" /><h2>Tu espacio de trabajo</h2><p>Consulta las aplicaciones a las que tienes acceso.</p><MudButton Href="/applications" Color="Color.Primary" Variant="Variant.Filled">Ver aplicaciones</MudButton></section>
+        }
+        @if(CanOrders || CanInventory || WorkspaceNavigation.ShowCatalog(Session) || WorkspaceNavigation.ShowClients(Session))
+        {
+            <section class="cg-workspace-shortcuts">
+                <h2>Accesos rápidos</h2>
+                <div class="cg-workspace-grid">
+                    @if(CanOrders && Session.Has("orders.manage") && Session.Has("catalog.read") && Session.Has("clients.read"))
+                    { @Shortcut("/operations/orders?tab=new","Nuevo pedido o venta","Añade productos y registra la operación.",Icons.Material.Filled.AddShoppingCart) }
+                    else if(CanOrders) { @Shortcut("/operations/orders","Pedidos","Consulta pedidos de la empresa.",Icons.Material.Filled.ShoppingCart) }
+                    @if(CanInventory && Session.Has("inventory.manage") && Session.Has("suppliers.read") && Session.Has("catalog.read"))
+                    { @Shortcut("/operations/inventory?tab=receipts","Recepcionar mercancía","Registra entradas de proveedor.",Icons.Material.Filled.LocalShipping) }
+                    else if(CanInventory) { @Shortcut("/operations/inventory","Inventario","Consulta existencias y lotes.",Icons.Material.Filled.Inventory2) }
+                    @if(WorkspaceNavigation.ShowCatalog(Session)){ @Shortcut("/catalog","Catálogo","Gestiona o consulta productos.",Icons.Material.Filled.Inventory2) }
+                    @if(WorkspaceNavigation.ShowClients(Session)){ @Shortcut("/parties/clients","Clientes","Consulta tus clientes.",Icons.Material.Filled.People) }
+                </div>
+            </section>
+        }
+    </main>
+}
 @code {
+    private static readonly CultureInfo Spanish=CultureInfo.GetCultureInfo("es-ES");
+    private string period="month";
+    private DateTime from,to;
+    private DateTimeOffset? loadedAt;
+    private SalesDashboard? sales;
+    private DashboardOrderCounts? orders;
+    private DashboardInventoryCounts? inventory;
+    private bool busy,disposed;
+    private int generation;
+    private string identity="";
     private string FirstName => (Session.User?.FullName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
-    protected override void OnInitialized() => Session.AuthenticationStateChanged += SessionChanged;
-    private void SessionChanged(Task<AuthenticationState> stateChange) => _ = InvokeAsync(StateHasChanged);
-    public void Dispose() => Session.AuthenticationStateChanged -= SessionChanged;
+    private bool CanSales=>WorkspaceNavigation.ShowSalesDashboard(Session);
+    private bool CanOrders=>WorkspaceNavigation.ShowOrderDashboard(Session);
+    private bool CanInventory=>WorkspaceNavigation.ShowInventoryDashboard(Session);
+    private string ScopeKey=>$"{Session.User?.Id}:{Session.Tenant?.Id}:{Session.IsPlatformSession}:{Session.IsBillingOnly}:{CanSales}:{CanOrders}:{CanInventory}";
+    private string RangeLabel=>CanSales||CanOrders?$"{from:dd/MM/yyyy} – {to:dd/MM/yyyy}":"Situación actual";
+    private static string Money(decimal amount)=>amount.ToString("C2",Spanish);
+    private static decimal Average(SalesDashboard d){var count=d.Points.Sum(x=>x.Deliveries);return count>0?d.Points.Sum(x=>x.Net)/count:0m;}
+    private string PointLabel(DateTime date)=>date.ToString(period=="day"?"HH'h'":period=="year"?"MMM":"dd",Spanish);
+    private static string Height(decimal value,decimal max)=>$"height:{(max==0?0:Math.Max(0,value)/max*100).ToString("0.##",CultureInfo.InvariantCulture)}%";
+    private static string Width(decimal value,decimal max)=>$"width:{(max==0?0:Math.Abs(value)/max*100).ToString("0.##",CultureInfo.InvariantCulture)}%";
+    private List<SalesPoint> FillPoints(SalesDashboard d)
+    {
+        var lookup=d.Points.ToDictionary(x=>x.Period);
+        var end=period=="day"?to.AddHours(23):period=="year"?new DateTime(to.Year,to.Month,1):to;
+        var list=new List<SalesPoint>();
+        for(var cursor=from;cursor<=end;cursor=period=="day"?cursor.AddHours(1):period=="year"?cursor.AddMonths(1):cursor.AddDays(1))
+            list.Add(lookup.TryGetValue(cursor,out var value)?value:new(cursor,0,0,0,0));
+        return list;
+    }
+    private RenderFragment PeriodButton(string key,string label)=>@<button type="button" aria-pressed="@(period==key?"true":"false")" class="@(period==key?"cg-dashboard-period-active":"")" @onclick="()=>ChangePeriod(key)">@label</button>;
+    private RenderFragment Metric(string label,string value,string detail,string icon,string color)=>@<div class="cg-dashboard-kpi"><div class="cg-dashboard-kpi-top"><span class="cg-dashboard-icon @color"><MudIcon Icon="@icon" /></span><span>@label</span></div><strong>@value</strong><small>@detail</small></div>;
+    private RenderFragment Alert(string url,string label,int count,string icon,string color)=>@<a href="@url" class="cg-dashboard-alert"><span class="cg-dashboard-icon @color"><MudIcon Icon="@icon" /></span><span>@label</span><strong>@count</strong><MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" /></a>;
+    private RenderFragment Shortcut(string url,string label,string detail,string icon)=>@<a href="@url" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@icon" /></span><span><strong>@label</strong><small>@detail</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>;
+    protected override async Task OnInitializedAsync(){Session.AuthenticationStateChanged+=SessionChanged;await Load();}
+    private Task ChangePeriod(string key){if(period==key)return Task.CompletedTask;period=key;return Load();}
+    private void SessionChanged(Task<AuthenticationState> state)=>_=InvokeAsync(async ()=>{
+        if(disposed)return;
+        if(identity!=ScopeKey)await Load();
+        if(!disposed)StateHasChanged();
+    });
+    private async Task<T?> Read<T>(string path,Guid user,Guid tenant) where T:class
+    {
+        try
+        {
+            using var response=await Session.SendAsync(HttpMethod.Get,"api/tenant/operations/"+path,expectedUserId:user,expectedTenantId:tenant,expectedPlatformSession:false);
+            return response.IsSuccessStatusCode?await response.Content.ReadFromJsonAsync<T>():null;
+        }
+        catch(HttpRequestException){return null;}
+        catch(InvalidOperationException){return null;}
+        catch(OperationCanceledException){return null;}
+        catch(System.Text.Json.JsonException){return null;}
+    }
+    private async Task Load()
+    {
+        var request=++generation;
+        identity=ScopeKey;var expected=identity;
+        sales=null;orders=null;inventory=null;loadedAt=null;
+        to=BusinessTime.Today;from=period=="day"?to:period=="year"?new DateTime(to.Year,1,1):new DateTime(to.Year,to.Month,1);
+        busy=false;
+        if(disposed||Session.User?.Id is not Guid user||Session.Tenant?.Id is not Guid tenant||!(CanSales||CanOrders||CanInventory))return;
+        busy=true;StateHasChanged();
+        var range=$"from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}";
+        var group=period=="day"?"hour":period=="year"?"month":"day";
+        var salesTask=CanSales?Read<SalesDashboard>($"dashboard?{range}&group={group}",user,tenant):Task.FromResult<SalesDashboard?>(null);
+        var ordersTask=CanOrders?Read<DashboardOrderCounts>($"dashboard/orders?{range}",user,tenant):Task.FromResult<DashboardOrderCounts?>(null);
+        var inventoryTask=CanInventory?Read<DashboardInventoryCounts>("dashboard/inventory",user,tenant):Task.FromResult<DashboardInventoryCounts?>(null);
+        await Task.WhenAll(salesTask,ordersTask,inventoryTask);
+        if(disposed||request!=generation||expected!=ScopeKey)return;
+        sales=await salesTask;orders=await ordersTask;inventory=await inventoryTask;
+        if(sales is not null||orders is not null||inventory is not null)loadedAt=DateTimeOffset.UtcNow;
+        busy=false;StateHasChanged();
+    }
+    public void Dispose(){disposed=true;generation++;Session.AuthenticationStateChanged-=SessionChanged;sales=null;orders=null;inventory=null;}
 }

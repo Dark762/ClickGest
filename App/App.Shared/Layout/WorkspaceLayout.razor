@@ -19,7 +19,8 @@
                         <button class="cg-workspace-icon cg-workspace-mobile-close" aria-label="Cerrar menú" @onclick="CloseMenus"><MudIcon Icon="@Icons.Material.Filled.Close" /></button>
                     </div>
                     <nav class="cg-workspace-nav">
-                        @MenuLink("/main", "Inicio", Icons.Material.Filled.Dashboard)
+                        @MenuLink("/main", "Dashboard", Icons.Material.Filled.Dashboard)
+                        @MenuLink("/applications", "Aplicaciones", Icons.Material.Filled.Apps)
                         @if (WorkspaceNavigation.ShowCatalog(Session) || WorkspaceNavigation.ShowClients(Session) || WorkspaceNavigation.ShowSuppliers(Session) || ShowOperations)
                         {
                             <div class="cg-workspace-label">Operaciones</div>
@@ -85,8 +86,8 @@
                     <div class="cg-workspace-content">@Body</div>
                 </div>
                 <nav class="cg-workspace-bottom" aria-label="Navegación móvil">
-                    @MenuLink("/main", "Inicio", Icons.Material.Filled.Dashboard)
-                    @if (WorkspaceNavigation.ShowCatalog(Session)) { @MenuLink("/catalog", "Catálogo", Icons.Material.Filled.Inventory2) }
+                    @MenuLink("/main", "Dashboard", Icons.Material.Filled.Dashboard)
+                        @MenuLink("/applications", "Aplicaciones", Icons.Material.Filled.Apps)
                     <button class="cg-workspace-link" @onclick="() => drawerOpen = !drawerOpen"><MudIcon Icon="@Icons.Material.Filled.Menu" /><span>Más</span></button>
                 </nav>
             </div>
