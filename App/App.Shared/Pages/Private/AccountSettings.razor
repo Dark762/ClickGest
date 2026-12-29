@@ -86,7 +86,7 @@
                         <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" /><strong>No hay otras sesiones activas</strong></div>
                     }
                     @foreach (var item in sessions.Where(x => !x.Current)) { @SessionCard(item) }
-                    <p class="cg-team-muted mt-4">Una misma máquina puede tener varias sesiones. Los accesos anteriores sin información de dispositivo se muestran sin identificar. Horas en UTC.</p>
+                    <p class="cg-team-muted mt-4">Una misma máquina puede tener varias sesiones. Los accesos anteriores sin información de dispositivo se muestran sin identificar. Horas de España peninsular.</p>
                 }
             </section>
         }
@@ -201,7 +201,7 @@
         _ => "Dispositivo no identificado"
     };
     private static string DeviceIcon(SessionRow row) => row.ClientPlatform switch { "web" => Icons.Material.Filled.Language, "mobile" => Icons.Material.Filled.Smartphone, "desktop" => Icons.Material.Filled.Computer, _ => Icons.Material.Filled.Devices };
-    private static string DateLabel(DateTime date) => date.ToString("dd/MM/yyyy · HH:mm");
+    private static string DateLabel(DateTime date) => BusinessTime.Format(date,"dd/MM/yyyy · HH:mm");
     private RenderFragment SessionCard(SessionRow row) => @<div class="cg-account-session @(row.Current ? "cg-account-current" : "")">
         <div class="cg-account-device"><div class="cg-team-section-icon"><MudIcon Icon="@DeviceIcon(row)" /></div>
             <div class="cg-account-wrap"><strong>@DeviceTitle(row)</strong>

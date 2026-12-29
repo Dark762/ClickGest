@@ -11,11 +11,24 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
 {
     private const string Today = "(now() AT TIME ZONE 'Europe/Madrid')::date";
     private const string Eligible = "NOT blocked AND (expires_on IS NULL OR expires_on>"+Today+")";
+    private const string LotFields = """
+        SELECT l.id AS Id,l.product_id AS ProductId,p.name AS ProductName,l.lot_code AS LotCode,l.expires_on::timestamp AS ExpiresOn,l.blocked AS Blocked,l.on_hand AS OnHand,l.reserved AS Reserved,
+          CASE WHEN coalesce(p.is_active,false) AND NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date)
+            AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)
+            THEN l.on_hand-l.reserved ELSE 0 END AS Available,
+          ((NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)) AS ControlComplete,
+          coalesce(l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date,false) AS IsExpired,
+          coalesce(l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date AND l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+30,false) AS IsExpiring,coalesce(p.is_active,false) AS ProductActive
+        """;
+    private const string LotSource = """
+         FROM Management.stock_lots l JOIN Management.products p ON p.id=l.product_id AND p.tenant_id=l.tenant_id
+         LEFT JOIN Management.inventory_settings s ON s.tenant_id=l.tenant_id AND s.product_id=l.product_id
+        """;
     private const string ProductFields = """
         SELECT p.id AS Id,p.name AS Name,p.sku AS Sku,p.unit_code AS UnitCode,coalesce(p.is_active,false) AS IsActive,
           coalesce(s.requires_lot,false) AS RequiresLot,coalesce(s.requires_expiry,false) AS RequiresExpiry,
           coalesce(sum(l.on_hand),0) AS OnHand,coalesce(sum(l.reserved),0) AS Reserved,
-          coalesce(sum(l.on_hand-l.reserved) FILTER(WHERE NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date) AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)),0) AS Available
+          coalesce(sum(l.on_hand-l.reserved) FILTER(WHERE coalesce(p.is_active,false) AND NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date) AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)),0) AS Available
         FROM Management.products p LEFT JOIN Management.inventory_settings s ON s.tenant_id=p.tenant_id AND s.product_id=p.id
         LEFT JOIN Management.stock_lots l ON l.tenant_id=p.tenant_id AND l.product_id=p.id
         """;
@@ -128,11 +141,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         var a=new {TenantId=tenant,Search=search,Offset=offset};
         const string filter=" WHERE p.tenant_id=@TenantId AND (@Search='' OR strpos(lower(p.name),lower(@Search))>0 OR strpos(lower(coalesce(p.sku,'')),lower(@Search))>0)";
         var products=(await c.QueryAsync<StockProduct>(ProductFields+filter+ProductGroup+" ORDER BY p.name,p.id LIMIT 50 OFFSET @Offset",a)).ToArray();
-        var lots=(await c.QueryAsync<StockLot>("""
-            SELECT l.id AS Id,l.product_id AS ProductId,p.name AS ProductName,l.lot_code AS LotCode,l.expires_on::timestamp AS ExpiresOn,l.blocked AS Blocked,l.on_hand AS OnHand,l.reserved AS Reserved
-            FROM Management.stock_lots l JOIN Management.products p ON p.id=l.product_id AND p.tenant_id=l.tenant_id
-            WHERE l.tenant_id=@TenantId AND l.product_id=ANY(@Ids) ORDER BY p.name,l.expires_on NULLS LAST,l.created_at,l.id LIMIT 1000
-            """,new {TenantId=tenant,Ids=products.Select(p=>p.Id).ToArray()})).ToArray();
+        var lots=(await c.QueryAsync<StockLot>(LotFields+" "+LotSource+" WHERE l.tenant_id=@TenantId AND l.product_id=ANY(@Ids) ORDER BY p.name,l.expires_on NULLS LAST,l.created_at,l.id LIMIT 1000",new {TenantId=tenant,Ids=products.Select(p=>p.Id).ToArray()})).ToArray();
         var movements=(await c.QueryAsync<StockMovement>("""
             SELECT m.id AS Id,p.name AS ProductName,l.lot_code AS LotCode,m.kind AS Kind,m.quantity AS Quantity,m.reason AS Reason,m.created_at AS CreatedAt,l.expires_on::timestamp AS ExpiresOn
             FROM Management.stock_movements m JOIN Management.stock_lots l ON l.id=m.lot_id AND l.tenant_id=m.tenant_id
@@ -159,8 +168,8 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
     {
         using var c=await factory.CreateConnectionAsync();
         var a=new {TenantId=tenant,Search=search,Offset=offset,PageSize=pageSize};
-        const string source=" FROM Management.stock_lots l JOIN Management.products p ON p.id=l.product_id AND p.tenant_id=l.tenant_id WHERE l.tenant_id=@TenantId AND "+LotSearch;
-        var rows=(await c.QueryAsync<StockLot>("SELECT l.id AS Id,l.product_id AS ProductId,p.name AS ProductName,l.lot_code AS LotCode,l.expires_on::timestamp AS ExpiresOn,l.blocked AS Blocked,l.on_hand AS OnHand,l.reserved AS Reserved"+source+" ORDER BY p.name,l.expires_on NULLS LAST,l.created_at,l.id LIMIT @PageSize OFFSET @Offset",a)).ToArray();
+        const string source=" "+LotSource+" WHERE l.tenant_id=@TenantId AND "+LotSearch;
+        var rows=(await c.QueryAsync<StockLot>(LotFields+source+" ORDER BY p.name,l.expires_on NULLS LAST,l.created_at,l.id LIMIT @PageSize OFFSET @Offset",a)).ToArray();
         return new(rows,await c.ExecuteScalarAsync<int>("SELECT count(*)::int"+source,a));
     }
     public async Task<PagedRows<StockMovement>> Movements(Guid tenant,string search,int offset,int pageSize)
@@ -479,7 +488,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         using var c=await factory.CreateConnectionAsync();
         return await c.QuerySingleAsync<ReportSummary>("""
             SELECT (SELECT count(*)::int FROM Management.commercial_orders WHERE tenant_id=@TenantId AND status IN ('RESERVED','PREPARED','PARTIAL')) AS PendingOrders,
-             (SELECT count(*)::int FROM Management.stock_lots WHERE tenant_id=@TenantId AND on_hand>0 AND expires_on BETWEEN (now() AT TIME ZONE 'Europe/Madrid')::date AND (now() AT TIME ZONE 'Europe/Madrid')::date+30) AS ExpiringLots,
+             (SELECT count(*)::int FROM Management.stock_lots WHERE tenant_id=@TenantId AND on_hand>0 AND expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date AND expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+30) AS ExpiringLots,
              coalesce((SELECT sum(total) FROM Management.commercial_documents WHERE tenant_id=@TenantId),0) AS DeliveredTotal,
              coalesce((SELECT sum(amount) FROM Management.commercial_collections WHERE tenant_id=@TenantId),0) AS Collected,
              coalesce((SELECT sum(total) FROM Management.commercial_documents WHERE tenant_id=@TenantId),0)-coalesce((SELECT sum(amount) FROM Management.commercial_collections WHERE tenant_id=@TenantId),0) AS Pending

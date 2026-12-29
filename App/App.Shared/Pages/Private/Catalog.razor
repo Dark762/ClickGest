@@ -113,7 +113,7 @@
             </div>
             @if (offlineView is { } cached && CanUseSnapshot(cached))
             {
-                <MudAlert Severity="Severity.Warning" Class="mb-4">Sin conexión · Consulta temporal de solo lectura. Última actualización: @cached.Captured.ToLocalTime().ToString("g"). Disponible hasta @cached.Until.ToLocalTime().ToString("t"). Actualiza al recuperar la conexión.</MudAlert>
+                <MudAlert Severity="Severity.Warning" Class="mb-4">Sin conexión · Consulta temporal de solo lectura. Última actualización: @BusinessTime.Format(cached.Captured). Disponible hasta @BusinessTime.Format(cached.Until,"HH:mm"). Actualiza al recuperar la conexión.</MudAlert>
                 @if(tab=="categories")
                 {
                     <p class="cg-catalog-muted">Consulta temporal de hasta 250 categorías.</p>
@@ -125,7 +125,7 @@
                 else
                 {
                     <p class="cg-catalog-muted">Hasta 25 productos de la última página consultada. Los precios pueden haber cambiado.</p>
-                    <div class="cg-catalog-table"><table><thead><tr><th>Producto / SKU</th><th>Categoría</th><th>Unidad</th><th>Precio sin impuestos</th><th>Impuesto</th><th>Estado</th></tr></thead><tbody>
+                    <div class="cg-catalog-table"><table><thead><tr><th><ContextHelp Label="Producto / SKU" Text="Nombre del producto y referencia interna opcional que facilita su búsqueda e identificación." /></th><th>Categoría</th><th><ContextHelp Label="Unidad" Text="Unidad base en la que se gestiona el inventario." /></th><th><ContextHelp Label="Precio sin impuestos" Text="Precio unitario antes de aplicar IVA u otros impuestos." /></th><th><ContextHelp Label="Impuesto" Text="Porcentaje de impuesto configurado en la ficha del producto." /></th><th>Estado</th></tr></thead><tbody>
                     @foreach(var row in cached.Page.Products.Skip(cachedProductOffset).Take(cachedProductSize)){<tr><td><strong>@row.Name</strong><small>@row.Sku</small></td><td>@row.CategoryName</td><td>@UnitLabel(row.UnitCode)</td><td>@row.BasePrice.ToString("N2") €</td><td>@(row.TaxPercentage is decimal rate?$"{rate:0.##}%":"Pendiente")</td><td>@(row.IsActive?"Activo":"Archivado")</td></tr>}
                     </tbody></table></div>
                     <GridPaginator Label="Paginación de productos sin conexión" Total="@cached.Page.Products.Length" Offset="@cachedProductOffset" PageSize="@cachedProductSize" Disabled="@busy" PageChanged="@(n => cachedProductOffset = n)" PageSizeChanged="@(n => { cachedProductSize = n; cachedProductOffset = 0; })" />
@@ -150,7 +150,7 @@
                     }
                     else
                     {
-                        <div class="cg-catalog-table"><table><thead><tr><th>Producto / SKU</th><th>Categoría</th><th>Unidad</th><th>Precio sin impuestos</th><th>Impuesto</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+                        <div class="cg-catalog-table"><table><thead><tr><th><ContextHelp Label="Producto / SKU" Text="Nombre del producto y referencia interna opcional que facilita su búsqueda e identificación." /></th><th>Categoría</th><th><ContextHelp Label="Unidad" Text="Unidad base en la que se gestiona el inventario." /></th><th><ContextHelp Label="Precio sin impuestos" Text="Precio unitario antes de aplicar IVA u otros impuestos." /></th><th><ContextHelp Label="Impuesto" Text="Porcentaje de impuesto configurado en la ficha del producto." /></th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
                             @foreach(var p in listing.Products)
                             {
                                 <tr @key="p.Id"><td><strong>@p.Name</strong>@if(!string.IsNullOrWhiteSpace(p.Sku)){<small>@p.Sku</small>}</td><td>@(p.CategoryName??"Sin categoría")</td><td>@UnitLabel(p.UnitCode)</td><td>@p.BasePrice.ToString("N2") €</td><td>@(p.TaxPercentage is decimal rate?$"{rate:0.##}%":"Pendiente")</td><td><span class="cg-catalog-status @(p.IsActive?"enabled":"")">@(p.IsActive?"Activo":"Archivado")</span></td>
