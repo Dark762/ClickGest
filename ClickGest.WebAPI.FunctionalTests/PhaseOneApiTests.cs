@@ -1408,6 +1408,20 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/inventory/adjustments",new {OperationId=Guid.NewGuid(),LotId=firstLot,Quantity=-1m,Reason="No invade reserva"})).StatusCode);
         await Post(owner,root+"/orders/"+orderId+"/prepare",new {OperationId=Guid.NewGuid()});
         Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/orders/"+orderId+"/deliver",new {OperationId=Guid.NewGuid(),Lines=new[]{new {LineId=line.Id,Quantity=0.9m}}})).StatusCode);
+        // Delivery requirements must be discoverable without attempting any stock mutation.
+        Assert.True((await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OrderDetails>(root+"/orders/"+orderId))!.DeliveryReadiness!.Ready);
+        await dbConnection.ExecuteAsync("UPDATE Management.tenants SET address=NULL WHERE id=@tenant; UPDATE Management.business_clients SET address=NULL WHERE tenant_id=@tenant AND id=@client",new {tenant,client});
+        var incomplete=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OrderDetails>(root+"/orders/"+orderId))!.DeliveryReadiness!;
+        Assert.False(incomplete.Ready);Assert.Contains("Dirección",incomplete.CompanyMissing);Assert.Contains("Dirección",incomplete.ClientMissing);
+        using(var rejected=await owner.PostAsJsonAsync(root+"/orders/"+orderId+"/deliver",new {OperationId=Guid.NewGuid(),Lines=new[]{new {LineId=line.Id,Quantity=4m}}}))
+        {
+            Assert.Equal(HttpStatusCode.Conflict,rejected.StatusCode);
+            var problem=await rejected.Content.ReadAsStringAsync();Assert.Contains("Empresa:",problem);Assert.Contains("Cliente:",problem);
+        }
+        var unchanged=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OrderDetails>(root+"/orders/"+orderId))!;
+        Assert.Equal(0m,Assert.Single(unchanged.Lines).Delivered);Assert.Equal(8m,unchanged.Allocations.Sum(x=>x.Reserved));Assert.Equal("PREPARED",unchanged.Order.Status);
+        await dbConnection.ExecuteAsync("UPDATE Management.tenants SET address='Calle Ejemplo 1' WHERE id=@tenant; UPDATE Management.business_clients SET address='Calle Cliente 2' WHERE tenant_id=@tenant AND id=@client",new {tenant,client});
+        Assert.True((await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OrderDetails>(root+"/orders/"+orderId))!.DeliveryReadiness!.Ready);
         var part=new {OperationId=Guid.NewGuid(),Lines=new[]{new {LineId=line.Id,Quantity=4m}}};
         var doc=await Post(owner,root+"/orders/"+orderId+"/deliver",part);
         Assert.Equal(doc,await Post(owner,root+"/orders/"+orderId+"/deliver",part));

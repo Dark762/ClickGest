@@ -23,7 +23,11 @@ public sealed record DeliverInput(Guid OperationId,DeliverLineInput[] Lines);
 public sealed record OrderRow(Guid Id,string ClientName,string Status,DateTime CreatedAt);
 public sealed record OrderLine(Guid Id,Guid ProductId,string ProductName,string? Sku,string? CategoryName,string UnitCode,string? PresentationName,decimal Factor,decimal Quantity,decimal Delivered,decimal Price,decimal Discount,decimal TaxRate,decimal SurchargeRate);
 public sealed record OrderAllocation(Guid LineId,string LotCode,DateTime? ExpiresOn,decimal Reserved);
-public sealed record OrderDetails(OrderRow Order,OrderLine[] Lines,OrderAllocation[] Allocations);
+public sealed record OrderDeliveryReadiness(string[] CompanyMissing,string[] ClientMissing)
+{
+    public bool Ready=>CompanyMissing.Length==0&&ClientMissing.Length==0;
+}
+public sealed record OrderDetails(OrderRow Order,OrderLine[] Lines,OrderAllocation[] Allocations,OrderDeliveryReadiness? DeliveryReadiness=null);
 public sealed record OrderPage(OrderRow[] Rows,int Total);
 public sealed record DocumentRow(Guid Id,Guid OrderId,Guid? OriginalId,string Series,int Year,int Number,DateTime IssuedAt,string IssuerName,string IssuerTaxId,string IssuerAddress,string ReceiverName,string ReceiverTaxId,string ReceiverAddress,decimal Net,decimal Tax,decimal Surcharge,decimal Total);
 public sealed record DocumentLine(Guid Id,Guid OrderLineId,string ProductName,string? Sku,string? CategoryName,string UnitCode,string? PresentationName,decimal Quantity,decimal BaseQuantity,decimal Price,decimal Discount,decimal TaxRate,decimal SurchargeRate,decimal Net,decimal Tax,decimal Surcharge,decimal Total);

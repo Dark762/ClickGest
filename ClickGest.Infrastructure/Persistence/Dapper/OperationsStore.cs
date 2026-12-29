@@ -279,7 +279,8 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             FROM Management.order_lot_allocations a JOIN Management.stock_lots l ON l.id=a.lot_id AND l.tenant_id=a.tenant_id
             WHERE a.tenant_id=@TenantId AND a.line_id=ANY(@Ids) AND a.reserved>0 ORDER BY l.expires_on NULLS LAST,l.created_at,l.id
             """,new {TenantId=tenant,Ids=lines.Select(x=>x.Id).ToArray()})).ToArray();
-        return new(order,lines,allocations);
+        var names=await PartyNames(c,null,tenant,id);
+        return new(order,lines,allocations,DeliveryReadiness(names));
     }
     public Task<OperationResult> CreateOrder(Guid tenant,Guid actor,CreateOrderInput input)=>Write(tenant,actor,input.OperationId,"OrderReserve",input,["orders.read","orders.manage","clients.read","catalog.read"],async(c,tx)=>{
         if(input.Lines is null||input.Lines.Length is <1 or >100)return Bad("Añade entre 1 y 100 líneas.");
@@ -342,14 +343,19 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
     });
     private static decimal Net(OrderLine line,decimal quantity)=>Money(line.Price*quantity*(1-line.Discount/100));
     private static decimal Tax(decimal net,decimal rate)=>Money(net*rate/100);
-    private static Task<Names?> PartyNames(IDbConnection c,IDbTransaction tx,Guid tenant,Guid order)=>c.QuerySingleOrDefaultAsync<Names>("""
+    private static Task<Names?> PartyNames(IDbConnection c,IDbTransaction? tx,Guid tenant,Guid order)=>c.QuerySingleOrDefaultAsync<Names>("""
         SELECT coalesce(nullif(btrim(t.legal_name),''),t.commercial_name) AS IssuerName,t.tax_id AS IssuerTaxId,
-         concat_ws(' ',nullif(btrim(t.address),''),nullif(btrim(t.postal_code),'')) AS IssuerAddress,
+         CASE WHEN nullif(btrim(t.address),'') IS NOT NULL THEN concat_ws(' ',btrim(t.address),nullif(btrim(t.postal_code),'')) END AS IssuerAddress,
          b.full_name AS ReceiverName,b.tax_id AS ReceiverTaxId,b.address AS ReceiverAddress
         FROM Management.commercial_orders o JOIN Management.tenants t ON t.id=o.tenant_id
         JOIN Management.business_clients b ON b.id=o.client_id AND b.tenant_id=o.tenant_id
         WHERE o.tenant_id=@TenantId AND o.id=@OrderId
         """,new {TenantId=tenant,OrderId=order},tx);
+    private static OrderDeliveryReadiness DeliveryReadiness(Names? names)
+    {
+        static string[] Missing(string? name,string? taxId,string? address)=>new[]{(!Text(name,150)?"Nombre o razón social":null),(!Text(taxId,20)?"Identificación fiscal":null),(!Text(address,400)?"Dirección":null)}.OfType<string>().ToArray();
+        return new(Missing(names?.IssuerName,names?.IssuerTaxId,names?.IssuerAddress),Missing(names?.ReceiverName,names?.ReceiverTaxId,names?.ReceiverAddress));
+    }
     private static async Task<Guid> InsertDocument(IDbConnection c,IDbTransaction tx,Guid tenant,Guid order,Guid? original,Names names,DocumentDraft[] drafts)
     {
         var series=original.HasValue?"DEV":"ALB";
@@ -384,8 +390,9 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         if(await OrderState(c,tx,tenant,id) is not ("PREPARED" or "PARTIAL"))return Bad("Prepara primero el pedido.",409);
         if(input.Lines is null||input.Lines.Length is <1 or >100||input.Lines.Any(x=>x is null||!Quantity(x.Quantity))||input.Lines.Select(x=>x.LineId).Distinct().Count()!=input.Lines.Length)return Bad("Indica cantidades de entrega válidas y sin duplicados.");
         var names=await PartyNames(c,tx,tenant,id);
-        if(names is null||!Text(names.IssuerName,150)||!Text(names.IssuerTaxId,20)||!Text(names.IssuerAddress,400)||!Text(names.ReceiverName,150)||!Text(names.ReceiverTaxId,20)||!Text(names.ReceiverAddress,400))
-            return Bad("Completa razón social/nombre, identificación fiscal y dirección de empresa y cliente antes de emitir el albarán.",409);
+        var readiness=DeliveryReadiness(names);
+        if(names is null||!readiness.Ready)
+            return Bad("No se puede emitir el albarán. "+(readiness.CompanyMissing.Length>0?"Empresa: "+string.Join(", ",readiness.CompanyMissing)+". ":"")+(readiness.ClientMissing.Length>0?"Cliente: "+string.Join(", ",readiness.ClientMissing)+".":""),409);
         var lines=(await c.QueryAsync<OrderLine>(OrderLineFields+" WHERE tenant_id=@TenantId AND order_id=@Id",new {TenantId=tenant,Id=id},tx)).ToDictionary(x=>x.Id);
         var date=await BusinessDate(c,tx);
         var drafts=new List<DocumentDraft>();
