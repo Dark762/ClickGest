@@ -834,19 +834,39 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             """,new {TenantId=tenant,logo.Bytes,logo.Width,logo.Height},tx);
         return Ok(tenant);
     });
-    public async Task<SalesDashboard> Dashboard(Guid tenant,DateOnly from,DateOnly to)
+    public async Task<DashboardOrderCounts> DashboardOrders(Guid tenant,DateOnly from,DateOnly to)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return await c.QuerySingleAsync<DashboardOrderCounts>("""
+            SELECT count(*) FILTER (WHERE created_at>=CAST(@From AS timestamp) AT TIME ZONE 'Europe/Madrid'
+                AND created_at<CAST(@Until AS timestamp) AT TIME ZONE 'Europe/Madrid' AND status<>'CANCELLED')::int AS PeriodOrders,
+                count(*) FILTER (WHERE status IN ('RESERVED','PREPARED','PARTIAL'))::int AS PendingOrders
+            FROM Management.commercial_orders WHERE tenant_id=@TenantId
+            """,new {TenantId=tenant,From=from.ToDateTime(TimeOnly.MinValue),Until=to.AddDays(1).ToDateTime(TimeOnly.MinValue)});
+    }
+    public async Task<DashboardInventoryCounts> DashboardInventory(Guid tenant)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return await c.QuerySingleAsync<DashboardInventoryCounts>("""
+            SELECT count(*) FILTER (WHERE kind IN ('ZERO_STOCK','LOW_STOCK'))::int AS LowStock,
+                count(*) FILTER (WHERE kind='EXPIRING')::int AS Expiring,
+                count(*) FILTER (WHERE kind='EXPIRED')::int AS Expired
+            FROM Management.inventory_alerts WHERE tenant_id=@TenantId
+            """,new {TenantId=tenant});
+    }
+    public async Task<SalesDashboard> Dashboard(Guid tenant,DateOnly from,DateOnly to,string? group=null)
     {
         using var c=await factory.CreateConnectionAsync();
         using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);
-        var a=new {TenantId=tenant,From=from.ToDateTime(TimeOnly.MinValue),Until=to.AddDays(1).ToDateTime(TimeOnly.MinValue),Monthly=to.DayNumber-from.DayNumber>31};
+        var a=new {TenantId=tenant,From=from.ToDateTime(TimeOnly.MinValue),Until=to.AddDays(1).ToDateTime(TimeOnly.MinValue),Grouping=group??(to.DayNumber-from.DayNumber>31?"month":"day")};
         var points=(await c.QueryAsync<SalesPoint>("""
             WITH sales AS (
-              SELECT date_trunc(CASE WHEN @Monthly THEN 'month' ELSE 'day' END,issued_at AT TIME ZONE 'Europe/Madrid') AS period,
+              SELECT date_trunc(@Grouping,issued_at AT TIME ZONE 'Europe/Madrid') AS period,
                 sum(net) AS net,sum(total) AS total,count(*) FILTER (WHERE original_id IS NULL)::int AS deliveries
               FROM Management.commercial_documents WHERE tenant_id=@TenantId
                 AND issued_at>=CAST(@From AS timestamp) AT TIME ZONE 'Europe/Madrid' AND issued_at<CAST(@Until AS timestamp) AT TIME ZONE 'Europe/Madrid' GROUP BY 1
             ), payments AS (
-              SELECT date_trunc(CASE WHEN @Monthly THEN 'month' ELSE 'day' END,collected_at AT TIME ZONE 'Europe/Madrid') AS period,
+              SELECT date_trunc(@Grouping,collected_at AT TIME ZONE 'Europe/Madrid') AS period,
                 sum(amount) AS collected
               FROM Management.commercial_collections WHERE tenant_id=@TenantId
                 AND collected_at>=CAST(@From AS timestamp) AT TIME ZONE 'Europe/Madrid' AND collected_at<CAST(@Until AS timestamp) AT TIME ZONE 'Europe/Madrid' GROUP BY 1

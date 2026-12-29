@@ -107,8 +107,14 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
     [HttpPost("branding"),Authorize(Policy="tenant.manage"),RequestSizeLimit(800_000)]
     public async Task<IActionResult> Branding(LogoInput input)=>Result(await store.SetLogo(tenant.TenantId,tenant.UserId,input));
     [HttpGet("dashboard"),Authorize(Policy=PermissionCodes.ReportsRead),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead)]
-    public async Task<IActionResult> Dashboard(DateOnly from,DateOnly to)
-        =>from.Year<2000||to==DateOnly.MaxValue||to<from||to.DayNumber-from.DayNumber>366?BadRequest():Ok(await store.Dashboard(tenant.TenantId,from,to));
+    public async Task<IActionResult> Dashboard(DateOnly from,DateOnly to,string? group=null)
+        =>!ValidDashboardRange(from,to)||group is not (null or "hour" or "day" or "month")||group=="hour"&&from!=to?BadRequest():Ok(await store.Dashboard(tenant.TenantId,from,to,group));
+    private static bool ValidDashboardRange(DateOnly from,DateOnly to)=>from.Year>=2000&&to!=DateOnly.MaxValue&&to>=from&&to.DayNumber-from.DayNumber<=366;
+    [HttpGet("dashboard/orders"),Authorize(Policy=PermissionCodes.OrdersRead)]
+    public async Task<IActionResult> DashboardOrders(DateOnly from,DateOnly to)
+        =>!ValidDashboardRange(from,to)?BadRequest():Ok(await store.DashboardOrders(tenant.TenantId,from,to));
+    [HttpGet("dashboard/inventory"),Authorize(Policy=PermissionCodes.InventoryRead)]
+    public async Task<IActionResult> DashboardInventory()=>Ok(await store.DashboardInventory(tenant.TenantId));
     [HttpGet("export"),Authorize(Policy=PermissionCodes.ReportsRead),Authorize(Policy=PermissionCodes.ReportsExport),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead)]
     public async Task<IActionResult> Export(DateOnly from,DateOnly to,string status="all",string format="xlsx")
     {

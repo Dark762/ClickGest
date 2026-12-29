@@ -85,4 +85,35 @@ public sealed class PlatformUiAuthorizationTests
         Assert.False(await Allowed(principal));
         Assert.Equal(previous, platformApi.AccessRequests);
     }
+
+    [Fact]
+    public async Task DashboardSectionsRequireTheirOwnPermissionsAndNeverTrustPlatformOrBilling()
+    {
+        var user=new AuthUser(Guid.NewGuid(),"dashboard@example.test","Dashboard Test");
+        var tenant=new AuthTenant(Guid.NewGuid(),"Company",Guid.NewGuid(),"Custom",["inventory.read","orders.read","reports.read","delivery_notes.read"]);
+        var reply=new AuthReply(false,"test-access-token",DateTimeOffset.UtcNow.AddMinutes(10),"test-refresh-token",DateTimeOffset.UtcNow.AddDays(1),user,tenant,[]);
+        async Task<AuthSession> SessionFor(AuthReply value)
+        {
+            var http=new HttpClient(new ApiStub(value)){BaseAddress=new Uri("https://clickgest.test/")};
+            var session=new AuthSession(http,new VolatileSessionStore());
+            await session.LoginAsync(user.Email,"fixture-only",null);
+            return session;
+        }
+        var limited=await SessionFor(reply);
+        Assert.True(WorkspaceNavigation.ShowInventoryDashboard(limited));
+        Assert.True(WorkspaceNavigation.ShowOrderDashboard(limited));
+        Assert.False(WorkspaceNavigation.ShowSalesDashboard(limited));
+        var sales=await SessionFor(reply with {Tenant=tenant with {Permissions=["reports.read","delivery_notes.read","collections.read"]}});
+        Assert.True(WorkspaceNavigation.ShowSalesDashboard(sales));
+        Assert.False(WorkspaceNavigation.ShowInventoryDashboard(sales));
+        Assert.False(WorkspaceNavigation.ShowOrderDashboard(sales));
+        var billing=await SessionFor(reply with {IsBillingOnly=true});
+        Assert.False(WorkspaceNavigation.ShowSalesDashboard(billing));
+        Assert.False(WorkspaceNavigation.ShowInventoryDashboard(billing));
+        Assert.False(WorkspaceNavigation.ShowOrderDashboard(billing));
+        var platform=await SessionFor(reply with {Tenant=null,IsPlatformSession=true});
+        Assert.False(WorkspaceNavigation.ShowSalesDashboard(platform));
+        Assert.False(WorkspaceNavigation.ShowInventoryDashboard(platform));
+        Assert.False(WorkspaceNavigation.ShowOrderDashboard(platform));
+    }
 }

@@ -1044,6 +1044,11 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.OK,login.StatusCode);
         using var employeeClient=factory.CreateClient();Authenticate(employeeClient,(await login.Content.ReadFromJsonAsync<LoginResponse>())!);
         Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.GetAsync(root)).StatusCode);
+        const string dash="/api/tenant/operations/dashboard";
+        var date=DateTime.UtcNow.ToString("yyyy-MM-dd");
+        Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.GetAsync(dash+$"?from={date}&to={date}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.GetAsync(dash+$"/orders?from={date}&to={date}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.GetAsync(dash+"/inventory")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.PostAsJsonAsync(root+"/products",Product("forbidden"))).StatusCode);
         await using var dbCheck=new NpgsqlConnection(db.ConnectionString);
         Assert.Equal(1,await dbCheck.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.audit_logs WHERE tenant_id=@tenant AND entity_id=@product AND action_id='CREATE'",new {tenant=a.Tenant.Id,product}));
@@ -1520,6 +1525,19 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(11.14m,dashboard.Points.Sum(x=>x.Total));
         Assert.Equal(5m,dashboard.Points.Sum(x=>x.Collected));
         Assert.Empty((await other.GetFromJsonAsync<Ops.SalesDashboard>(root+$"/dashboard?from={from}&to={to}"))!.Points);
+        var monthly=(await owner.GetFromJsonAsync<Ops.SalesDashboard>(root+$"/dashboard?from={from}&to={to}&group=month"))!;
+        Assert.Equal(11.14m,monthly.Points.Sum(x=>x.Total));
+        Assert.All(monthly.Points,x=>Assert.Equal(1,x.Period.Day));
+        var today=ClickGest.Shared.Time.BusinessTime.Today.ToString("yyyy-MM-dd");
+        var hourly=(await owner.GetFromJsonAsync<Ops.SalesDashboard>(root+$"/dashboard?from={today}&to={today}&group=hour"))!;
+        Assert.Equal(11.14m,hourly.Points.Sum(x=>x.Total));
+        Assert.All(hourly.Points,x=>Assert.Equal(0,x.Period.Minute));
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.GetAsync(root+$"/dashboard?from={from}&to={to}&group=hour")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.GetAsync(root+$"/dashboard?from={from}&to={to}&group=invalid")).StatusCode);
+        var counters=(await owner.GetFromJsonAsync<Ops.DashboardOrderCounts>(root+$"/dashboard/orders?from={from}&to={to}"))!;
+        Assert.True(counters.PeriodOrders>0);
+        Assert.Equal(summary.PendingOrders,counters.PendingOrders);
+        Assert.Equal(new Ops.DashboardOrderCounts(0,0),await other.GetFromJsonAsync<Ops.DashboardOrderCounts>(root+$"/dashboard/orders?from={from}&to={to}"));
         var image=Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDkaKKK+8Ef/9k=");
         Assert.NotNull(Ops.DocumentLogo.Parse(image));
         await Post(owner,root+"/branding",new Ops.LogoInput(Guid.NewGuid(),image));
@@ -1562,6 +1580,9 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         await alertStore.RefreshInventoryAlerts(CancellationToken.None);
         Assert.True(await dbConnection.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.inventory_alerts WHERE tenant_id=@tenant AND kind='LOW_STOCK')",new {tenant}));
         Assert.Equal(1,await dbConnection.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.inventory_alert_mail WHERE tenant_id=@tenant",new {tenant}));
+        var invCounts=(await owner.GetFromJsonAsync<Ops.DashboardInventoryCounts>(root+"/dashboard/inventory"))!;
+        Assert.Equal(1,invCounts.LowStock);
+        Assert.Equal(new Ops.DashboardInventoryCounts(0,0,0),await other.GetFromJsonAsync<Ops.DashboardInventoryCounts>(root+"/dashboard/inventory"));
 
 
     }

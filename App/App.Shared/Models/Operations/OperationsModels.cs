@@ -55,6 +55,8 @@ public sealed record InventoryAlert(Guid SubjectId,string Kind,string ProductNam
 public sealed record SalesPoint(DateTime Period,decimal Net,decimal Total,decimal Collected,int Deliveries);
 public sealed record SalesRanking(string Name,decimal Net);
 public sealed record SalesDashboard(SalesPoint[] Points,SalesRanking[] TopProducts);
+public sealed record DashboardOrderCounts(int PeriodOrders,int PendingOrders);
+public sealed record DashboardInventoryCounts(int LowStock,int Expiring,int Expired);
 public sealed record ReportSummary(int PendingOrders,int ExpiringLots,decimal DeliveredTotal,decimal Collected,decimal Pending);
 public sealed record ReportData(DocumentRow[] Documents,DocumentLineExport[] Lines,DocumentPaymentExport[] Payments);
 public sealed record DocumentLineExport(Guid DocumentId,DocumentLine Line,string Lots);

@@ -1,0 +1,66 @@
+@page "/applications"
+@layout WorkspaceLayout
+@attribute [Authorize]
+@implements IDisposable
+@inject AuthSession Session
+
+<PageTitle>Aplicaciones | ClickGest</PageTitle>
+<main class="cg-workspace-home">
+    <section class="cg-workspace-welcome">
+        <div><h1>Aplicaciones</h1><p>Accede a las herramientas disponibles para tu cuenta.</p></div>
+        <MudIcon Icon="@Icons.Material.Filled.Apps" Size="Size.Large" />
+    </section>
+    @if (WorkspaceNavigation.ShowCatalog(Session) || WorkspaceNavigation.ShowClients(Session) || WorkspaceNavigation.ShowSuppliers(Session) || (!Session.IsPlatformSession && (Session.Has("inventory.read") || Session.Has("orders.read") || Session.Has("delivery_notes.read") || Session.Has("reports.read"))))
+    {
+        <section class="cg-workspace-shortcuts">
+            <h2>Operaciones</h2>
+            <div class="cg-workspace-grid">
+                @if (WorkspaceNavigation.ShowCatalog(Session)) {
+                <a href="/catalog" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span><span><strong>Productos</strong><small>Consulta y organiza tus referencias.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+                <a href="/catalog?tab=categories" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Category" /></span><span><strong>Categorías</strong><small>Organiza tu catálogo.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>
+                }
+                @if (WorkspaceNavigation.ShowClients(Session)) { <a href="/parties/clients" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.People" /></span><span><strong>Clientes</strong><small>Consulta y organiza tus clientes comerciales.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+                @if (WorkspaceNavigation.ShowSuppliers(Session)) { <a href="/parties/suppliers" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" /></span><span><strong>Proveedores</strong><small>Gestiona tus contactos de compra.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+                @if (Session.Has("inventory.read")) { <a href="/operations/inventory" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span><span><strong>Inventario</strong><small>Recepción, lotes y existencias.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+                @if (Session.Has("orders.read")) { <a href="/operations/orders" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.ShoppingCart" /></span><span><strong>Pedidos</strong><small>Reserva, preparación y entrega.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+                @if (Session.Has("delivery_notes.read")) { <a href="/operations/documents" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Description" /></span><span><strong>Albaranes</strong><small>Documentos comerciales y cobros.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+                @if (Session.Has("reports.read")) { <a href="/operations/reports" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.Assessment" /></span><span><strong>Informes</strong><small>Indicadores y exportaciones.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a> }
+            </div>
+        </section>
+    }
+    else if (Session.IsBillingOnly)
+    {
+        <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.CreditCard" /><h2>Acceso comercial restringido</h2><p>Renueva la suscripción para recuperar el acceso a tu empresa.</p>@if(WorkspaceNavigation.ShowSubscription(Session)){<MudButton Href="/settings/subscription" Variant="Variant.Filled" Color="Color.Primary">Mi suscripción</MudButton>}</section>
+    }
+    else if (Session.IsPlatformSession)
+    {
+        <AuthorizeView Policy="@PlatformAccessRequirement.PolicyName">
+            <Authorized><section class="cg-workspace-shortcuts"><h2>Acceso rápido</h2><div class="cg-workspace-grid"><a href="/admin/platform" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" /></span><span><strong>Administración SaaS</strong><small>Clientes, planes y suscripciones.</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a></div></section></Authorized>
+        </AuthorizeView>
+    }
+    else
+    {
+        <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.Info" /><h2>Módulos operativos no disponibles</h2><p>Si necesitas acceder a un módulo, consulta con el administrador de tu empresa. Puedes actualizar tu acceso desde el menú de tu cuenta.</p></section>
+    }
+    @if (WorkspaceNavigation.ShowPersonal(Session) || WorkspaceNavigation.ShowTeam(Session) || WorkspaceNavigation.ShowSubscription(Session))
+    {
+        <section class="cg-workspace-shortcuts">
+            <h2>Cuenta y configuración</h2>
+            <div class="cg-workspace-grid">
+                @if (WorkspaceNavigation.ShowPersonal(Session))
+                {
+                    @Tile("/settings/account","Mi cuenta","Perfil, seguridad y preferencias.",Icons.Material.Filled.Person)
+                    @Tile("/settings/companies","Mis empresas","Consulta y cambia de empresa.",Icons.Material.Filled.Business)
+                }
+                @if (WorkspaceNavigation.ShowTeam(Session)) { @Tile("/admin/team","Usuarios y roles","Gestiona el acceso de tu equipo.",Icons.Material.Filled.People) }
+                @if (WorkspaceNavigation.ShowSubscription(Session)) { @Tile("/settings/subscription","Mi suscripción","Consulta tu plan y su utilización.",Icons.Material.Filled.CreditCard) }
+            </div>
+        </section>
+    }
+</main>
+@code {
+    private RenderFragment Tile(string url,string title,string description,string icon)=>@<a href="@url" class="cg-workspace-shortcut"><span class="cg-workspace-tile-icon"><MudIcon Icon="@icon" /></span><span><strong>@title</strong><small>@description</small></span><MudIcon Icon="@Icons.Material.Filled.ArrowForward" Size="Size.Small" /></a>;
+    protected override void OnInitialized() => Session.AuthenticationStateChanged += SessionChanged;
+    private void SessionChanged(Task<AuthenticationState> stateChange) => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Session.AuthenticationStateChanged -= SessionChanged;
+}

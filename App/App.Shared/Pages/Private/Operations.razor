@@ -811,10 +811,14 @@
     private static string MovementLabel(string kind)=>kind switch {"OPENING"=>"Saldo inicial","RECEIPT"=>"Recepción","ADJUSTMENT"=>"Ajuste","DELIVERY"=>"Entrega","RETURN"=>"Devolución",_=>kind};
     private static string PaymentLabel(string value)=>value switch {"CASH"=>"Efectivo","CARD"=>"Tarjeta","TRANSFER"=>"Transferencia",_=>"Otro"};
     protected override void OnInitialized(){userId=Session.User?.Id??Guid.Empty;tenantId=Session.Tenant?.Id??Guid.Empty;Session.AuthenticationStateChanged+=SessionChanged;}
+    [SupplyParameterFromQuery(Name="tab")] public string? RequestedTab {get;set;}
     protected override async Task OnParametersSetAsync()
     {
         if(previousArea==Area)return;
         previousArea=Area;inventoryTab="products";orderTab="list";foreach(var grid in AllGrids)grid.Reset();ClearView();
+        if(Area=="orders"&&RequestedTab=="new"&&CanCreateOrder)orderTab="new";
+        if(Area=="inventory"&&RequestedTab=="receipts"&&CanReceive)inventoryTab="receipts";
+        if(Area=="inventory"&&RequestedTab=="alerts"&&CanRead)inventoryTab="alerts";
         if(!busy&&pending is null)await Reload();
     }
     private void SessionChanged(Task<AuthenticationState> state)=>_=InvokeAsync(()=>{
@@ -907,7 +911,7 @@
             {
                 var today=BusinessTime.Today;
                 var start=dashboardPeriod switch {"day"=>today,"year"=>new DateTime(today.Year,1,1),_=>new DateTime(today.Year,today.Month,1)};
-                var result=await Get<SalesDashboard>($"dashboard?from={start:yyyy-MM-dd}&to={today:yyyy-MM-dd}");
+                var result=await Get<SalesDashboard>($"dashboard?from={start:yyyy-MM-dd}&to={today:yyyy-MM-dd}&group={(dashboardPeriod=="year"?"month":"day")}");
                 if(CanRead&&CanViewCollections&&Area==area){dashboard=result;dashboardFrom=start;dashboardTo=today;}
             }
         }
