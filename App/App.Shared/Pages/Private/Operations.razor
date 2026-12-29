@@ -39,7 +39,25 @@
                 @if(CanReceive){@InventoryTab("receipts","Recepciones",Icons.Material.Filled.LocalShipping)}
                 @InventoryTab("lots","Lotes y caducidad",Icons.Material.Filled.Event)
                 @InventoryTab("movements","Movimientos",Icons.Material.Filled.History)
+                @InventoryTab("alerts","Alertas",Icons.Material.Filled.Notifications)
             </div>
+            @if(inventoryTab=="alerts"&&inventoryAlerts is { } alerts)
+            {
+                <section class="cg-team-panel">
+                    <div class="cg-team-panel-head"><div><h2>Alertas de inventario</h2><p>El servicio revisa el almacén aproximadamente cada cinco minutos. Verifica las existencias antes de operar.</p></div></div>
+                    @if(alerts.Total==0){<p>No hay alertas registradas en la última consulta. Si acabas de iniciar el servicio, espera a la primera revisión.</p>}
+                    else
+                    {
+                        <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Situación</th><th>Caducidad</th><th>Última revisión</th><th>Acción</th></tr></thead><tbody>
+                        @foreach(var alert in alerts.Rows)
+                        {
+                            <tr><td>@alert.ProductName</td><td><span class="cg-team-pill @(alert.Kind=="EXPIRING"?"cg-team-pill-ended":"cg-team-pill-danger")">@(alert.Kind switch {"ZERO_STOCK"=>"Sin stock disponible","EXPIRED"=>"Lote caducado",_=>"Caduca en 30 días o menos"})</span></td><td>@(alert.Expiry?.ToString("dd/MM/yyyy")??"—")</td><td>@BusinessTime.Format(alert.LastSeen)</td><td><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Locked" OnClick="@(()=>SelectInventoryTab(alert.Kind=="ZERO_STOCK"?"products":"lots"))">Consultar</MudButton></td></tr>
+                        }
+                        </tbody></table></div>
+                        @Pagination(alertGrid,alerts.Total)
+                    }
+                </section>
+            }
             @if (inventoryTab=="receipts" && CanReceive)
             {
                 <div class="cg-team-tabs cg-inventory-tabs" aria-label="Recepciones">
@@ -421,6 +439,13 @@
                                     <div class="cg-commercial-footer"><MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Disabled="@(!CanSaveAndExitDraft)" OnClick="SaveDraftManually">@(DraftSavePending&&!busy?"Reintentar guardado y salir":"Guardar borrador y salir")</MudButton>
                                     @if(draftConflict){<MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Locked" OnClick="SaveDraftCopy">Guardar como nuevo borrador</MudButton>}
                                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!OrderReady)" OnClick="CreateOrder">Confirmar pedido y reservar</MudButton></div>
+                                    @if(CanDeliver&&CanCollect)
+                                    {
+                                        <div class="cg-team-panel" style="margin-top:16px"><h3>Venta directa a cliente registrado</h3><p>Entrega y registra el cobro completo en una sola operación, sin pasos de preparación. El albarán no sustituye la factura o ticket fiscal.</p>
+                                            <div class="cg-operations-fields"><label>Medio de cobro<select @bind="directMethod" disabled="@Locked"><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label><label>Referencia del cobro o factura externa (opcional)<input maxlength="150" @bind="directReference" disabled="@Locked" /></label></div>
+                                            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!OrderReady)" OnClick="DirectSale">Registrar venta y cobro</MudButton>
+                                        </div>
+                                    }
                                     <small>@(OrderClient is null?"Selecciona el cliente del pedido.":draftLines.Count==0?"Añade al menos un producto.":"Al confirmar se reservan las cantidades del pedido.")</small>
                                 </div>
                             </section>
@@ -558,8 +583,40 @@
             @if(summary is { } stats)
             {
                 <section class="cg-operations-stats">
-                    @foreach(var metric in new[]{("Pedidos pendientes",stats.PendingOrders.ToString()),("Lotes próximos a caducar",stats.ExpiringLots.ToString()),("Neto comercial acumulado",Euros(stats.DeliveredTotal)),("Cobrado",Euros(stats.Collected)),("Pendiente de cobro",Euros(stats.Pending))})
+                    @foreach(var metric in new[]{("Pedidos pendientes",stats.PendingOrders.ToString()),("Lotes próximos a caducar",stats.ExpiringLots.ToString()),("Total comercial acumulado con impuestos",Euros(stats.DeliveredTotal)),("Cobrado",Euros(stats.Collected)),("Pendiente de cobro",Euros(stats.Pending))})
                     {<div class="cg-team-panel"><span class="cg-team-muted">@metric.Item1</span><h2>@metric.Item2</h2></div>}
+                </section>
+            }
+            @if(CanViewCollections)
+            {
+                <section class="cg-team-panel">
+                    <div class="cg-team-panel-head"><div><h2>Actividad comercial</h2><p>Ventas por fecha de entrega, cobros por fecha de registro. Importes comerciales, no facturación fiscal.</p></div></div>
+                    <div class="cg-team-actions">
+                        <MudButton Color="Color.Primary" Variant="@(dashboardPeriod=="day"?Variant.Filled:Variant.Outlined)" Disabled="@Locked" OnClick="@(()=>ChangePeriod("day"))">Hoy</MudButton>
+                        <MudButton Color="Color.Primary" Variant="@(dashboardPeriod=="month"?Variant.Filled:Variant.Outlined)" Disabled="@Locked" OnClick="@(()=>ChangePeriod("month"))">Este mes</MudButton>
+                        <MudButton Color="Color.Primary" Variant="@(dashboardPeriod=="year"?Variant.Filled:Variant.Outlined)" Disabled="@Locked" OnClick="@(()=>ChangePeriod("year"))">Este año</MudButton>
+                    </div>
+                    @if(dashboard is { } data)
+                    {
+                        <p class="cg-team-muted">@dashboardFrom.ToString("dd/MM/yyyy") – @dashboardTo.ToString("dd/MM/yyyy") · España peninsular</p>
+                        <div class="cg-operations-stats">
+                            @foreach(var metric in new[]{("Ventas netas sin impuestos",Euros(data.Points.Sum(x=>x.Net))),("Total con impuestos",Euros(data.Points.Sum(x=>x.Total))),("Cobros registrados",Euros(data.Points.Sum(x=>x.Collected))),("Albaranes emitidos",data.Points.Sum(x=>x.Deliveries).ToString())})
+                            {<div class="cg-team-panel"><span class="cg-team-muted">@metric.Item1</span><h2>@metric.Item2</h2></div>}
+                        </div>
+                        @if(data.Points.Length==0){<p>No hay movimientos comerciales en este periodo.</p>}
+                        else
+                        {
+                            <h3>Evolución de ventas netas y cobros</h3>
+                            <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Periodo</th><th>Ventas netas</th><th>Cobros registrados</th></tr></thead><tbody>
+                                @foreach(var point in data.Points)
+                                {
+                                    <tr><td>@point.Period.ToString(dashboardPeriod=="year"?"MM/yyyy":"dd/MM")</td><td><strong>@Euros(point.Net)</strong><div role="presentation" style="@DashboardBar(point.Net,data)"></div></td><td><strong>@Euros(point.Collected)</strong><div role="presentation" style="@DashboardBar(point.Collected,data,true)"></div></td></tr>
+                                }
+                            </tbody></table></div>
+                            <h3>Productos por venta neta</h3>
+                            <div class="cg-team-table-wrap"><table class="cg-team-table"><tbody>@foreach(var item in data.TopProducts){<tr><td>@item.Name</td><td>@Euros(item.Net)</td></tr>}</tbody></table></div>
+                        }
+                    }
                 </section>
             }
             @if(CanExport)
@@ -633,9 +690,10 @@
         public string Query=>$"offset={Offset}&pageSize={Size}&search={Uri.EscapeDataString(AppliedSearch)}";
         public void Reset(){Offset=0;Search=AppliedSearch="";}
     }
-    private readonly GridState stockGrid=new(),lotGrid=new(),movementGrid=new(),orderGrid=new(),documentGrid=new(),paymentGrid=new(),savedDraftGrid=new(),receiptHistoryGrid=new();
+    private PagedRows<InventoryAlert>? inventoryAlerts;
+    private readonly GridState alertGrid=new(),stockGrid=new(),lotGrid=new(),movementGrid=new(),orderGrid=new(),documentGrid=new(),paymentGrid=new(),savedDraftGrid=new(),receiptHistoryGrid=new();
     private readonly GridState draftGrid=new(true),orderLineGrid=new(true),documentLineGrid=new(true),receiptLineGrid=new(true),receiptDetailGrid=new(true);
-    private GridState[] AllGrids=>[stockGrid,lotGrid,movementGrid,orderGrid,documentGrid,paymentGrid,draftGrid,orderLineGrid,documentLineGrid,savedDraftGrid,receiptHistoryGrid,receiptLineGrid,receiptDetailGrid];
+    private GridState[] AllGrids=>[alertGrid,stockGrid,lotGrid,movementGrid,orderGrid,documentGrid,paymentGrid,draftGrid,orderLineGrid,documentLineGrid,savedDraftGrid,receiptHistoryGrid,receiptLineGrid,receiptDetailGrid];
     private StockProduct? settingsProduct;
     private StockLot? editLot;
     private OrderPage? orderPage;
@@ -644,6 +702,17 @@
     private DocumentDetails? document;
     private CollectionStatus? collection;
     private ReportSummary? summary;
+    private SalesDashboard? dashboard;
+    private string dashboardPeriod="month",directMethod="CASH",directReference="";
+    private DateTime dashboardFrom,dashboardTo;
+    private async Task ChangePeriod(string period){if(Locked)return;dashboardPeriod=period;await Reload();}
+    private static string DashboardBar(decimal value,SalesDashboard data,bool payment=false)
+    {
+        var max=data.Points.SelectMany(x=>new[]{Math.Abs(x.Net),Math.Abs(x.Collected)}).DefaultIfEmpty(0).Max();
+        var width=(max==0?0:Math.Abs(value)/max*100).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);
+        return $"height:8px;margin-top:8px;border-radius:4px;width:{width}%;background:{(value<0?"#c2410c":payment?"#0f766e":"#5143d4")}";
+    }
+    private Task DirectSale()=>!Locked&&OrderReady&&CanDeliver&&CanCollect?Submit($"order-drafts/{draftId}/direct-sale",new DirectSaleInput(Guid.NewGuid(),draftVersion,directMethod,directReference),"Venta comercial y cobro registrados. Emite la factura correspondiente en tu sistema fiscal."):Task.CompletedTask;
     private sealed record Draft(Guid Id,OrderLineInput Input,string Name,decimal Price,string UnitCode,decimal Factor);
     private PagedRows<OrderDraftRow>? savedDrafts;
     private Guid draftId;
@@ -732,12 +801,12 @@
         {
             if(!CanReceive&&!CanCreateOrder){ResetReceiptEditor();receiptPage=null;receiptDetail=null;ReceiptSupplier=null;OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;ResetDraft();savedDrafts=null;if(Area=="orders")orderTab="list";if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
             if(!CanViewCollections)collection=null;
-            if(!CanSummary)summary=null;
+            if(!CanSummary)summary=null;if(!CanViewCollections)dashboard=null;
             if(!CanManage){settingsProduct=null;editLot=null;}
         }
         StateHasChanged();
     });
-    private void ClearView(){ResetReceiptEditor();receiptPage=null;receiptDetail=null;receiptTab="list";feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;lots=null;movements=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;ResetDraft();savedDrafts=null;deliverQuantities.Clear();productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;}
+    private void ClearView(){ResetReceiptEditor();receiptPage=null;receiptDetail=null;receiptTab="list";feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;inventoryAlerts=null;lots=null;movements=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;dashboard=null;directReference="";settingsProduct=null;editLot=null;ResetDraft();savedDrafts=null;deliverQuantities.Clear();productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -757,10 +826,10 @@
     }
     private void ClearLoadedPage()
     {
-        if(Area=="inventory"){inventory=null;lots=null;movements=null;settingsProduct=null;editLot=null;if(inventoryTab=="receipts")receiptPage=null;}
+        if(Area=="inventory"){inventory=null;inventoryAlerts=null;lots=null;movements=null;settingsProduct=null;editLot=null;if(inventoryTab=="receipts")receiptPage=null;}
         else if(Area=="orders"){if(orderTab=="list")orderPage=null;else if(orderTab=="drafts")savedDrafts=null;else draftStock.Clear();}
         else if(Area=="documents"){docPage=null;collection=null;}
-        else summary=null;
+        else {summary=null;dashboard=null;}
     }
     private async Task LoadCurrent()
     {
@@ -786,6 +855,10 @@
                         }
                     }
                     break;
+                case "alerts":
+                    var loadedAlerts=await FetchPage<PagedRows<InventoryAlert>>(alertGrid,"inventory/alerts",x=>x.Total);
+                    if(CanRead&&Area==area&&inventoryTab=="alerts")inventoryAlerts=loadedAlerts;
+                    break;
                 case "movements":
                     var loadedMovements=await FetchPage<PagedRows<StockMovement>>(movementGrid,"inventory/movements",x=>x.Total);
                     if(CanRead&&Area==area&&inventoryTab=="movements")movements=loadedMovements;
@@ -804,10 +877,16 @@
             var result=await FetchPage<DocumentPage>(documentGrid,"documents",x=>x.Total);
             if(CanRead&&Area==area){docPage=result;if(document is { } current&&CanViewCollections)await LoadPayments(current.Document.Id);}
         }
-        else if(area=="reports"&&CanSummary)
+        else if(area=="reports")
         {
-            var result=await Get<ReportSummary>("summary");
-            if(CanSummary&&Area==area)summary=result;
+            if(CanSummary){var result=await Get<ReportSummary>("summary");if(CanSummary&&Area==area)summary=result;}
+            if(CanViewCollections)
+            {
+                var today=BusinessTime.Today;
+                var start=dashboardPeriod switch {"day"=>today,"year"=>new DateTime(today.Year,1,1),_=>new DateTime(today.Year,today.Month,1)};
+                var result=await Get<SalesDashboard>($"dashboard?from={start:yyyy-MM-dd}&to={today:yyyy-MM-dd}");
+                if(CanRead&&CanViewCollections&&Area==area){dashboard=result;dashboardFrom=start;dashboardTo=today;}
+            }
         }
     }
     private async Task<T> FetchPage<T>(GridState grid,string path,Func<T,int> count)
@@ -930,6 +1009,7 @@
         "order-drafts/save" => new("Guardar borrador y salir","Se guardarán las líneas y el cliente sin reservar existencias. Volverás al listado de borradores.","Guardar y salir"),
         _ when path.StartsWith("order-drafts/")&&path.EndsWith("/delete") => new("Eliminar borrador","Se eliminará este borrador. No se modificará el almacén.","Eliminar",true),
         _ when path.StartsWith("order-drafts/")&&path.EndsWith("/confirm") => new("Confirmar pedido",$"Se verificará el stock actual y se reservarán las existencias de {draftLines.Count} líneas. Si falta stock, el borrador se conserva.","Confirmar pedido"),
+        _ when path.EndsWith("/direct-sale") => new("Registrar venta directa","Se descontará el stock, se emitirá el albarán comercial y se registrará el cobro completo. No se emitirá una factura fiscal. Confirma solo si has recibido el importe.","Confirmar venta y cobro"),
         "orders" => new("Confirmar pedido", $"Se registrará el pedido con {draftLines.Count} líneas y se reservarán las existencias disponibles.", "Confirmar pedido"),
         _ when path.EndsWith("/prepare", StringComparison.Ordinal) => new("Confirmar preparación", "El pedido quedará preparado para la entrega.", "Confirmar preparación"),
         _ when path.EndsWith("/cancel", StringComparison.Ordinal) => new("Cancelar reservas pendientes", "Se liberarán las cantidades no entregadas. Las entregas confirmadas se conservan.", "Cancelar pendientes", true),
@@ -966,8 +1046,8 @@
             if(operation.Payload is SaveOrderDraftInput saved){draftId=saved.DraftId;draftVersion=saved.Version+1;draftDirty=draftConflict=false;savedDrafts=null;return;}
             feedback=new(Severity.Success,"Operación realizada",operation.Message);
             var oldOrder=order?.Order.Id;var oldDoc=document?.Document.Id;
-            if(operation.Path=="orders"||operation.Path.StartsWith("order-drafts/")&&operation.Path.EndsWith("/confirm")){ResetDraft();savedDrafts=null;orderGrid.Reset();orderTab="list";}
-            if(Area=="orders"&&operation.Path.EndsWith("/deliver",StringComparison.Ordinal))lastDelivered=true;
+            if(operation.Path=="orders"||operation.Path.StartsWith("order-drafts/")&&(operation.Path.EndsWith("/confirm")||operation.Path.EndsWith("/direct-sale"))){ResetDraft();savedDrafts=null;orderGrid.Reset();orderTab="list";}
+            if(Area=="orders"&&(operation.Path.EndsWith("/deliver",StringComparison.Ordinal)||operation.Path.EndsWith("/direct-sale"))){lastDelivered=true;directReference="";}
             if(operation.Path is "inventory/receipt-documents/save" or "inventory/receipt-documents/confirm")
             {ResetReceiptEditor();receiptTab="list";receiptHistoryGrid.Reset();receiptPage=null;}
             settingsProduct=null;editLot=null;payment=0;paymentReference="";

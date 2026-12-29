@@ -1514,6 +1514,33 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         using(var reader=new StreamReader(zipped.GetEntry("xl/worksheets/sheet1.xml")!.Open())){var xml=await reader.ReadToEndAsync();Assert.Contains("Fecha UTC",xml);Assert.Contains("Fecha España (Europe/Madrid)",xml);}
         var summary=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.ReportSummary>(root+"/summary"))!;
         Assert.Equal(11.14m,summary.DeliveredTotal);Assert.Equal(5m,summary.Collected);Assert.Equal(6.14m,summary.Pending);
+        var dashboard=(await owner.GetFromJsonAsync<Ops.SalesDashboard>(root+$"/dashboard?from={from}&to={to}"))!;
+        Assert.Equal(11.14m,dashboard.Points.Sum(x=>x.Total));
+        Assert.Equal(5m,dashboard.Points.Sum(x=>x.Collected));
+        Assert.Empty((await other.GetFromJsonAsync<Ops.SalesDashboard>(root+$"/dashboard?from={from}&to={to}"))!.Points);
+        var image=Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDkaKKK+8Ef/9k=");
+        Assert.NotNull(Ops.DocumentLogo.Parse(image));
+        await Post(owner,root+"/branding",new Ops.LogoInput(Guid.NewGuid(),image));
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(root+"/branding",new Ops.LogoInput(Guid.NewGuid(),new byte[]{1,2,3}))).StatusCode);
+        var directDraft=Guid.NewGuid();
+        await Post(owner,root+"/order-drafts/save",new Ops.SaveOrderDraftInput(Guid.NewGuid(),directDraft,0,client,[new Ops.OrderLineInput(product,null,99m)]));
+        var directPath=root+"/order-drafts/"+directDraft+"/direct-sale";
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(directPath,new Ops.DirectSaleInput(Guid.NewGuid(),1,"CASH",null))).StatusCode);
+        Assert.Equal(14m,await dbConnection.ExecuteScalarAsync<decimal>("SELECT sum(on_hand) FROM Management.stock_lots WHERE tenant_id=@tenant",new {tenant}));
+        await Post(owner,root+"/order-drafts/save",new Ops.SaveOrderDraftInput(Guid.NewGuid(),directDraft,1,client,[new Ops.OrderLineInput(product,null,1m)]));
+        var sale=new Ops.DirectSaleInput(Guid.NewGuid(),2,"CASH","EXT-1");
+        var saleId=await Post(owner,directPath,sale);
+        Assert.Equal(saleId,await Post(owner,directPath,sale));
+        Assert.Equal(13m,await dbConnection.ExecuteScalarAsync<decimal>("SELECT sum(on_hand) FROM Management.stock_lots WHERE tenant_id=@tenant",new {tenant}));
+        var salePayment=(await owner.GetFromJsonAsync<Ops.CollectionStatus>(root+"/documents/"+saleId+"/collections"))!;
+        Assert.Equal(salePayment.Total,salePayment.Collected);Assert.Equal(0m,salePayment.Pending);
+        Assert.Equal(HttpStatusCode.NotFound,(await other.GetAsync(root+"/documents/"+saleId+"/pdf")).StatusCode);
+        await Post(owner,root+"/branding",new Ops.LogoInput(Guid.NewGuid(),null));
+        var newPdf=System.Text.Encoding.Latin1.GetString(await owner.GetByteArrayAsync(root+"/documents/"+saleId+"/pdf"));
+        Assert.Contains("/Subtype /Image",newPdf);Assert.Contains("DOCUMENTO COMERCIAL NO FISCAL",newPdf);
+        var oldPdf=System.Text.Encoding.Latin1.GetString(await owner.GetByteArrayAsync(root+"/documents/"+doc+"/pdf"));
+        Assert.DoesNotContain("/Subtype /Image",oldPdf);
+
     }
 
     [Fact]

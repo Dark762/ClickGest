@@ -12,51 +12,124 @@ public static class CommercialFiles
     private static string Number(decimal value)=>value.ToString("0.######",Inv);
     private static string Ref(DocumentRow d)=>$"{d.Series}-{d.Year}-{d.Number:D6}";
     private static string Safe(string? value)=>new((value??"").Where(c=>!char.IsControl(c)).ToArray());
-    public static byte[] Pdf(DocumentDetails details)
+    public static byte[] Pdf(DocumentDetails details,DocumentLogo? logo=null)
     {
         var d=details.Document;
-        var rows=new List<string>();
-        void Add(string value)
+        var es=CultureInfo.GetCultureInfo("es-ES");
+        string Money(decimal v)=>v.ToString("N2",es);
+        string Qty(decimal v)=>v.ToString("0.######",es);
+        // Courier has fixed character width, allowing deterministic wrapping without an external PDF service.
+        IEnumerable<string> Wrap(string? value,int width)
         {
-            value=Safe(value);
-            if(value.Length==0){rows.Add("");return;}
-            for(int i=0;i<value.Length;i+=94)rows.Add(value.Substring(i,Math.Min(94,value.Length-i)));
+            var clean=Safe(value);
+            if(clean.Length==0){yield return "";yield break;}
+            while(clean.Length>width)
+            {
+                var cut=clean.LastIndexOf(' ',width);
+                if(cut<=0)cut=width;
+                yield return clean[..cut];clean=clean[cut..].TrimStart();
+            }
+            yield return clean;
         }
-        Add(d.OriginalId.HasValue?"DEVOLUCIÓN COMERCIAL - DOCUMENTO NO FISCAL":"ALBARÁN DE ENTREGA - DOCUMENTO COMERCIAL NO FISCAL");
-        Add($"Documento: {Ref(d)}   Fecha: {BusinessTime.Format(d.IssuedAt,"dd/MM/yyyy HH:mm zzz")} (Madrid)");
-        Add($"Pedido: {d.OrderId}");
-        if(d.OriginalId.HasValue)Add($"Documento de origen: {d.OriginalId}");
-        Add($"Emisor: {d.IssuerName} | NIF: {d.IssuerTaxId}");Add(d.IssuerAddress);
-        Add($"Receptor: {d.ReceiverName} | NIF: {d.ReceiverTaxId}");Add(d.ReceiverAddress);
-        Add("");Add("DETALLE");
+        var pages=new List<StringBuilder>();
+        StringBuilder page=null!;
+        int y=0;
+        void Text(int x,int top,string value,int size=9,bool bold=false)
+        {
+            var escaped=Safe(value).Replace("\\","\\\\").Replace("(","\\(").Replace(")","\\)");
+            page.Append($"BT /{(bold?"F2":"F1")} {size} Tf 1 0 0 1 {x} {top} Tm ({escaped}) Tj ET\n");
+        }
+        void Fill(int x,int bottom,int w,int h,string color)=>page.Append($"{color} rg {x} {bottom} {w} {h} re f 0.10 0.12 0.20 rg\n");
+        void Rule(int bottom)=>page.Append($"0.82 0.84 0.89 RG 36 {bottom} m 559 {bottom} l S\n");
+        void NewPage()
+        {
+            page=new StringBuilder();pages.Add(page);
+            Fill(36,750,523,57,"0.91 0.92 0.98");
+            Text(47,785,d.OriginalId.HasValue?"DEVOLUCIÓN COMERCIAL":"ALBARÁN DE ENTREGA",18,true);
+            Text(47,767,"DOCUMENTO COMERCIAL NO FISCAL",10,true);
+            if(logo is not null)
+            {
+                var scale=Math.Min(82d/logo.Width,46d/logo.Height);
+                var w=(int)Math.Max(1,logo.Width*scale);var h=(int)Math.Max(1,logo.Height*scale);
+                page.Append($"q {w} 0 0 {h} {549-w} {755+(46-h)/2} cm /Logo Do Q\n");
+            }
+            Text(36,733,$"Referencia: {Ref(d)}",11,true);
+            Text(36,717,$"Emisión: {BusinessTime.Format(d.IssuedAt,"dd/MM/yyyy HH:mm zzz")} (Madrid)");
+            Text(36,703,$"Pedido: {d.OrderId}");
+            y=686;
+        }
+        void TableHeader()
+        {
+            Fill(36,y-20,523,23,"0.88 0.90 0.96");
+            Text(42,y-12,"Producto / referencia",9,true);Text(218,y-12,"Cantidad",9,true);
+            Text(282,y-12,"Precio",9,true);Text(357,y-12,"Dto/IVA/RE",9,true);Text(484,y-12,"Total EUR",9,true);
+            y-=35;
+        }
+        void Ensure(int height,bool table=false)
+        {
+            if(y-height>=70)return;
+            NewPage();if(table)TableHeader();
+        }
+        void Party(string label,string name,string nif,string address)
+        {
+            Ensure(32);Text(36,y,label,11,true);y-=15;
+            foreach(var value in Wrap(name,94).Concat(Wrap("NIF: "+nif,94)).Concat(Wrap(address,94)))
+            {Ensure(14);Text(36,y,value);y-=13;}
+            y-=8;
+        }
+        NewPage();
+        if(d.OriginalId.HasValue){Text(36,y,$"Documento de origen: {d.OriginalId}");y-=17;}
+        Party("EMISOR",d.IssuerName,d.IssuerTaxId,d.IssuerAddress);
+        Party("RECEPTOR",d.ReceiverName,d.ReceiverTaxId,d.ReceiverAddress);
+        Ensure(45);TableHeader();
         foreach(var l in details.Lines)
         {
-            Add($"{l.Sku??"-"} | {l.ProductName}");
-            Add($"{Number(l.Quantity)} {l.PresentationName??l.UnitCode} x {Number(l.Price)} EUR; dto {Number(l.Discount)}%; IVA {Number(l.TaxRate)}%; RE {Number(l.SurchargeRate)}%");
-            Add($"Base {Number(l.Net)} | IVA {Number(l.Tax)} | RE {Number(l.Surcharge)} | Total {Number(l.Total)} EUR");
+            var product=Wrap(l.ProductName,31).Concat(Wrap(l.Sku??"Sin referencia",31)).ToArray();
+            Ensure(32,true);
+            Text(218,y,Qty(l.Quantity),8);Text(282,y,Money(l.Price),8);
+            Text(357,y,$"{Qty(l.Discount)}/{Qty(l.TaxRate)}/{Qty(l.SurchargeRate)}%",8);
+            Text(467,y,Money(l.Total),8,true);
+            foreach(var value in product){Ensure(13,true);Text(42,y,value);y-=12;}
+            foreach(var value in Wrap("Formato: "+(l.PresentationName??l.UnitCode),94))
+            {Ensure(13,true);Text(42,y,value,8);y-=12;}
+            foreach(var value in Wrap($"Base {Money(l.Net)} | IVA {Money(l.Tax)} | RE {Money(l.Surcharge)}",94))
+            {Ensure(13,true);Text(42,y,value,8);y-=12;}
             foreach(var lot in details.Lots.Where(x=>x.DocumentLineId==l.Id))
-                Add($"  Lote: {(lot.LotCode.Length==0?"Sin código de lote":lot.LotCode)} | Caducidad: {lot.ExpiresOn:yyyy-MM-dd} | {Number(lot.BaseQuantity)} {l.UnitCode}");
+            foreach(var value in Wrap($"Lote: {(lot.LotCode.Length==0?"Sin código":lot.LotCode)} | Caducidad: {lot.ExpiresOn:dd/MM/yyyy} | {Qty(lot.BaseQuantity)} {l.UnitCode}",94))
+            {Ensure(13,true);Text(42,y,value,8);y-=12;}
+            Rule(y);y-=15;
         }
-        Add("");Add("DESGLOSE DE IMPUESTOS");
+        Ensure(55);Text(36,y,"DESGLOSE DE IMPUESTOS",12,true);y-=18;
         foreach(var g in details.Lines.GroupBy(l=>new {l.TaxRate,l.SurchargeRate}).OrderBy(g=>g.Key.TaxRate))
-            Add($"IVA {Number(g.Key.TaxRate)}% / RE {Number(g.Key.SurchargeRate)}% : Base {Number(g.Sum(x=>x.Net))} IVA {Number(g.Sum(x=>x.Tax))} RE {Number(g.Sum(x=>x.Surcharge))}");
-        Add($"BASE {Number(d.Net)} EUR | IVA {Number(d.Tax)} EUR | RE {Number(d.Surcharge)} EUR");
-        Add($"TOTAL DOCUMENTO: {Number(d.Total)} EUR");
-        Add("No es factura fiscal ni sustituye la facturación correspondiente.");
-        // Minimal PDF 1.4 with paginated WinAnsi text, escaped literals and byte-accurate xref.
-        var pages=rows.Chunk(46).ToArray();
-        var objects=new List<string>{"<< /Type /Catalog /Pages 2 0 R >>",
-            $"<< /Type /Pages /Count {pages.Length} /Kids [{string.Join(" ",Enumerable.Range(0,pages.Length).Select(i=>$"{4+i*2} 0 R"))}] >>",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"};
-        for(var i=0;i<pages.Length;i++)
         {
-            var stream=new StringBuilder("BT /F1 9 Tf 38 800 Td 16 TL\n");
-            foreach(var line in pages[i])stream.Append('(').Append(line.Replace("\\","\\\\").Replace("(","\\(").Replace(")","\\)")).Append(") Tj T*\n");
-            stream.Append($"(Pagina {i+1}/{pages.Length}) Tj ET\n");
-            var body=stream.ToString();
-            objects.Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {5+i*2} 0 R >>");
+            foreach(var value in Wrap($"IVA {Qty(g.Key.TaxRate)}% / RE {Qty(g.Key.SurchargeRate)}% | Base {Money(g.Sum(x=>x.Net))} | IVA {Money(g.Sum(x=>x.Tax))} | RE {Money(g.Sum(x=>x.Surcharge))}",94))
+            {Ensure(14);Text(36,y,value,8);y-=13;}
+        }
+        Ensure(100);
+        Fill(36,y-82,523,92,"0.91 0.92 0.98");
+        Text(47,y-6,$"Base imponible: {Money(d.Net)} EUR",11);
+        Text(47,y-23,$"IVA: {Money(d.Tax)} EUR     Recargo equivalencia: {Money(d.Surcharge)} EUR",10);
+        Text(47,y-53,$"TOTAL DOCUMENTO: {Money(d.Total)} EUR",15,true);
+        y-=100;
+        Ensure(65);Text(36,y,"Conformidad de entrega (si procede):",10,true);y-=40;Rule(y);
+        for(var i=0;i<pages.Count;i++)
+        {
+            page=pages[i];Rule(51);
+            Text(36,38,"No es factura fiscal ni sustituye la facturación correspondiente.",9,true);
+            Text(36,23,$"Página {i+1}/{pages.Count} | {Ref(d)}",8);
+        }
+        var objects=new List<string>{"<< /Type /Catalog /Pages 2 0 R >>",
+            $"<< /Type /Pages /Count {pages.Count} /Kids [{string.Join(" ",Enumerable.Range(0,pages.Count).Select(i=>$"{5+i*2} 0 R"))}] >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>"};
+        var imageId=5+pages.Count*2;
+        for(var i=0;i<pages.Count;i++)
+        {
+            var body=pages[i].ToString();
+            objects.Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> {(logo is null?"":$"/XObject << /Logo {imageId} 0 R >>")} >> /Contents {6+i*2} 0 R >>");
             objects.Add($"<< /Length {Encoding.Latin1.GetByteCount(body)} >>\nstream\n{body}endstream");
         }
+        if(logo is not null)objects.Add($"<< /Type /XObject /Subtype /Image /Width {logo.Width} /Height {logo.Height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {logo.Bytes.Length} >>\nstream\n{Encoding.Latin1.GetString(logo.Bytes)}\nendstream");
         using var buffer=new MemoryStream();
         void Write(string value)=>buffer.Write(Encoding.Latin1.GetBytes(value));
         Write("%PDF-1.4\n%âãÏÓ\n");var offsets=new List<long>{0};

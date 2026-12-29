@@ -80,7 +80,9 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 builder.Services.AddApplication();
-builder.AddInfrastructure(); // Aquí adentro se inyecta PostgreSQL + opciones JWT
+builder.AddInfrastructure();
+if(builder.Configuration.GetValue("Operations:InventoryAlertsEnabled",true))
+    builder.Services.AddHostedService<ClickGest.API.Workers.InventoryAlertWorker>(); // Aquí adentro se inyecta PostgreSQL + opciones JWT
 builder.Services.AddSharedServices();
 
 builder.Services.AddProblemDetails();

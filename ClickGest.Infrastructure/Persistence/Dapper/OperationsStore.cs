@@ -453,6 +453,28 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             if(result.Error is null)await c.ExecuteAsync("DELETE FROM Management.commercial_order_drafts WHERE tenant_id=@TenantId AND actor_id=@Actor AND id=@Id",new {TenantId=tenant,Actor=actor,Id=id},tx);
             return result;
         });
+    public Task<OperationResult> DirectSale(Guid tenant,Guid actor,Guid id,DirectSaleInput input)
+        =>Write(tenant,actor,input.OperationId,"DirectSale",new {id,input},DraftPermissions.Concat(DeliveryPermissions).Concat(CollectionPermissions).Distinct().ToArray(),async(c,tx)=>{
+            if(input.Method is not ("CASH" or "CARD" or "TRANSFER" or "OTHER")||!Optional(input.Reference,150))return Bad("Medio de cobro o referencia no válidos.");
+            var draft=await FindDraft(c,tx,tenant,actor,id);
+            if(draft is null||draft.Version!=input.Version)return Bad("Borrador no disponible o modificado.",409);
+            if(draft.ClientId is not Guid client)return Bad("Selecciona un cliente con datos comerciales completos.");
+            var lines=JsonSerializer.Deserialize<OrderDraftLine[]>(draft.Lines)??[];
+            var reserved=await ReserveOrder(c,tx,tenant,new CreateOrderInput(input.OperationId,client,lines.Select(x=>x.Input).ToArray()));
+            if(reserved.Id is not Guid orderId||reserved.Error is not null)return reserved;
+            await SetOrderState(c,tx,tenant,orderId,"PREPARED");
+            var orderLines=(await c.QueryAsync<OrderLine>(OrderLineFields+" WHERE tenant_id=@TenantId AND order_id=@Id",new {TenantId=tenant,Id=orderId},tx)).ToArray();
+            var delivered=await DeliverCore(c,tx,tenant,actor,orderId,new DeliverInput(input.OperationId,orderLines.Select(l=>new DeliverLineInput(l.Id,l.Quantity)).ToArray()));
+            if(delivered.Id is not Guid documentId||delivered.Error is not null)return delivered;
+            var total=await c.ExecuteScalarAsync<decimal>("SELECT total FROM Management.commercial_documents WHERE tenant_id=@TenantId AND id=@Id",new {TenantId=tenant,Id=documentId},tx);
+            if(total>0)
+                await c.ExecuteAsync("""
+                    INSERT INTO Management.commercial_collections(id,tenant_id,document_id,amount,method,reference,actor_id)
+                    VALUES(@Id,@TenantId,@DocumentId,@Total,@Method,@Reference,@Actor)
+                    """,new {Id=Guid.NewGuid(),TenantId=tenant,DocumentId=documentId,Total=total,input.Method,Reference=input.Reference?.Trim(),Actor=actor},tx);
+            await c.ExecuteAsync("DELETE FROM Management.commercial_order_drafts WHERE tenant_id=@TenantId AND actor_id=@Actor AND id=@Id",new {TenantId=tenant,Actor=actor,Id=id},tx);
+            return Ok(documentId);
+        });
     public Task<OperationResult> CreateOrder(Guid tenant,Guid actor,CreateOrderInput input)=>Write(tenant,actor,input.OperationId,"OrderReserve",input,DraftPermissions,(c,tx)=>ReserveOrder(c,tx,tenant,input));
     private static async Task<OperationResult> ReserveOrder(IDbConnection c,IDbTransaction tx,Guid tenant,CreateOrderInput input)
     {
@@ -541,8 +563,11 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         var id=Guid.NewGuid();
         var net=drafts.Sum(d=>d.Line.Net);var tax=drafts.Sum(d=>d.Line.Tax);var surcharge=drafts.Sum(d=>d.Line.Surcharge);
         await c.ExecuteAsync("""
-            INSERT INTO Management.commercial_documents(id,tenant_id,order_id,original_id,series,year,number,issuer_name,issuer_tax_id,issuer_address,receiver_name,receiver_tax_id,receiver_address,net,tax,surcharge,total)
-            VALUES(@Id,@TenantId,@OrderId,@Original,@Series,@Year,@Number,@IssuerName,@IssuerTaxId,@IssuerAddress,@ReceiverName,@ReceiverTaxId,@ReceiverAddress,@Net,@Tax,@Surcharge,@Total)
+            INSERT INTO Management.commercial_documents(id,tenant_id,order_id,original_id,series,year,number,issuer_name,issuer_tax_id,issuer_address,receiver_name,receiver_tax_id,receiver_address,net,tax,surcharge,total,logo_bytes,logo_width,logo_height)
+            VALUES(@Id,@TenantId,@OrderId,@Original,@Series,@Year,@Number,@IssuerName,@IssuerTaxId,@IssuerAddress,@ReceiverName,@ReceiverTaxId,@ReceiverAddress,@Net,@Tax,@Surcharge,@Total,
+              (SELECT logo_bytes FROM Management.commercial_branding WHERE tenant_id=@TenantId),
+              (SELECT logo_width FROM Management.commercial_branding WHERE tenant_id=@TenantId),
+              (SELECT logo_height FROM Management.commercial_branding WHERE tenant_id=@TenantId))
             """,new {Id=id,TenantId=tenant,OrderId=order,Original=original,Series=series,Year=year,Number=number,names.IssuerName,names.IssuerTaxId,names.IssuerAddress,names.ReceiverName,names.ReceiverTaxId,names.ReceiverAddress,Net=net,Tax=tax,Surcharge=surcharge,Total=net+tax+surcharge},tx);
         foreach(var draft in drafts)
         {
@@ -559,7 +584,9 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         }
         return id;
     }
-    public Task<OperationResult> Deliver(Guid tenant,Guid actor,Guid id,DeliverInput input)=>Write(tenant,actor,input.OperationId,"OrderDeliver",new {id,input},DeliveryPermissions,async(c,tx)=>{
+    public Task<OperationResult> Deliver(Guid tenant,Guid actor,Guid id,DeliverInput input)=>Write(tenant,actor,input.OperationId,"OrderDeliver",new {id,input},DeliveryPermissions,(c,tx)=>DeliverCore(c,tx,tenant,actor,id,input));
+    private static async Task<OperationResult> DeliverCore(IDbConnection c,IDbTransaction tx,Guid tenant,Guid actor,Guid id,DeliverInput input)
+    {
         if(await OrderState(c,tx,tenant,id) is not ("PREPARED" or "PARTIAL"))return Bad("Prepara primero el pedido.",409);
         if(input.Lines is null||input.Lines.Length is <1 or >100||input.Lines.Any(x=>x is null||!Quantity(x.Quantity))||input.Lines.Select(x=>x.LineId).Distinct().Count()!=input.Lines.Length)return Bad("Indica cantidades de entrega válidas y sin duplicados.");
         var names=await PartyNames(c,tx,tenant,id);
@@ -606,7 +633,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         var doc=await InsertDocument(c,tx,tenant,id,null,names,drafts.ToArray());
         var pending=await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.commercial_order_lines WHERE tenant_id=@TenantId AND order_id=@Id AND delivered<quantity)",new {TenantId=tenant,Id=id},tx);
         await SetOrderState(c,tx,tenant,id,pending?"PARTIAL":"DELIVERED");return Ok(doc);
-    });
+    }
     private static async Task<DocumentDetails?> GetDocument(IDbConnection c,IDbTransaction? tx,Guid tenant,Guid id)
     {
         var a=new {TenantId=tenant,Id=id};
@@ -681,6 +708,96 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
              coalesce((SELECT sum(amount) FROM Management.commercial_collections WHERE tenant_id=@TenantId),0) AS Collected,
              coalesce((SELECT sum(total) FROM Management.commercial_documents WHERE tenant_id=@TenantId),0)-coalesce((SELECT sum(amount) FROM Management.commercial_collections WHERE tenant_id=@TenantId),0) AS Pending
             """,new {TenantId=tenant});
+    }
+    public async Task RefreshInventoryAlerts(CancellationToken cancellationToken)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        if(!await c.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT pg_try_advisory_xact_lock(284714025)",transaction:tx,cancellationToken:cancellationToken)))return;
+        var run=Guid.NewGuid();
+        var sql="""
+            WITH active_tenants AS (
+              SELECT t.id FROM Management.tenants t JOIN Management.customers c ON c.id=t.customer_id
+              JOIN Management.subscription_plans p ON p.id=c.plan_id AND p.is_active
+              WHERE t.is_subscription_active AND c.is_active AND
+              ((c.status_id='trialing' AND c.trial_end_date>now()) OR (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now())))
+            ), balances AS (
+              SELECT p.tenant_id,p.id,p.name,
+              coalesce(sum({RESERVABLE}) FILTER (WHERE NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date)
+              AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)),0) AS available
+              FROM Management.products p JOIN active_tenants t ON t.id=p.tenant_id
+              LEFT JOIN Management.inventory_settings s ON s.tenant_id=p.tenant_id AND s.product_id=p.id
+              LEFT JOIN Management.stock_lots l ON l.tenant_id=p.tenant_id AND l.product_id=p.id
+              WHERE p.is_active GROUP BY p.tenant_id,p.id,p.name
+            ), alerts AS (
+              SELECT tenant_id,id AS subject_id,'ZERO_STOCK' AS kind,name AS product_name,NULL::date AS expiry FROM balances WHERE available<=0
+              UNION ALL
+              SELECT l.tenant_id,l.id,CASE WHEN l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date THEN 'EXPIRED' ELSE 'EXPIRING' END,p.name,l.expires_on
+              FROM Management.stock_lots l JOIN active_tenants t ON t.id=l.tenant_id
+              JOIN Management.products p ON p.id=l.product_id AND p.tenant_id=l.tenant_id
+              WHERE p.is_active AND l.on_hand>0 AND l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+30
+            )
+            INSERT INTO Management.inventory_alerts(tenant_id,subject_id,kind,product_name,expiry,scan_id)
+            SELECT tenant_id,subject_id,kind,product_name,expiry,@Run FROM alerts
+            ON CONFLICT(tenant_id,subject_id,kind) DO UPDATE SET scan_id=EXCLUDED.scan_id,product_name=EXCLUDED.product_name,expiry=EXCLUDED.expiry,last_seen=now();
+            DELETE FROM Management.inventory_alerts WHERE scan_id<>@Run;
+            """.Replace("{RESERVABLE}",ReservableSql);
+        await c.ExecuteAsync(new CommandDefinition(sql,new {Run=run},tx,commandTimeout:60,cancellationToken:cancellationToken));
+        tx.Commit();
+    }
+    public async Task<PagedRows<InventoryAlert>> Alerts(Guid tenant,int offset,int size)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);
+        var a=new {TenantId=tenant,Offset=offset,Size=size};
+        var rows=(await c.QueryAsync<InventoryAlert>("""
+            SELECT subject_id AS SubjectId,kind AS Kind,product_name AS ProductName,expiry::timestamp AS Expiry,last_seen AS LastSeen
+            FROM Management.inventory_alerts WHERE tenant_id=@TenantId ORDER BY CASE kind WHEN 'EXPIRED' THEN 0 WHEN 'ZERO_STOCK' THEN 1 ELSE 2 END,product_name,subject_id LIMIT @Size OFFSET @Offset
+            """,a,tx)).ToArray();
+        var total=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.inventory_alerts WHERE tenant_id=@TenantId",a,tx);
+        tx.Commit();return new(rows,total);
+    }
+    public async Task<DocumentLogo?> Logo(Guid tenant,Guid? documentId=null)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return documentId.HasValue
+            ?await c.QuerySingleOrDefaultAsync<DocumentLogo>("SELECT logo_bytes AS Bytes,logo_width AS Width,logo_height AS Height FROM Management.commercial_documents WHERE tenant_id=@TenantId AND id=@Id AND logo_bytes IS NOT NULL",new {TenantId=tenant,Id=documentId})
+            :await c.QuerySingleOrDefaultAsync<DocumentLogo>("SELECT logo_bytes AS Bytes,logo_width AS Width,logo_height AS Height FROM Management.commercial_branding WHERE tenant_id=@TenantId",new {TenantId=tenant});
+    }
+    public Task<OperationResult> SetLogo(Guid tenant,Guid actor,LogoInput input)=>Write(tenant,actor,input.OperationId,"CommercialLogo",input,["tenant.manage"],async(c,tx)=>{
+        if(input.Bytes is null){await c.ExecuteAsync("DELETE FROM Management.commercial_branding WHERE tenant_id=@TenantId",new {TenantId=tenant},tx);return Ok(tenant);}
+        if(DocumentLogo.Parse(input.Bytes) is not { } logo)return Bad("Utiliza una imagen JPEG RGB estándar de hasta 512 KB y 1200 x 1200 px.");
+        await c.ExecuteAsync("""
+            INSERT INTO Management.commercial_branding(tenant_id,logo_bytes,logo_width,logo_height) VALUES(@TenantId,@Bytes,@Width,@Height)
+            ON CONFLICT(tenant_id) DO UPDATE SET logo_bytes=EXCLUDED.logo_bytes,logo_width=EXCLUDED.logo_width,logo_height=EXCLUDED.logo_height
+            """,new {TenantId=tenant,logo.Bytes,logo.Width,logo.Height},tx);
+        return Ok(tenant);
+    });
+    public async Task<SalesDashboard> Dashboard(Guid tenant,DateOnly from,DateOnly to)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);
+        var a=new {TenantId=tenant,From=from.ToDateTime(TimeOnly.MinValue),Until=to.AddDays(1).ToDateTime(TimeOnly.MinValue),Monthly=to.DayNumber-from.DayNumber>31};
+        var points=(await c.QueryAsync<SalesPoint>("""
+            WITH sales AS (
+              SELECT date_trunc(CASE WHEN @Monthly THEN 'month' ELSE 'day' END,issued_at AT TIME ZONE 'Europe/Madrid') AS period,
+                sum(net) AS net,sum(total) AS total,count(*) FILTER (WHERE original_id IS NULL)::int AS deliveries
+              FROM Management.commercial_documents WHERE tenant_id=@TenantId
+                AND issued_at>=CAST(@From AS timestamp) AT TIME ZONE 'Europe/Madrid' AND issued_at<CAST(@Until AS timestamp) AT TIME ZONE 'Europe/Madrid' GROUP BY 1
+            ), payments AS (
+              SELECT date_trunc(CASE WHEN @Monthly THEN 'month' ELSE 'day' END,collected_at AT TIME ZONE 'Europe/Madrid') AS period,
+                sum(amount) AS collected
+              FROM Management.commercial_collections WHERE tenant_id=@TenantId
+                AND collected_at>=CAST(@From AS timestamp) AT TIME ZONE 'Europe/Madrid' AND collected_at<CAST(@Until AS timestamp) AT TIME ZONE 'Europe/Madrid' GROUP BY 1
+            )
+            SELECT coalesce(s.period,p.period) AS Period,coalesce(s.net,0) AS Net,coalesce(s.total,0) AS Total,coalesce(p.collected,0) AS Collected,
+              coalesce(s.deliveries,0) AS Deliveries FROM sales s FULL JOIN payments p ON p.period=s.period ORDER BY 1
+            """,a,tx)).ToArray();
+        var top=(await c.QueryAsync<SalesRanking>("""
+            SELECT l.product_name AS Name,sum(l.net) AS Net
+            FROM Management.commercial_document_lines l JOIN Management.commercial_documents d ON d.tenant_id=l.tenant_id AND d.id=l.document_id
+            WHERE d.tenant_id=@TenantId AND d.issued_at>=CAST(@From AS timestamp) AT TIME ZONE 'Europe/Madrid' AND d.issued_at<CAST(@Until AS timestamp) AT TIME ZONE 'Europe/Madrid'
+            GROUP BY l.product_name ORDER BY sum(l.net) DESC,l.product_name LIMIT 5
+            """,a,tx)).ToArray();
+        tx.Commit();return new(points,top);
     }
     public async Task<ReportData?> Report(Guid tenant,DateOnly from,DateOnly to,string status)
     {
