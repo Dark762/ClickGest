@@ -738,10 +738,6 @@
                             @foreach(var p in paymentStatus.Payments){<tr @key="p.Id"><td data-label="Fecha">@BusinessTime.Format(p.CollectedAt)</td><td data-label="Medio">@PaymentLabel(p.Method)</td><td data-label="Referencia">@p.Reference</td><td data-label="Importe">@Euros(p.Amount)</td></tr>}
                         </tbody></table></div>
                         @Pagination(paymentGrid,paymentStatus.TotalPayments)
-                    </section>
-                }
-            }
-        }
                                         }
                                     }
                                     else{<MudAlert Severity="Severity.Warning">No se pudo consultar el saldo. Actualiza el documento antes de registrar un cobro.</MudAlert>}
@@ -1266,7 +1262,7 @@
             {
                 if(delivered)
                 {
-                    var result=await r.Content.ReadFromJsonAsync<OperationResult>();
+                    var result=await r.Content.ReadFromJsonAsync<ConfirmedDocument>();
                     if(result?.Id is not Guid id||id==Guid.Empty)throw new InvalidOperationException("Identificador de albarán no disponible.");
                     if(CanOpenDocument){documentMode="complete";documentTab="summary";await LoadDocumentCore(id);}
                 }
@@ -1301,6 +1297,7 @@
                 "Reintenta la misma operación cuando recuperes la conexión. Se conserva su identificador para evitar duplicados.");
     }
     private sealed record Problem(string? Title);
+    private sealed record ConfirmedDocument(Guid? Id);
     private Guid? FormatId=>presentationId==Guid.Empty?null:presentationId;
     private void ResetReceiptEditor()
     {
