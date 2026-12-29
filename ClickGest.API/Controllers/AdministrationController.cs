@@ -18,8 +18,22 @@ public sealed class TenantAdministrationController(ITenantContext tenant, IAdmin
     private bool Manager => Owner || tenant.RoleName == "CG:Administrator";
     [HttpGet("members"), Authorize(Policy = PermissionCodes.UsersRead)]
     public async Task<IActionResult> Members() => Ok(await store.GetMembersAsync(tenant.TenantId));
+
+    [HttpGet("members/page"), Authorize(Policy = PermissionCodes.UsersRead)]
+    public async Task<IActionResult> MembersPage([FromQuery] int offset = 0, [FromQuery] int limit = 25, [FromQuery] string? search = null)
+    {
+        if(offset<0 || limit<1 || limit>100 || (search?.Length??0)>200) return BadRequest();
+        return Ok(await store.GetMembersPageAsync(tenant.TenantId,offset,limit,search??""));
+    }
     [HttpGet("invitations"), Authorize(Policy = PermissionCodes.UsersRead)]
     public async Task<IActionResult> Invitations() => Ok(await store.GetInvitationsAsync(tenant.TenantId));
+
+    [HttpGet("invitations/page"), Authorize(Policy = PermissionCodes.UsersRead)]
+    public async Task<IActionResult> InvitationsPage([FromQuery] int offset = 0, [FromQuery] int limit = 25)
+    {
+        if(offset<0 || limit<1 || limit>100) return BadRequest();
+        return Ok(await store.GetInvitationsPageAsync(tenant.TenantId,offset,limit));
+    }
     [HttpGet("role-catalog"), Authorize(Policy = PermissionCodes.RolesRead)]
     public async Task<IActionResult> Roles() => Ok(await store.GetRoleCatalogAsync(tenant.TenantId, tenant.Permissions.Contains(PermissionCodes.UsersRead)));
 
@@ -253,6 +267,13 @@ public sealed class PlatformAdministrationController(ITenantContext tenant, IAdm
 
     [HttpGet("subscription-requests")]
     public async Task<IActionResult> SubscriptionRequests() => Ok(await store.GetPlanRequestsAsync(tenant.UserId));
+
+    [HttpGet("subscription-requests/page")]
+    public async Task<IActionResult> SubscriptionRequestsPage([FromQuery] int offset = 0, [FromQuery] int limit = 25)
+    {
+        if(offset<0 || limit<1 || limit>100) return BadRequest();
+        return Ok(await store.GetPlanRequestsPageAsync(tenant.UserId,offset,limit));
+    }
     [HttpPut("subscription-requests/{id:guid}")]
     public async Task<IActionResult> ResolveSubscription(Guid id, ResolvePlanChange request)
     {
@@ -270,6 +291,13 @@ public sealed class PlatformAdministrationController(ITenantContext tenant, IAdm
     }
     [HttpGet("customers")]
     public async Task<IActionResult> Customers([FromQuery] int offset = 0) => Ok(await store.GetCustomersAsync(tenant.UserId, offset));
+
+    [HttpGet("customers/page")]
+    public async Task<IActionResult> CustomersPage([FromQuery] int offset = 0, [FromQuery] int limit = 25, [FromQuery] string? search = null, [FromQuery] string access = "all", [FromQuery] string status = "all")
+    {
+        if(offset<0 || limit<1 || limit>100 || (search?.Length??0)>200 || access is not ("all" or "active" or "suspended") || status is not ("all" or "trialing" or "active" or "past_due" or "unpaid" or "canceled")) return BadRequest();
+        return Ok(await store.GetCustomersPageAsync(tenant.UserId,offset,limit,search??"",access,status));
+    }
     [HttpGet("plans")]
     public async Task<IActionResult> Plans() => Ok(await store.GetPlansAsync(tenant.UserId));
     [HttpPut("customers/{id:guid}/subscription")]

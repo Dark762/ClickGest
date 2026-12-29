@@ -118,15 +118,17 @@
                 {
                     <p class="cg-catalog-muted">Consulta temporal de hasta 250 categorías.</p>
                     <div class="cg-catalog-table"><table><thead><tr><th>Categoría</th><th>Estado</th></tr></thead><tbody>
-                    @foreach(var c in cached.Page.Categories){<tr><td>@c.Name</td><td>@(c.IsActive?"Activa":"Archivada")</td></tr>}
+                    @foreach(var c in cached.Page.Categories.Skip(cachedCategoryOffset).Take(cachedCategorySize)){<tr><td>@c.Name</td><td>@(c.IsActive?"Activa":"Archivada")</td></tr>}
                     </tbody></table></div>
+                    <GridPaginator Label="Paginación de categorías sin conexión" Total="@cached.Page.Categories.Length" Offset="@cachedCategoryOffset" PageSize="@cachedCategorySize" Disabled="@busy" PageChanged="@(n => cachedCategoryOffset = n)" PageSizeChanged="@(n => { cachedCategorySize = n; cachedCategoryOffset = 0; })" />
                 }
                 else
                 {
                     <p class="cg-catalog-muted">Hasta 25 productos de la última página consultada. Los precios pueden haber cambiado.</p>
                     <div class="cg-catalog-table"><table><thead><tr><th>Producto / SKU</th><th>Categoría</th><th>Unidad</th><th>Precio sin impuestos</th><th>Impuesto</th><th>Estado</th></tr></thead><tbody>
-                    @foreach(var row in cached.Page.Products){<tr><td><strong>@row.Name</strong><small>@row.Sku</small></td><td>@row.CategoryName</td><td>@UnitLabel(row.UnitCode)</td><td>@row.BasePrice.ToString("N2") €</td><td>@(row.TaxPercentage is decimal rate?$"{rate:0.##}%":"Pendiente")</td><td>@(row.IsActive?"Activo":"Archivado")</td></tr>}
+                    @foreach(var row in cached.Page.Products.Skip(cachedProductOffset).Take(cachedProductSize)){<tr><td><strong>@row.Name</strong><small>@row.Sku</small></td><td>@row.CategoryName</td><td>@UnitLabel(row.UnitCode)</td><td>@row.BasePrice.ToString("N2") €</td><td>@(row.TaxPercentage is decimal rate?$"{rate:0.##}%":"Pendiente")</td><td>@(row.IsActive?"Activo":"Archivado")</td></tr>}
                     </tbody></table></div>
+                    <GridPaginator Label="Paginación de productos sin conexión" Total="@cached.Page.Products.Length" Offset="@cachedProductOffset" PageSize="@cachedProductSize" Disabled="@busy" PageChanged="@(n => cachedProductOffset = n)" PageSizeChanged="@(n => { cachedProductSize = n; cachedProductOffset = 0; })" />
                 }
             }
             else if (data is null && !busy)
@@ -176,6 +178,8 @@
 </main>
 
 @code {
+    private int cachedProductOffset, cachedProductSize=25;
+    private int cachedCategoryOffset, cachedCategorySize=25;
     private sealed record CategoryRow(Guid Id,string Name,bool IsActive,long Version);
     private sealed record ProductRow(Guid Id,string Name,string? Sku,Guid? CategoryId,string? CategoryName,string? UnitCode,decimal BasePrice,decimal? TaxPercentage,bool IsActive,long Version);
     private sealed record CatalogPage(ProductRow[] Products,CategoryRow[] Categories,int Total,int Used,int? Limit);
@@ -300,7 +304,7 @@
     private async Task Reload()
     {
         if(busy||!CanRead||!SameIdentity)return;
-        busy=true;error=null;data=null;offlineView=null;CloseEditor();await ClearWebSnapshot();
+        busy=true;error=null;data=null;offlineView=null;cachedCategoryOffset=cachedProductOffset=0;CloseEditor();await ClearWebSnapshot();
         try
         {
             var result=await FetchPage();

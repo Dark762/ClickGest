@@ -1,4 +1,5 @@
 @page "/admin/team"
+@using App.Shared.Components
 @layout WorkspaceLayout
 @using System.Net.Http.Json
 @attribute [Authorize]
@@ -55,7 +56,7 @@
                 @if (CanReadUsers)
                 {
                 <button type="button" class="@TabClass("users")" aria-pressed="@(tab == "users" ? "true" : "false")" disabled="@(busy || loading)" @onclick='() => SelectTab("users")'>
-                    <MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Small" /> Usuarios <span>@members.Length</span>
+                    <MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Small" /> Usuarios <span>@memberOverall</span>
                 </button>
                 }
                 @if (CanReadRoles || CanManageRoles)
@@ -68,7 +69,7 @@
                 {
                 <button type="button" class="@TabClass("invitations")" aria-pressed="@(tab == "invitations" ? "true" : "false")" disabled="@(busy || loading)" @onclick='() => SelectTab("invitations")'>
                     <MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Small" /> Invitaciones
-                    <span title="Invitaciones pendientes">@invitations.Count(i => i.Status == "PENDING")</span>
+                    <span title="Invitaciones pendientes">@pendingInvitations</span>
                 </button>
                 }
             </div>
@@ -79,7 +80,7 @@
                     <div class="cg-team-panel-head">
                         <div>
                             <h2 id="team-users-heading">Miembros del equipo</h2>
-                            <p>@members.Length usuarios mostrados</p><p><a href="/settings/companies">Gestionar propiedad de la empresa</a></p>
+                            <p>@memberTotal usuarios encontrados</p><p><a href="/settings/companies">Gestionar propiedad de la empresa</a></p>
                         </div>
                         @if (CanManageUsers)
                         {
@@ -89,8 +90,9 @@
                     <div class="cg-team-toolbar">
                         <label class="cg-team-search">
                             <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
-                            <input type="search" aria-label="Buscar usuarios" placeholder="Buscar por nombre, correo o rol" @bind="search" @bind:event="oninput" />
+                            <input type="search" aria-label="Buscar usuarios" placeholder="Buscar por nombre, correo o rol" maxlength="200" @bind="search" @bind:event="oninput" />
                         </label>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy || loading)" OnClick="SearchMembers">Buscar</MudButton>
                         <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy || loading)" OnClick="Refresh">Actualizar</MudButton>
                     </div>
                     @if (editingMember is not null)
@@ -128,9 +130,9 @@
                             </div>
                         </div>
                     }
-                    @if (FilteredMembers.Length == 0)
+                    @if (members.Length == 0)
                     {
-                        <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" /><h3>@(members.Length == 0 ? "Aún no hay miembros" : "No se encontraron usuarios")</h3><p>@(members.Length == 0 ? "Los miembros de tu empresa aparecerán aquí." : "Prueba con otro término de búsqueda.")</p></div>
+                        <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" /><h3>@(memberOverall == 0 ? "Aún no hay miembros" : "No se encontraron usuarios")</h3><p>@(memberOverall == 0 ? "Los miembros de tu empresa aparecerán aquí." : "Prueba con otro término de búsqueda.")</p></div>
                     }
                     else
                     {
@@ -138,7 +140,7 @@
                             <table class="cg-team-table" role="table">
                                 <thead><tr><th scope="col">Usuario</th><th scope="col">Correo electrónico</th><th scope="col">Rol</th><th scope="col">Acciones</th></tr></thead>
                                 <tbody>
-                                    @foreach (var member in FilteredMembers)
+                                    @foreach (var member in members)
                                     {
                                         <tr @key="member.UserId">
                                             <td data-label="Usuario">
@@ -169,6 +171,7 @@
                                 </tbody>
                             </table>
                         </div>
+                        <GridPaginator Label="Paginación de usuarios" Total="@memberTotal" Offset="@memberOffset" PageSize="@memberSize" Disabled="@(busy || loading || !fresh)" PageChanged="GoMembers" PageSizeChanged="ResizeMembers" />
                     }
                 </section>
             }
@@ -363,17 +366,7 @@
                                     </table>
                                 </div>
                             }
-                            <div class="cg-team-role-pagination">
-                                <span class="cg-team-muted" role="status">@(filteredRoles.Length == 0 ? "0 resultados" : $"Mostrando {(page - 1) * RolePageSize + 1}–{Math.Min(page * RolePageSize, filteredRoles.Length)} de {filteredRoles.Length} roles")</span>
-                                @if (pageCount > 1)
-                                {
-                                    <div class="cg-team-role-page-controls" aria-label="Paginación">
-                                        <MudButton Size="Size.Small" Color="Color.Primary" Disabled="@(page <= 1)" OnClick="@(() => rolePage = page - 1)">Anterior</MudButton>
-                                        <span>Página @(page) de @pageCount</span>
-                                        <MudButton Size="Size.Small" Color="Color.Primary" Disabled="@(page >= pageCount)" OnClick="@(() => rolePage = page + 1)">Siguiente</MudButton>
-                                    </div>
-                                }
-                            </div>
+                            <GridPaginator Label="Paginación de roles personalizados" Total="@filteredRoles.Length" Offset="@((page-1)*RolePageSize)" PageSize="@RolePageSize" Disabled="@(busy || loading)" PageChanged="@(n => rolePage = n / RolePageSize + 1)" PageSizeChanged="@(n => { RolePageSize = n; rolePage = 1; })" />
                         }
                     </section>
                     <MudDialog @bind-Visible="customRoleDetailsDialog" Options="@roleDialogOptions">
@@ -426,7 +419,7 @@
             {
                 <div class="cg-team-split cg-team-invite-split">
                     <section class="cg-team-panel" aria-labelledby="team-invitations-heading">
-                        <div class="cg-team-panel-head"><div><h2 id="team-invitations-heading">Invitaciones enviadas</h2><p>@invitations.Length registros mostrados</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Large" /></span></div>
+                        <div class="cg-team-panel-head"><div><h2 id="team-invitations-heading">Invitaciones enviadas</h2><p>@invitationTotal registros</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Large" /></span></div>
                         @if (cancellingInvitation is not null)
                         {
                             <div class="cg-team-confirm" role="group" aria-label="Confirmar cancelación">
@@ -463,6 +456,7 @@
                                     </tbody>
                                 </table>
                             </div>
+                            <GridPaginator Label="Paginación de invitaciones" Total="@invitationTotal" Offset="@invitationOffset" PageSize="@invitationSize" Disabled="@(busy || loading || !fresh)" PageChanged="GoInvitations" PageSizeChanged="ResizeInvitations" />
                         }
                     </section>
                     @if (CanManageUsers)
@@ -561,7 +555,7 @@
         if (enabled && assignmentExtras.Count < 20 && AdditionalOptions.Any(r => r.Id == id)) assignmentExtras.Add(id);
         else if (!enabled) assignmentExtras.Remove(id);
     }
-    private const int RolePageSize = 12;
+    private int RolePageSize = 25;
     private int rolePage = 1;
     private bool roleTableView, customRoleDetailsDialog;
     private Guid? customViewRoleId;
@@ -635,10 +629,16 @@
     private bool ValidInvitation => inviteRoleId.HasValue && AssignableRoles.Any(r => r.Id == inviteRoleId.Value)
         && !string.IsNullOrWhiteSpace(email) && email.Trim().Length <= 150
         && new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email.Trim());
-    private Member[] FilteredMembers => string.IsNullOrWhiteSpace(search) ? members : members.Where(m =>
-        (m.FullName ?? "").Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) ||
-        (m.Email ?? "").Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) ||
-        RoleLabel(m.RoleName).Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+    private sealed record AdminPage<T>(T[] Rows,int Total,int Overall);
+    private int memberOffset, memberSize=25, memberTotal, memberOverall, invitationOffset, invitationSize=25, invitationTotal, pendingInvitations;
+    private string appliedSearch="";
+    private Task SearchMembers(){appliedSearch=search.Trim();memberOffset=0;ClearMemberAction();return Load();}
+    private Task GoMembers(int next){memberOffset=next;ClearMemberAction();return Load();}
+    private Task ResizeMembers(int size){memberSize=size;return GoMembers(0);}
+    private Task GoInvitations(int next){invitationOffset=next;cancellingInvitation=null;return Load();}
+    private Task ResizeInvitations(int size){invitationSize=size;return GoInvitations(0);}
+    private static int FitOffset(int offset,int size,int total)=>total==0?0:Math.Min(offset,(total-1)/size*size);
+
 
     protected override async Task OnInitializedAsync() { if (!CanReadUsers && CanReadRoles) tab = "roles"; await Load(); }
 
@@ -782,11 +782,15 @@
         error = invitationWarning = null;
         try
         {
-            var nextMembers = CanReadUsers ? await Session.GetAsync<Member[]>("api/tenant/admin/members") : Array.Empty<Member>();
-            var nextInvitations = CanReadUsers ? await Session.GetAsync<Invitation[]>("api/tenant/admin/invitations") : Array.Empty<Invitation>();
+            var nextMembers = CanReadUsers ? await Session.GetAsync<AdminPage<Member>>($"api/tenant/admin/members/page?offset={memberOffset}&limit={memberSize}&search={Uri.EscapeDataString(appliedSearch)}") : new AdminPage<Member>([],0,0);
+            var nextInvitations = CanReadUsers ? await Session.GetAsync<AdminPage<Invitation>>($"api/tenant/admin/invitations/page?offset={invitationOffset}&limit={invitationSize}") : new AdminPage<Invitation>([],0,0);
+            var fittedMembers=FitOffset(memberOffset,memberSize,nextMembers.Total);
+            var fittedInvitations=FitOffset(invitationOffset,invitationSize,nextInvitations.Total);
+            if(CanReadUsers && fittedMembers!=memberOffset){memberOffset=fittedMembers;nextMembers=await Session.GetAsync<AdminPage<Member>>($"api/tenant/admin/members/page?offset={memberOffset}&limit={memberSize}&search={Uri.EscapeDataString(appliedSearch)}");}
+            if(CanReadUsers && fittedInvitations!=invitationOffset){invitationOffset=fittedInvitations;nextInvitations=await Session.GetAsync<AdminPage<Invitation>>($"api/tenant/admin/invitations/page?offset={invitationOffset}&limit={invitationSize}");}
             var catalog = CanReadRoles ? await Session.GetAsync<Catalog>("api/tenant/admin/role-catalog") : new Catalog([], [], []);
-            members = nextMembers;
-            invitations = nextInvitations;
+            members = nextMembers.Rows;memberTotal=nextMembers.Total;memberOverall=nextMembers.Overall;
+            invitations = nextInvitations.Rows;invitationTotal=nextInvitations.Total;pendingInvitations=nextInvitations.Overall;
             roles = catalog.Roles;
             rolePage = Math.Clamp(rolePage, 1, Math.Max(1, (FilteredCustomRoles.Length + RolePageSize - 1) / RolePageSize));
             permissionOptions = catalog.Permissions;
