@@ -1498,8 +1498,8 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(6.14m,payment.Pending);
         var withCollections=(await owner.GetFromJsonAsync<Ops.DocumentPage>(root+"/documents/with-collections?pageSize=1"))!;
         Assert.Equal(doc,Assert.Single(withCollections.Rows).Id);
-        var summary=Assert.Single(withCollections.Collections!);
-        Assert.Equal(doc,summary.DocumentId);Assert.Equal(5m,summary.Collected);Assert.Equal(6.14m,summary.Pending);Assert.False(summary.Returned);
+        var collectionSummary=Assert.Single(withCollections.Collections!);
+        Assert.Equal(doc,collectionSummary.DocumentId);Assert.Equal(5m,collectionSummary.Collected);Assert.Equal(6.14m,collectionSummary.Pending);Assert.False(collectionSummary.Returned);
         var plainDocuments=(await owner.GetFromJsonAsync<Ops.DocumentPage>(root+"/documents?pageSize=1"))!;
         Assert.Null(plainDocuments.Collections);
         var otherDocuments=(await other.GetFromJsonAsync<Ops.DocumentPage>(root+"/documents/with-collections"))!;
