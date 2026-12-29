@@ -1357,6 +1357,11 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
             return (await response.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
         }
         var product=await Post(owner,"/api/tenant/catalog/products",new {Name="Agua",Sku="OPS-1",UnitCode="unit",BasePrice=2.50m,TaxPercentage=10m},HttpStatusCode.Created);
+        var lookup=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OperationOptions>(root+"/order-options?search=ops-1"))!;
+        var found=Assert.Single(lookup.Products);Assert.Equal(product,found.Id);Assert.Equal("OPS-1",found.Sku);Assert.Equal("Agua",found.Name);Assert.False(lookup.HasMoreProducts);
+        Assert.Equal(product,Assert.Single((await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OperationOptions>(root+"/order-options?search=agua"))!.Products).Id);
+        Assert.Empty((await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.OperationOptions>(root+"/order-options?search=ops-1&offset=100"))!.Products);
+        Assert.Empty((await other.GetFromJsonAsync<ClickGest.Application.Features.Operations.OperationOptions>(root+"/order-options?search=ops-1"))!.Products);
         var supplier=await Post(owner,"/api/tenant/parties/suppliers",new {Name="Proveedor Ops",TaxId="SUP1"},HttpStatusCode.Created);
         var client=await Post(owner,"/api/tenant/parties/clients",new {Name="Cliente Ops",TaxId="CLI1",Address="Calle Cliente 2"},HttpStatusCode.Created);
         await Post(owner,root+"/inventory/settings",new {OperationId=Guid.NewGuid(),ProductId=product,RequiresLot=true,RequiresExpiry=true});

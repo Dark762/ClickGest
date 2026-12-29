@@ -189,11 +189,13 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         var a=new {TenantId=tenant,Search=search,Offset=offset};
         var products=(await c.QueryAsync<OperationProduct>("""
             SELECT p.id AS Id,p.name AS Name,p.unit_code AS UnitCode,p.base_price AS Price,p.tax_percentage AS TaxRate,
-                coalesce(s.requires_lot,false) AS RequiresLot,coalesce(s.requires_expiry,false) AS RequiresExpiry
+                coalesce(s.requires_lot,false) AS RequiresLot,coalesce(s.requires_expiry,false) AS RequiresExpiry,p.sku AS Sku
             FROM Management.products p LEFT JOIN Management.inventory_settings s ON s.tenant_id=p.tenant_id AND s.product_id=p.id
             WHERE p.tenant_id=@TenantId AND p.is_active AND p.unit_code IS NOT NULL AND (@Search='' OR strpos(lower(p.name),lower(@Search))>0 OR strpos(lower(coalesce(p.sku,'')),lower(@Search))>0)
-            ORDER BY p.name,p.id LIMIT 100 OFFSET @Offset
+            ORDER BY p.name,p.id LIMIT 101 OFFSET @Offset
             """,a)).ToArray();
+        var hasMore=products.Length>100;
+        if(hasMore)products=products[..100];
         var formats=(await c.QueryAsync<OperationPresentation>("""
             SELECT id AS Id,product_id AS ProductId,name AS Name,base_quantity AS Factor,price AS Price FROM Management.product_presentations
             WHERE tenant_id=@TenantId AND product_id=ANY(@Ids) AND is_active ORDER BY name,id
@@ -201,7 +203,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         var parties=(await c.QueryAsync<OperationOption>(suppliers?
             "SELECT id AS Id,company_name AS Name FROM Management.suppliers WHERE tenant_id=@TenantId AND is_active ORDER BY company_name,id LIMIT 1000":
             "SELECT id AS Id,full_name AS Name FROM Management.business_clients WHERE tenant_id=@TenantId AND is_active ORDER BY full_name,id LIMIT 1000",a)).ToArray();
-        return new(products,formats,parties);
+        return new(products,formats,parties,hasMore);
     }
     public Task<OperationResult> Configure(Guid tenant,Guid actor,StockSettingsInput input)=>Write(tenant,actor,input.OperationId,"InventorySettings",input,InventoryPermissions,async(c,tx)=>{
         var item=await FindItem(c,tx,tenant,input.ProductId);

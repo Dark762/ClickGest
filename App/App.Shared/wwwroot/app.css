@@ -1505,3 +1505,10 @@ html, body { margin:0; background:var(--cg-bg); color:var(--cg-text); font-famil
 .cg-order-dialog-primary{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px}
 @media(max-width:1250px){.cg-order-builder{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:650px){.cg-order-fields{grid-template-columns:minmax(0,1fr)}.cg-order-cart{padding:12px}.cg-order-dialog-actions,.cg-order-dialog-primary{display:grid;grid-template-columns:minmax(0,1fr);width:100%}.cg-order-dialog-primary .mud-button,.cg-order-dialog-actions>.mud-button{width:100%}.cg-order-detail-table .cg-order-delivery-field{min-width:0;width:100%}.cg-order-detail-table .cg-order-delivery-field input{max-width:none}}
+
+/* Search fields inside shared operational selectors: reserve space for the leading icon. */
+.cg-operations .cg-supplier-search input[type=search]{padding-inline-start:36px;min-height:44px;box-sizing:border-box}
+.cg-operation-product-option .cg-product-picker-price{flex:none;text-align:right;font-weight:650;font-size:13px;white-space:nowrap}
+.cg-operation-product-option .cg-product-picker-price small{display:block;font-weight:400}
+.cg-operation-product-trigger .cg-product-picker-selected{display:grid;gap:2px;min-width:0}
+.cg-operation-product-trigger .cg-product-picker-selected small{color:var(--cg-muted);font-size:11px}
