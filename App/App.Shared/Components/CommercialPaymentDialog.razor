@@ -1,17 +1,19 @@
 @namespace App.Shared.Components
 @using App.Shared.Models.Operations
 
-<MudDialog Visible="true" VisibleChanged="VisibilityChanged" Options="@Options">
-    <TitleContent><div class="cg-payment-heading"><MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Color="Color.Primary" Size="Size.Large" /><div><h2>Registrar cobro</h2><small>@DocumentReference · @Document.ReceiverName</small></div></div></TitleContent>
+<MudDialog Visible="@Visible" Options="@Options">
+    <TitleContent>@if(Visible&&Document is { } doc&&Status is not null){<div class="cg-payment-heading"><MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Color="Color.Primary" Size="Size.Large" /><div><h2>Registrar cobro</h2><small>@DocumentReference · @doc.ReceiverName</small></div></div>}</TitleContent>
     <DialogContent>
+        @if(Visible&&Document is { } doc&&Status is { } status)
+        {
         <div class="cg-payment-dialog">
             @if(Busy){<MudProgressLinear Indeterminate="true" />}
             <div class="cg-payment-metrics">
-                <div><small>Total documento</small><strong>@Money(Document.Total)</strong></div>
-                <div><small>Ya cobrado</small><strong>@Money(Status.Collected)</strong></div>
-                <div><small>Pendiente de cobro</small><strong>@Money(Status.Pending)</strong></div>
+                <div><small>Total documento</small><strong>@Money(doc.Total)</strong></div>
+                <div><small>Ya cobrado</small><strong>@Money(status.Collected)</strong></div>
+                <div><small>Pendiente de cobro</small><strong>@Money(status.Pending)</strong></div>
             </div>
-            @if(Status.Returned||Status.Pending<=0)
+            @if(status.Returned||status.Pending<=0)
             {<MudAlert Severity="Severity.Info">Este documento no admite más cobros.</MudAlert>}
             else
             {
@@ -23,23 +25,25 @@
                     }
                 </div>
                 <label class="cg-payment-label" for="cg-payment-amount">Importe recibido (€)</label>
-                <input id="cg-payment-amount" type="number" step="0.01" min="0.01" max="@Status.Pending.ToString(System.Globalization.CultureInfo.InvariantCulture)" value="@amountText" @oninput="e=>amountText=e.Value?.ToString()??string.Empty" disabled="@Busy" />
-                <div class="cg-payment-shortcuts"><MudButton Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Disabled="@Busy" OnClick="()=>SetAmount(Status.Pending)">Importe completo</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Disabled="@(Busy||Status.Pending<0.02m)" OnClick="()=>SetAmount(decimal.Round(Status.Pending/2,2,MidpointRounding.ToZero))">50 % del pendiente</MudButton></div>
+                <input id="cg-payment-amount" type="number" step="0.01" min="0.01" max="@status.Pending.ToString(System.Globalization.CultureInfo.InvariantCulture)" value="@amountText" @oninput="e=>amountText=e.Value?.ToString()??string.Empty" disabled="@Busy" />
+                <div class="cg-payment-shortcuts"><MudButton Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Disabled="@Busy" OnClick="()=>SetAmount(status.Pending)">Importe completo</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Disabled="@(Busy||status.Pending<0.02m)" OnClick="()=>SetAmount(decimal.Round(status.Pending/2,2,MidpointRounding.ToZero))">50 % del pendiente</MudButton></div>
                 @if(!ValidAmount){<small class="cg-payment-error" role="status">Introduce un importe mayor que cero, con hasta dos decimales, sin superar el saldo pendiente.</small>}
                 <label class="cg-payment-label" for="cg-payment-reference">Referencia (opcional)</label>
                 <input id="cg-payment-reference" placeholder="Referencia u observaciones del cobro" maxlength="150" @bind="reference" @bind:event="oninput" disabled="@Busy" />
                 @if(method=="OTHER"){<small>Para Bizum u otro medio no clasificado, indica el medio y la referencia. No se realiza una conexión bancaria.</small>}
-                <div class="cg-payment-balance"><div><small>Saldo restante si confirmas</small><strong>@(ValidAmount?Money(Status.Pending-Amount!.Value):"—")</strong></div>@if(ValidAmount){<span class="cg-payment-state">@(Amount==Status.Pending?"Cobro completo":"Cobro parcial")</span>}</div>
+                <div class="cg-payment-balance"><div><small>Saldo restante si confirmas</small><strong>@(ValidAmount?Money(status.Pending-Amount!.Value):"—")</strong></div>@if(ValidAmount){<span class="cg-payment-state">@(Amount==status.Pending?"Cobro completo":"Cobro parcial")</span>}</div>
                 <small>Registra únicamente importes que ya hayas recibido. Esta acción no realiza un cargo ni emite un documento fiscal.</small>
             }
         </div>
+    }
     </DialogContent>
-    <DialogActions><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Busy" OnClick="Close">Volver</MudButton><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Check" Disabled="@(!CanSubmit)" OnClick="Submit">Confirmar cobro</MudButton></DialogActions>
+    <DialogActions>@if(Visible&&Document is not null&&Status is not null){<MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Busy" OnClick="Close">Volver</MudButton><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Check" Disabled="@(!CanSubmit)" OnClick="Submit">Confirmar cobro</MudButton>}</DialogActions>
 </MudDialog>
 
 @code {
-    [Parameter,EditorRequired] public DocumentRow Document {get;set;}=default!;
-    [Parameter,EditorRequired] public CollectionStatus Status {get;set;}=default!;
+    [Parameter] public bool Visible {get;set;}
+    [Parameter] public DocumentRow? Document {get;set;}
+    [Parameter] public CollectionStatus? Status {get;set;}
     [Parameter] public bool Busy {get;set;}
     [Parameter] public EventCallback<CollectionInput> OnConfirm {get;set;}
     [Parameter] public EventCallback OnClose {get;set;}
@@ -50,13 +54,16 @@
     private string method="CASH",reference="",amountText="";
     private Guid initialized;
     private decimal? Amount=>decimal.TryParse(amountText,System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var amount)?amount:null;
-    private bool ValidAmount=>Amount is decimal a&&a>0&&a<=Status.Pending&&decimal.Round(a,2)==a;
-    private bool CanSubmit=>!Busy&&!Status.Returned&&ValidAmount&&reference.Length<=150;
-    private string DocumentReference=>$"{Document.Series}-{Document.Year}-{Document.Number:D6}";
+    private bool ValidAmount=>Status is { } status&&Amount is decimal a&&a>0&&a<=status.Pending&&decimal.Round(a,2)==a;
+    private bool CanSubmit=>Visible&&!Busy&&Document is not null&&Status is { Returned:false }&&ValidAmount&&reference.Length<=150;
+    private string DocumentReference=>Document is { } doc?$"{doc.Series}-{doc.Year}-{doc.Number:D6}":"";
     private static string Money(decimal amount)=>amount.ToString("N2")+" €";
-    protected override void OnParametersSet(){if(initialized!=Document.Id){initialized=Document.Id;method="CASH";reference="";SetAmount(Status.Pending);}}
+    protected override void OnParametersSet()
+    {
+        if(!Visible||Document is not { } doc||Status is not { } status){initialized=Guid.Empty;method="CASH";reference=amountText="";return;}
+        if(initialized!=doc.Id){initialized=doc.Id;method="CASH";reference="";SetAmount(status.Pending);}
+    }
     private void SetAmount(decimal amount)=>amountText=amount.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture);
     private Task Submit()=>CanSubmit?OnConfirm.InvokeAsync(new CollectionInput(Guid.NewGuid(),Amount!.Value,method,reference.Trim())):Task.CompletedTask;
-    private Task Close()=>Busy?Task.CompletedTask:OnClose.InvokeAsync();
-    private Task VisibilityChanged(bool visible)=>visible?Task.CompletedTask:Close();
+    private Task Close()=>Busy||!Visible?Task.CompletedTask:OnClose.InvokeAsync();
 }
