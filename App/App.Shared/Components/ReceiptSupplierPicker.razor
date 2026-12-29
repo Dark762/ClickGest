@@ -1,0 +1,161 @@
+@namespace App.Shared.Components
+@using App.Shared.Models.Operations
+@implements IDisposable
+
+<div class="cg-supplier-picker" @onkeydown="HandleKey">
+    <button id="receipt-supplier" @ref="trigger" class="cg-supplier-trigger @(Value is null?"cg-supplier-placeholder":"")"
+            type="button" disabled="@Disabled" aria-labelledby="receipt-supplier-label receipt-supplier-value"
+            aria-expanded="@(open?"true":"false")" aria-controls="@(open?"receipt-supplier-options":null)" @onclick="Toggle">
+        <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
+        <span id="receipt-supplier-value">@(Value?.Name??"Seleccionar proveedor")</span>
+        <MudIcon Icon="@(open?Icons.Material.Filled.ExpandLess:Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+    </button>
+    @if(open)
+    {
+        <div id="receipt-supplier-options" class="cg-supplier-options" role="group" aria-label="Buscar y seleccionar proveedor" aria-busy="@(loading?"true":"false")">
+            <div class="cg-receipt-search-input cg-supplier-search">
+                <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
+                <input @ref="searchInput" type="search" aria-label="Buscar por nombre, documento o correo" placeholder="Nombre, NIF o correo" maxlength="200" value="@query" @oninput="SearchChanged" />
+            </div>
+            @if(Value is not null)
+            {
+                <div class="cg-supplier-current">
+                    <span>Seleccionado: <strong>@Value.Name</strong></span>
+                    <button type="button" class="cg-supplier-link" @onclick="ClearSelection">Quitar</button>
+                </div>
+            }
+            @if(error)
+            {
+                <div class="cg-supplier-message" role="status">No se pudieron consultar los proveedores. Comprueba la conexión.</div>
+                <button class="cg-supplier-link" type="button" @onclick="Retry">Reintentar búsqueda</button>
+            }
+            else
+            {
+                @if(rows.Count>0)
+                {
+                    <div class="cg-supplier-list" role="group" aria-label="Proveedores disponibles">
+                        @foreach(var row in rows)
+                        {
+                            <button @key="row.Id" type="button" class="cg-supplier-option @(Value?.Id==row.Id?"cg-supplier-option-selected":"")" aria-pressed="@(Value?.Id==row.Id?"true":"false")" @onclick="()=>Choose(row)">
+                                <span><strong>@row.Name</strong>@if(!string.IsNullOrWhiteSpace(row.TaxId)){<small>@row.TaxId</small>}</span>
+                                @if(Value?.Id==row.Id){<MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" />}
+                            </button>
+                        }
+                    </div>
+                    <div class="cg-supplier-footer">
+                        <small role="status">@rows.Count de @total proveedores</small>
+                        @if(rows.Count<total&&!loading)
+                        {<button class="cg-supplier-link" type="button" @onclick="LoadMore">Mostrar más</button>}
+                    </div>
+                }
+                else if(!loading)
+                {
+                    <div class="cg-supplier-message" role="status">@(string.IsNullOrWhiteSpace(query)?"No hay proveedores activos. Registra uno en Proveedores.":"No hay coincidencias. Prueba otro nombre, documento o correo.")</div>
+                }
+                @if(loading)
+                {
+                    <div class="cg-supplier-message" role="status"><MudProgressCircular Indeterminate="true" Size="Size.Small" /> Buscando proveedores…</div>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public SupplierLookupOption? Value {get;set;}
+    [Parameter] public EventCallback<SupplierLookupOption?> ValueChanged {get;set;}
+    [Parameter,EditorRequired] public Func<string,int,int,Task<PagedRows<SupplierLookupOption>>> Search {get;set;}=default!;
+    [Parameter] public bool Disabled {get;set;}
+    private const int PageSize=25;
+    private readonly List<SupplierLookupOption> rows=[];
+    private string query="";
+    private int total,version,nextOffset;
+    private bool open,loading,error,disposed,focusSearch,focusTrigger;
+    private ElementReference searchInput,trigger;
+
+    protected override void OnParametersSet()
+    {
+        if(Disabled&&open)Close(false);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(disposed)return;
+        try
+        {
+            if(focusSearch&&open){focusSearch=false;await searchInput.FocusAsync();}
+            if(focusTrigger&&!open){focusTrigger=false;if(!Disabled)await trigger.FocusAsync();}
+        }
+        catch(JSException){} // the view may have been disconnected or removed
+        catch(InvalidOperationException){}
+    }
+
+    private async Task Toggle()
+    {
+        if(Disabled||disposed)return;
+        if(open){Close(true);return;}
+        open=true;query="";focusSearch=true;focusTrigger=false;
+        await Query(false,false);
+    }
+
+    private async Task SearchChanged(ChangeEventArgs args)
+    {
+        if(Disabled||!open||disposed)return;
+        query=args.Value?.ToString()??"";
+        await Query(false,true);
+    }
+
+    private Task Retry()=>Query(false,false);
+    private Task LoadMore()=>loading||rows.Count>=total?Task.CompletedTask:Query(true,false);
+
+    private async Task Query(bool append,bool debounce)
+    {
+        if(Disabled||!open||disposed)return;
+        var request=++version;
+        var search=query.Trim();
+        if(!append){rows.Clear();total=nextOffset=0;}
+        loading=true;error=false;
+        try
+        {
+            if(debounce)await Task.Delay(250);
+            if(!IsCurrent(request))return;
+            var page=await Search(search,append?nextOffset:0,PageSize);
+            if(!IsCurrent(request))return;
+            nextOffset+=page.Rows.Length;
+            foreach(var row in page.Rows)
+                if(!rows.Any(x=>x.Id==row.Id))rows.Add(row);
+            total=page.Rows.Length==0?rows.Count:Math.Max(rows.Count,page.Total);
+            if(nextOffset>=page.Total)total=rows.Count;
+        }
+        catch
+        {
+            if(IsCurrent(request)){rows.Clear();total=nextOffset=0;error=true;}
+        }
+        finally
+        {
+            if(IsCurrent(request))loading=false;
+        }
+    }
+
+    private bool IsCurrent(int request)=>!disposed&&open&&!Disabled&&request==version;
+    private void Close(bool returnFocus)
+    {
+        version++;open=loading=error=focusSearch=false;rows.Clear();total=nextOffset=0;query="";
+        focusTrigger=returnFocus;
+    }
+    private async Task Choose(SupplierLookupOption row)
+    {
+        if(Disabled||!open||disposed)return;
+        Close(true);await ValueChanged.InvokeAsync(row);
+    }
+    private async Task ClearSelection()
+    {
+        if(Disabled||!open||disposed)return;
+        Close(true);await ValueChanged.InvokeAsync(null);
+    }
+    private void HandleKey(KeyboardEventArgs args)
+    {
+        if(args.Key=="Escape"&&open)Close(true);
+    }
+    public void Dispose(){disposed=true;version++;}
+}

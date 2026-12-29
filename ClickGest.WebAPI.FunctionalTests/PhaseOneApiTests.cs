@@ -1185,6 +1185,17 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var id=(await result.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"clients",Party(tax:" xyz123 "))).StatusCode);
         Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync(root+"suppliers",Party())).StatusCode);
+        // Receipt supplier picker reads the same active, tenant-scoped directory with actual paging.
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync(root+"suppliers",Party("Distribuciones Norte","XYZ456"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,(await owner.PostAsJsonAsync(root+"suppliers",Party("Distribuciones Archivada","XYZ789",active:false))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created,(await other.PostAsJsonAsync(root+"suppliers",Party("Distribuciones Ajena","XYZ000"))).StatusCode);
+        var supplierPage=await owner.GetFromJsonAsync<App.Shared.Models.Operations.PagedRows<App.Shared.Models.Operations.SupplierLookupOption>>(root+"suppliers?state=active&search=Distribuciones&offset=0&limit=1");
+        Assert.Equal(2,supplierPage!.Total);
+        Assert.Equal("Distribuciones",Assert.Single(supplierPage.Rows).Name);
+        var supplierNext=await owner.GetFromJsonAsync<App.Shared.Models.Operations.PagedRows<App.Shared.Models.Operations.SupplierLookupOption>>(root+"suppliers?state=active&search=Distribuciones&offset=1&limit=1");
+        Assert.Equal("Distribuciones Norte",Assert.Single(supplierNext!.Rows).Name);
+        var supplierByTax=await owner.GetFromJsonAsync<App.Shared.Models.Operations.PagedRows<App.Shared.Models.Operations.SupplierLookupOption>>(root+"suppliers?state=active&search=xyz456&limit=25");
+        Assert.Equal("XYZ456",Assert.Single(supplierByTax!.Rows).TaxId);
         Assert.Equal(HttpStatusCode.NotFound,(await other.PutAsJsonAsync(root+"clients/"+id,Party(version:1))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,(await owner.PutAsJsonAsync(root+"suppliers/"+id,Party(version:1))).StatusCode);
         var empty=await other.GetFromJsonAsync<PartyTestPage>(root+"clients");
