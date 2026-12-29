@@ -22,12 +22,10 @@
     }
     else
     {
-        @if (error is not null && !orderDialogOpen) { <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert> }
-        @if (notice is not null && !orderDialogOpen) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
-        @if (pending is not null && !orderDialogOpen)
+        @if (pending is not null && !orderDialogOpen && feedback is null && !busy)
         {
-            <MudAlert Severity="Severity.Warning" Class="mt-4">Hay una operación cuyo resultado no se ha confirmado. Reintenta la misma operación antes de continuar.</MudAlert>
-            <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@busy" OnClick="Retry">Reintentar confirmación</MudButton>
+            <MudAlert Severity="Severity.Warning" Class="mt-4">Hay una operación pendiente de confirmación. Reintenta la misma operación antes de continuar.</MudAlert>
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@busy" OnClick="ShowPendingFeedback">Ver operación pendiente</MudButton>
         }
         @if (busy && !orderDialogOpen) { <MudProgressLinear Indeterminate="true" Class="mt-4" /> }
         <div class="cg-operations-toolbar">
@@ -469,9 +467,7 @@
                     {
                         <div class="cg-team cg-operations cg-order-dialog-body">
                             <div class="cg-order-status"><div><span class="cg-team-pill @OrderTone(detail.Order.Status)">@OrderLabel(detail.Order.Status)</span><p>@OrderHelp(detail.Order.Status)</p></div><small>@detail.Lines.Length líneas</small></div>
-                            @if(error is not null){<MudAlert Severity="Severity.Warning" Class="mb-3">@error</MudAlert>}
-                            @if(notice is not null){<MudAlert Severity="Severity.Success" Class="mb-3">@notice @if(lastDelivered){<a href="/operations/documents">Ir a Albaranes</a>}</MudAlert>}
-                            @if(pending is not null){<MudAlert Severity="Severity.Warning">No se ha confirmado el resultado. Reintenta la misma operación para evitar duplicados.</MudAlert><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@busy" OnClick="Retry">Reintentar confirmación</MudButton>}
+                            @if(pending is not null&&feedback is null&&!busy){<MudAlert Severity="Severity.Warning">Hay una operación pendiente de confirmación.</MudAlert><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Refresh" OnClick="ShowPendingFeedback">Ver operación pendiente</MudButton>}
                             @if(busy){<MudProgressLinear Indeterminate="true" />}
                             @if(CanManage&&detail.Order.Status=="RESERVED"){<div class="cg-order-instruction"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>Comprueba las cantidades reservadas y confirma la preparación antes de registrar la entrega.</span></div>}
                             @if(detail.Order.Status is "PREPARED" or "PARTIAL")
@@ -585,6 +581,13 @@
             }
             else{<MudAlert Severity="Severity.Info">La exportación requiere permisos de informes, albaranes y cobros.</MudAlert>}
         }
+        <FeedbackDialog Message="@feedback" Busy="@busy" OnDismiss="DismissFeedback"
+                        ActionLabel="@(pending is not null?"Reintentar confirmación":null)" OnAction="Retry">
+            @if(lastDelivered&&!busy&&feedback?.Severity==Severity.Success&&Session.Has("delivery_notes.read"))
+            {
+                <a class="cg-feedback-link" href="/operations/documents">Consultar albaranes</a>
+            }
+        </FeedbackDialog>
     }
 </main>
 @code {
@@ -592,7 +595,8 @@
     private const string Root="api/tenant/operations";
     private Guid userId,tenantId;
     private bool disposed,busy,requireLot,requireExpiry,confirmCancel,confirmReturn;
-    private string? previousArea,error,notice;
+    private string? previousArea;
+    private FeedbackMessage? feedback;
     private string orderTab="list";
     private OperationProductSelection? orderProductSelection;
     private bool orderDialogOpen,orderStale,lastDelivered;
@@ -698,7 +702,7 @@
         if(!busy&&pending is null)await Reload();
     }
     private void SessionChanged(Task<AuthenticationState> state)=>_=InvokeAsync(()=>{
-        if(!SameIdentity||!CanRead){ClearView();foreach(var grid in AllGrids)grid.Reset();pending=null;error=notice=null;}
+        if(!SameIdentity||!CanRead){ClearView();foreach(var grid in AllGrids)grid.Reset();pending=null;feedback=null;}
         else
         {
             if(!CanReceive&&!CanCreateOrder){options=null;ReceiptSupplier=null;OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;draftLines.Clear();if(Area=="orders")orderTab="list";if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
@@ -708,7 +712,7 @@
         }
         StateHasChanged();
     });
-    private void ClearView(){orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
+    private void ClearView(){feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -723,8 +727,8 @@
     }
     private async Task Reload()
     {
-        if(Locked)return;busy=true;error=null;
-        try{await LoadCurrent();}catch{if(SameIdentity){ClearLoadedPage();error="No se pudo cargar. Comprueba conexión y permisos; no se confirman operaciones offline.";}}finally{busy=false;}
+        if(Locked)return;busy=true;feedback=null;
+        try{await LoadCurrent();}catch{if(SameIdentity){ClearLoadedPage();feedback=new(Severity.Error,"No se pudo cargar","Comprueba la conexión y tus permisos. No se confirman operaciones sin conexión.");}}finally{busy=false;}
     }
     private void ClearLoadedPage()
     {
@@ -794,7 +798,7 @@
     private async Task SelectInventoryTab(string tab)
     {
         if(Locked||inventoryTab==tab||(tab=="receipts"&&!CanReceive))return;
-        inventoryTab=tab;settingsProduct=null;editLot=null;notice=null;
+        inventoryTab=tab;settingsProduct=null;editLot=null;feedback=null;
         await Reload();
     }
     private RenderFragment InventoryTab(string key,string label,string icon)=>@<button type="button" class="cg-team-tab @(inventoryTab==key?"cg-team-tab-active":"")" aria-pressed="@(inventoryTab==key?"true":"false")" disabled="@Locked" @onclick="@(()=>SelectInventoryTab(key))"><MudIcon Icon="@icon" Size="Size.Small" /> @label</button>;
@@ -802,7 +806,7 @@
     private async Task SelectOrderTab(string tab)
     {
         if(Locked||orderTab==tab||(tab=="new"&&!CanCreateOrder))return;
-        orderTab=tab;error=notice=null;await Reload();
+        orderTab=tab;feedback=null;await Reload();
     }
     private RenderFragment OrderTab(string key,string label,string icon)=>@<button type="button" class="cg-team-tab @(orderTab==key?"cg-team-tab-active":"")" aria-pressed="@(orderTab==key?"true":"false")" disabled="@Locked" @onclick="@(()=>SelectOrderTab(key))"><MudIcon Icon="@icon" Size="Size.Small" /> @label</button>;
     private async Task ApplySearch(GridState grid)
@@ -837,7 +841,7 @@
         options=r;if(!r.Products.Any(p=>p.Id==productId))SelectedProduct=Guid.Empty;
         if(presentationId!=Guid.Empty&&!r.Presentations.Any(p=>p.Id==presentationId&&p.ProductId==productId))presentationId=Guid.Empty;
     }
-    private async Task OptionsReload(){if(Locked)return;busy=true;try{await LoadOptionsCore(Area);}catch{options=null;error="No se pudieron cargar las opciones.";}finally{busy=false;}}
+    private async Task OptionsReload(){if(Locked)return;busy=true;try{await LoadOptionsCore(Area);}catch{options=null;feedback=new(Severity.Error,"No se pudieron cargar las opciones","Comprueba la conexión e inténtalo de nuevo.");}finally{busy=false;}}
     private async Task<OperationOptions> SearchOrderProducts(string search,int offset)
     {
         if(!CanCreateOrder||!SameIdentity||orderTab!="new")throw new InvalidOperationException("No se pueden consultar los productos.");
@@ -876,7 +880,7 @@
     private async Task SearchReceiptProducts()
     {
         if(Locked||!CanReceive)return;
-        error=null;receiptAppliedSearch=optionSearch.Trim();optionOffset=0;await OptionsReload();
+        feedback=null;receiptAppliedSearch=optionSearch.Trim();optionOffset=0;await OptionsReload();
     }
     private async Task ClearReceiptProductSearch()
     {
@@ -886,7 +890,7 @@
     private async Task ResetReceipt()
     {
         if(Locked||!CanReceive)return;
-        error=notice=null;partyId=productId=presentationId=Guid.Empty;receiptQuantity=1;
+        feedback=null;partyId=productId=presentationId=Guid.Empty;receiptQuantity=1;
         ReceiptSupplier=null;lotCode=reason=optionSearch=receiptAppliedSearch="";expiry=null;optionOffset=0;
         await OptionsReload();
     }
@@ -901,19 +905,25 @@
     private async Task Retry()
     {
         if(busy||!CanRead||pending is not { } operation)return;
-        busy=true;error=notice=null;
+        busy=true;lastDelivered=false;var confirmed=false;
         try
         {
             using var r=await Session.SendAsync(HttpMethod.Post,Root+"/"+operation.Path,operation.Payload,expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
             if(!SameIdentity){pending=null;return;}
             if(!r.IsSuccessStatusCode)
             {
-                if((int)r.StatusCode>=500){error="Resultado no confirmado. Reintenta la misma operación.";return;}
+                if((int)r.StatusCode>=500){ShowPendingFeedback();return;}
                 pending=null;
-                try{error=(await r.Content.ReadFromJsonAsync<Problem>())?.Title??"No se pudo completar la operación.";}catch{error="No se pudo completar la operación.";}
+                string? message=null;
+                try{message=(await r.Content.ReadFromJsonAsync<Problem>())?.Title;}catch{}
+                if(!SameIdentity)return;
+                feedback=new(r.StatusCode==System.Net.HttpStatusCode.Conflict?Severity.Warning:Severity.Error,
+                    operation.Path=="orders"?"Pedido no confirmado":"No se pudo completar la operación",
+                    string.IsNullOrWhiteSpace(message)?"Revisa los datos e inténtalo de nuevo.":message,
+                    operation.Path=="orders"?"El pedido no se ha registrado. Conservas los productos añadidos; revisa las cantidades o las existencias antes de volver a confirmar.":null);
                 return;
             }
-            pending=null;notice=operation.Message;
+            confirmed=true;pending=null;feedback=new(Severity.Success,"Operación realizada",operation.Message);
             var oldOrder=order?.Order.Id;var oldDoc=document?.Document.Id;
             if(operation.Path=="orders"){draftLines.Clear();draftGrid.Reset();OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;orderGrid.Reset();orderTab="list";}
             if(Area=="orders"&&operation.Path.EndsWith("/deliver",StringComparison.Ordinal))lastDelivered=true;
@@ -925,10 +935,31 @@
                 if(Area=="orders"&&oldOrder.HasValue)await LoadOrderCore(oldOrder.Value);
                 if(Area=="documents"&&oldDoc.HasValue)await LoadDocumentCore(oldDoc.Value);
             }
-            catch{if(Area=="orders"&&oldOrder.HasValue)orderStale=true;error="Operación confirmada, pero no se pudo actualizar la pantalla. Actualiza antes de continuar.";}
+            catch
+            {
+                if(!SameIdentity)return;
+                if(Area=="orders"&&oldOrder.HasValue)orderStale=true;
+                feedback=new(Severity.Warning,"Operación confirmada",operation.Message,"No se pudo actualizar la pantalla. Actualiza antes de continuar; no repitas la operación.");
+                return;
+            }
+            if(SameIdentity)feedback=new(Severity.Success,"Operación realizada",operation.Message);
         }
-        catch{if(SameIdentity)error="No se pudo confirmar. Reintenta con el mismo identificador; no se duplica la operación.";}
+        catch
+        {
+            if(SameIdentity)
+            {
+                if(confirmed)feedback=new(Severity.Warning,"Operación confirmada",operation.Message,"No se pudo actualizar la pantalla. Actualiza antes de continuar; no repitas la operación.");
+                else ShowPendingFeedback();
+            }
+        }
         finally{busy=false;}
+    }
+    private void DismissFeedback(){if(!busy)feedback=null;}
+    private void ShowPendingFeedback()
+    {
+        if(pending is not null&&CanRead)
+            feedback=new(Severity.Warning,"Confirmación pendiente","No se ha podido comprobar si la operación se registró.",
+                "Reintenta la misma operación cuando recuperes la conexión. Se conserva su identificador para evitar duplicados.");
     }
     private sealed record Problem(string? Title);
     private Guid? FormatId=>presentationId==Guid.Empty?null:presentationId;
@@ -968,10 +999,10 @@
         if(!CanRead||Area!="orders")return;
         if(order?.Order.Id!=id)orderLineGrid.Reset();order=loaded;deliverQuantities.Clear();foreach(var l in loaded.Lines)deliverQuantities[l.Id]=l.Quantity-l.Delivered;confirmCancel=false;orderStale=false;
     }
-    private async Task OpenOrder(Guid id){if(Locked)return;busy=true;error=notice=null;lastDelivered=false;try{await LoadOrderCore(id);if(CanRead&&Area=="orders"&&order?.Order.Id==id)orderDialogOpen=true;}catch{order=null;orderDialogOpen=false;error="No se pudo consultar el pedido.";}finally{busy=false;}}
-    private void CloseOrder(){if(Locked)return;orderDialogOpen=false;order=null;deliverQuantities.Clear();confirmCancel=orderStale=lastDelivered=false;error=notice=null;}
+    private async Task OpenOrder(Guid id){if(Locked)return;busy=true;feedback=null;lastDelivered=false;try{await LoadOrderCore(id);if(CanRead&&Area=="orders"&&order?.Order.Id==id)orderDialogOpen=true;}catch{order=null;orderDialogOpen=false;feedback=new(Severity.Error,"No se pudo consultar el pedido","Comprueba la conexión e inténtalo de nuevo.");}finally{busy=false;}}
+    private void CloseOrder(){if(Locked)return;orderDialogOpen=false;order=null;deliverQuantities.Clear();confirmCancel=orderStale=lastDelivered=false;feedback=null;}
     private void OrderDialogVisibilityChanged(bool visible){if(!visible)CloseOrder();}
-    private async Task RefreshOrder(){if(Locked||order is not { } d)return;busy=true;error=null;try{await LoadOrderCore(d.Order.Id);await LoadCurrent();}catch{orderStale=true;error="No se pudo actualizar el pedido. Comprueba la conexión e inténtalo de nuevo.";}finally{busy=false;}}
+    private async Task RefreshOrder(){if(Locked||order is not { } d)return;busy=true;feedback=null;try{await LoadOrderCore(d.Order.Id);await LoadCurrent();}catch{orderStale=true;feedback=new(Severity.Error,"No se pudo actualizar el pedido","Comprueba la conexión e inténtalo de nuevo.");}finally{busy=false;}}
     private Task Prepare()=>!Locked&&!orderStale&&CanManage&&order is { } d&&d.Order.Status=="RESERVED"?Submit($"orders/{d.Order.Id}/prepare",new OrderActionInput(Guid.NewGuid()),"Pedido preparado."):Task.CompletedTask;
     private Task CancelOrder()=>!Locked&&!orderStale&&CanManage&&confirmCancel&&order is { } d&&(d.Order.Status is "RESERVED" or "PREPARED" or "PARTIAL")?Submit($"orders/{d.Order.Id}/cancel",new OrderActionInput(Guid.NewGuid()),"Reservas pendientes canceladas."):Task.CompletedTask;
     private void SetDelivery(Guid id,string? value){deliverQuantities[id]=decimal.TryParse(value,System.Globalization.NumberStyles.AllowLeadingSign|System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var parsed)?parsed:null;}
@@ -996,10 +1027,10 @@
     private async Task ReloadPayments()
     {
         if(Locked||!CanViewCollections||document is not { } current)return;
-        busy=true;error=null;
-        try{await LoadPayments(current.Document.Id);}catch{collection=null;error="No se pudo consultar el historial de cobros.";}finally{busy=false;}
+        busy=true;feedback=null;
+        try{await LoadPayments(current.Document.Id);}catch{collection=null;feedback=new(Severity.Error,"No se pudo consultar el historial de cobros","Comprueba la conexión e inténtalo de nuevo.");}finally{busy=false;}
     }
-    private async Task OpenDocument(Guid id){if(Locked)return;busy=true;try{await LoadDocumentCore(id);}catch{CloseDocument();error="No se pudo consultar el albarán.";}finally{busy=false;}}
+    private async Task OpenDocument(Guid id){if(Locked)return;busy=true;try{await LoadDocumentCore(id);}catch{CloseDocument();feedback=new(Severity.Error,"No se pudo consultar el albarán","Comprueba la conexión e inténtalo de nuevo.");}finally{busy=false;}}
     private void CloseDocument(){document=null;collection=null;confirmReturn=false;paymentGrid.Reset();documentLineGrid.Reset();}
     private Task Return()=>document is { } d?Submit($"documents/{d.Document.Id}/return",new OrderActionInput(Guid.NewGuid()),"Devolución registrada."):Task.CompletedTask;
     private Task Collect()=>document is { } d?Submit($"documents/{d.Document.Id}/collections",new CollectionInput(Guid.NewGuid(),payment,method,paymentReference),"Cobro registrado."):Task.CompletedTask;
@@ -1007,7 +1038,7 @@
     private Task Export(string format)=>Download($"export?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&status={reportStatus}&format={format}",format=="xlsx"?"clickgest-operaciones.xlsx":$"clickgest-{format}.csv",format=="xlsx"?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"text/csv;charset=utf-8");
     private async Task Download(string path,string file,string mime)
     {
-        if(Locked)return;busy=true;error=null;var area=Area;
+        if(Locked)return;busy=true;feedback=null;var area=Area;
         try
         {
             using var r=await Session.SendAsync(HttpMethod.Get,Root+"/"+path,expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
@@ -1017,6 +1048,6 @@
             await using var module=await JS.InvokeAsync<IJSObjectReference>("import","./_content/App.Shared/catalog-download.js");
             if(CanRead&&Area==area&&(area!="reports"||CanExport))await module.InvokeVoidAsync("download",reference,file,mime);
         }
-        catch{if(SameIdentity)error="No se pudo descargar. Revisa permisos, conexión o rango de fechas.";}finally{busy=false;}
+        catch{if(SameIdentity)feedback=new(Severity.Error,"No se pudo descargar","Revisa los permisos, la conexión o el rango de fechas.");}finally{busy=false;}
     }
 }
