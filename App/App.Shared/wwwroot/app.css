@@ -1414,3 +1414,54 @@ html, body { margin:0; background:var(--cg-bg); color:var(--cg-text); font-famil
 .cg-supplier-link:hover{background:var(--cg-team-violet-bg)}
 .cg-supplier-trigger:focus-visible,.cg-supplier-option:focus-visible,.cg-supplier-link:focus-visible{outline:2px solid var(--cg-team-violet);outline-offset:-2px}
 .cg-supplier-message{display:flex;align-items:center;gap:8px;padding:8px;color:var(--cg-muted);font-size:12px;line-height:1.5}
+
+
+/* Lot management: inline editor, distinct actions and aligned confirmation buttons. */
+.cg-lot-table .cg-lot-editor-row:hover{background:transparent}
+.cg-lot-table .cg-lot-editor-row>td{padding:12px;min-width:0}
+.cg-lot-editor-row>td::before{display:none!important}
+.cg-operations .cg-lot-editor-row td input{max-width:none;min-height:44px}
+.cg-lot-editor{display:grid;gap:16px;padding:18px;border:1px solid var(--cg-team-line);border-inline-start:4px solid var(--cg-team-violet);border-radius:14px;background:var(--cg-team-soft);color:var(--cg-text);min-width:0;box-sizing:border-box}
+.cg-lot-editor-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cg-lot-editor-title{flex:1 1 155px;min-width:0}
+.cg-lot-editor-title h3,.cg-lot-action-title h4{margin:0;color:var(--cg-text);font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.cg-lot-editor-title p,.cg-lot-action-title p{margin:4px 0 0;color:var(--cg-muted);line-height:1.55;font-size:13px;overflow-wrap:anywhere}
+.cg-lot-editor .mud-button{text-transform:none;white-space:normal}
+.cg-lot-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px}
+.cg-lot-metrics>div{display:grid;gap:5px;padding:12px 14px;border:1px solid var(--cg-team-line);border-radius:10px;background:var(--cg-surface);min-width:0}
+.cg-lot-metrics>div>strong{font-size:23px;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cg-lot-metrics>div:last-child>strong{color:var(--cg-team-violet)}
+.cg-lot-metrics small,.cg-lot-help{color:var(--cg-muted);font-size:12px;line-height:1.5}
+.cg-lot-actions-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;align-items:stretch}
+.cg-lot-action-card{display:flex;flex-direction:column;gap:13px;padding:16px;border:1px solid var(--cg-team-line);background:var(--cg-surface);border-radius:12px;min-width:0}
+.cg-lot-action-title{display:flex;align-items:flex-start;gap:10px}
+.cg-lot-action-title>div{flex:1;min-width:0}
+.cg-lot-action-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:10px;background:var(--cg-team-violet-bg);color:var(--cg-team-violet)}
+.cg-lot-action-lock{background:var(--cg-team-pending-bg);color:var(--cg-team-pending)}
+.cg-lot-direction{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cg-lot-direction-choice{display:flex;align-items:center;gap:8px;min-width:0;min-height:52px;padding:9px;border:1px solid var(--cg-team-line);border-radius:9px;background:var(--cg-surface);color:var(--cg-text);font:inherit;text-align:start;cursor:pointer}
+.cg-lot-direction-choice>span{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.cg-lot-direction-choice strong{font-size:13px}
+.cg-lot-direction-choice small{font-size:11px;color:var(--cg-muted)}
+.cg-lot-direction-choice .mud-icon-root{color:var(--cg-team-violet);flex:none}
+.cg-lot-direction-choice:not(:disabled):hover,.cg-lot-direction-active{border-color:var(--cg-team-violet);background:var(--cg-team-violet-bg)}
+.cg-lot-direction-choice:focus-visible{outline:2px solid var(--cg-team-violet);outline-offset:2px}
+.cg-lot-direction-choice:disabled{opacity:.55;cursor:not-allowed}
+.cg-lot-field{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;min-width:0;font-size:13px;font-weight:650}
+.cg-lot-field input{flex:1 1 100%;min-width:0;box-sizing:border-box}
+.cg-lot-required{font-size:11px;font-weight:600;color:var(--cg-muted)}
+.cg-lot-preview{display:grid;gap:7px;padding:12px;background:var(--cg-team-soft);border-radius:10px;line-height:1.5;min-width:0}
+.cg-lot-preview>span{display:flex;justify-content:space-between;align-items:baseline;gap:6px 12px;flex-wrap:wrap;font-size:13px;color:var(--cg-muted)}
+.cg-lot-preview strong{font-variant-numeric:tabular-nums;color:var(--cg-text);overflow-wrap:anywhere}
+.cg-lot-preview small{font-size:11px;color:var(--cg-muted)}
+.cg-lot-hint{display:flex;align-items:flex-start;gap:7px;color:var(--cg-muted);font-size:12px;line-height:1.5}
+.cg-lot-hint .mud-icon-root{flex:none;color:var(--cg-team-violet);margin-top:1px}
+.cg-lot-hint-warning,.cg-lot-hint-warning .mud-icon-root{color:var(--cg-team-pending)}
+.cg-lot-action-footer{margin-top:auto;padding-top:4px}
+.cg-lot-action-footer .mud-button{min-height:44px}
+@media(max-width:650px){
+    .cg-lot-editor{padding:12px;gap:12px}
+    .cg-lot-action-card{padding:12px}
+    .cg-lot-table .cg-lot-editor-row{padding:0;border:0}
+    .cg-lot-table .cg-lot-editor-row>td{display:block;width:100%;padding:0;border:0}
+}

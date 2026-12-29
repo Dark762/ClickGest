@@ -6,6 +6,7 @@
 @inject IJSRuntime JS
 @using App.Shared.Models.Operations
 @using App.Shared.Components
+@using App.Shared.Services
 
 <PageTitle>@Title | ClickGest</PageTitle>
 <main class="cg-team cg-operations">
@@ -286,22 +287,95 @@
                         <ContextHelp Label="Existencia" Text="Cantidad física del producto en almacén, expresada en su unidad base. Incluye las unidades reservadas." />
                         <ContextHelp Label="Reservada" Text="Cantidad de existencias comprometidas con pedidos pendientes de entrega. No se puede reservar para otro pedido." />
                         <ContextHelp Label="Disponible" Text="Cantidad libre que puede asignarse a nuevos pedidos. Excluye reservas, lotes bloqueados o caducados productos archivados y lotes que no cumplen los controles obligatorios." /></div>
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th aria-label="Lote"><ContextHelp Label="Lote" Text="Código que identifica una partida de mercancía para su trazabilidad. Puede ser opcional según la configuración." /></th><th aria-label="Caducidad"><ContextHelp Label="Caducidad" Text="Fecha límite registrada para el lote. ClickGest impide reservar y entregar mercancía desde el día de caducidad, según el calendario de Madrid." /></th><th aria-label="Existencia"><ContextHelp Label="Existencia" Text="Cantidad física del producto en almacén, expresada en su unidad base. Incluye las unidades reservadas." /></th><th aria-label="Reservada"><ContextHelp Label="Reservada" Text="Cantidad de existencias comprometidas con pedidos pendientes de entrega. No se puede reservar para otro pedido." /></th><th aria-label="Disponible"><ContextHelp Label="Disponible" Text="Cantidad libre que puede asignarse a nuevos pedidos. Excluye reservas, lotes bloqueados o caducados productos archivados y lotes que no cumplen los controles obligatorios." /></th><th aria-label="Estado"><ContextHelp Label="Estado" Text="Situación actual del registro. Pulsa el icono del estado para conocer su significado." /></th><th>Acción</th></tr></thead><tbody>
+                    <div class="cg-team-table-wrap"><table class="cg-team-table cg-lot-table"><thead><tr><th>Producto</th><th aria-label="Lote"><ContextHelp Label="Lote" Text="Código que identifica una partida de mercancía para su trazabilidad. Puede ser opcional según la configuración." /></th><th aria-label="Caducidad"><ContextHelp Label="Caducidad" Text="Fecha límite registrada para el lote. ClickGest impide reservar y entregar mercancía desde el día de caducidad, según el calendario de Madrid." /></th><th aria-label="Existencia"><ContextHelp Label="Existencia" Text="Cantidad física del producto en almacén, expresada en su unidad base. Incluye las unidades reservadas." /></th><th aria-label="Reservada"><ContextHelp Label="Reservada" Text="Cantidad de existencias comprometidas con pedidos pendientes de entrega. No se puede reservar para otro pedido." /></th><th aria-label="Disponible"><ContextHelp Label="Disponible" Text="Cantidad libre que puede asignarse a nuevos pedidos. Excluye reservas, lotes bloqueados o caducados productos archivados y lotes que no cumplen los controles obligatorios." /></th><th aria-label="Estado"><ContextHelp Label="Estado" Text="Situación actual del registro. Pulsa el icono del estado para conocer su significado." /></th>@if(CanManage){<th>Acciones</th>}</tr></thead><tbody>
                         @foreach(var lot in lotPage.Rows)
                         {
                             var state = LotStatusDisplay.Describe(lot);
-                            <tr @key="lot.Id"><td data-label="Producto">@lot.ProductName</td><td data-label="Lote">@(LotLabel(lot.LotCode))</td><td data-label="Caducidad">@DateLabel(lot.ExpiresOn)</td><td data-label="Existencia">@Q(lot.OnHand)</td><td data-label="Reservada">@Q(lot.Reserved)</td><td data-label="Disponible"><strong class="cg-stock-number">@Q(lot.Available)</strong></td><td data-label="Estado"><ContextHelp Label="@state.Label" Text="@state.Help"><span class="cg-team-pill @state.Tone">@state.Label</span></ContextHelp></td>
-                            <td data-label="Acción">@if(CanManage){<MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Settings" Disabled="@Locked" OnClick="@(()=>EditLot(lot))">Gestionar</MudButton>}</td></tr>
+                            <tr @key="lot.Id" class="@(editLot?.Id==lot.Id?"cg-stock-selected":null)"><td data-label="Producto">@lot.ProductName</td><td data-label="Lote">@(LotLabel(lot.LotCode))</td><td data-label="Caducidad">@DateLabel(lot.ExpiresOn)</td><td data-label="Existencia">@Q(lot.OnHand)</td><td data-label="Reservada">@Q(lot.Reserved)</td><td data-label="Disponible"><strong class="cg-stock-number">@Q(lot.Available)</strong></td><td data-label="Estado"><ContextHelp Label="@state.Label" Text="@state.Help"><span class="cg-team-pill @state.Tone">@state.Label</span></ContextHelp></td>
+                            @if(CanManage)
+                            {
+                                <td data-label="Acciones"><MudButton Class="cg-stock-configure" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@(editLot?.Id==lot.Id?Icons.Material.Filled.Close:Icons.Material.Filled.Settings)" Disabled="@Locked" aria-expanded="@(editLot?.Id==lot.Id?"true":"false")" aria-label="@(editLot?.Id==lot.Id?$"Cerrar gestión de {lot.ProductName}":$"Gestionar lote de {lot.ProductName}")" OnClick="@(()=>EditLot(lot))">@(editLot?.Id==lot.Id?"Cerrar":"Gestionar")</MudButton></td>
+                            }
+                            </tr>
+                            @if(CanManage&&editLot is { } el&&el.Id==lot.Id)
+                            {
+                                var adjustmentPreview=LotManagementPreview.Evaluate(el,adjustmentIncrease,adjustmentQuantity);
+                                var canChangeBlock=LotManagementPreview.CanChangeBlock(el);
+                                <tr class="cg-lot-editor-row" @key="@($"editor-{el.Id}")">
+                                    <td colspan="8">
+                                        <section class="cg-lot-editor" aria-label="@($"Gestionar lote de {el.ProductName}")">
+                                            <div class="cg-lot-editor-header">
+                                                <span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span>
+                                                <div class="cg-lot-editor-title"><h3>@el.ProductName</h3><p>@LotLabel(el.LotCode) · @DateLabel(el.ExpiresOn)</p></div>
+                                                <ContextHelp Label="@state.Label" Text="@state.Help"><span class="cg-team-pill @state.Tone">@state.Label</span></ContextHelp>
+                                                <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="@(()=>editLot=null)">Cerrar gestión</MudButton>
+                                            </div>
+                                            <div class="cg-lot-metrics" aria-label="Cantidades actuales en unidad base">
+                                                <div><ContextHelp Label="Existencia física" Text="Cantidad física actual en el almacén, incluidas las unidades reservadas." /><strong>@Q(el.OnHand)</strong><small>Unidad base</small></div>
+                                                <div><ContextHelp Label="Reservada" Text="Cantidad comprometida en pedidos; un ajuste de salida no puede consumirla." /><strong>@Q(el.Reserved)</strong><small>Pedidos pendientes</small></div>
+                                                <div><ContextHelp Label="Disponible" Text="Cantidad que realmente se puede asignar a nuevos pedidos tras aplicar todos los controles." /><strong>@Q(el.Available)</strong><small>Libre para pedidos</small></div>
+                                            </div>
+                                            <div class="cg-lot-actions-grid">
+                                                <section class="cg-lot-action-card" aria-label="Ajustar existencias">
+                                                    <div class="cg-lot-action-title"><span class="cg-lot-action-icon"><MudIcon Icon="@Icons.Material.Filled.SyncAlt" /></span><div><h4>Ajustar existencias</h4><p>Corrige diferencias entre el stock registrado y el recuento físico. Para mercancía nueva de un proveedor utiliza Recepciones.</p></div></div>
+                                                    <div class="cg-lot-direction" role="group" aria-label="Tipo de ajuste">
+                                                        <button type="button" class="cg-lot-direction-choice @(adjustmentIncrease==true?"cg-lot-direction-active":"")" aria-pressed="@(adjustmentIncrease==true?"true":"false")" disabled="@Locked" @onclick="@(()=>ChooseAdjustmentDirection(true))">
+                                                            <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /><span><strong>Entrada</strong><small>Sumar unidades</small></span>
+                                                        </button>
+                                                        <button type="button" class="cg-lot-direction-choice @(adjustmentIncrease==false?"cg-lot-direction-active":"")" aria-pressed="@(adjustmentIncrease==false?"true":"false")" disabled="@Locked" @onclick="@(()=>ChooseAdjustmentDirection(false))">
+                                                            <MudIcon Icon="@Icons.Material.Filled.Remove" Size="Size.Small" /><span><strong>Salida</strong><small>Restar unidades</small></span>
+                                                        </button>
+                                                    </div>
+                                                    <label class="cg-lot-field">Cantidad (unidad base) <span class="cg-lot-required">Obligatoria</span>
+                                                        <input type="number" step="0.000001" min="0.000001" max="1000000000" placeholder="Ej. 5" @bind="adjustmentQuantity" @bind:event="oninput" disabled="@(Locked||!adjustmentIncrease.HasValue)" />
+                                                    </label>
+                                                    @if(adjustmentIncrease==false)
+                                                    {<small class="cg-lot-help">Máximo de salida según el stock físico actual y las reservas: @Q(el.OnHand-el.Reserved). No equivale al stock disponible para venta.</small>}
+                                                    <label class="cg-lot-field">Motivo del ajuste <span class="cg-lot-required">Obligatorio</span>
+                                                        <input maxlength="250" placeholder="Ej. diferencia de recuento o mercancía dañada" @bind="adjustReason" @bind:event="oninput" disabled="@Locked" />
+                                                    </label>
+                                                    <div class="cg-lot-preview" role="status">
+                                                        @if(adjustmentPreview.Valid)
+                                                        {
+                                                            <span>Existencia después del ajuste <strong>@Q(el.OnHand) → @Q(adjustmentPreview.OnHandAfter!.Value)</strong></span>
+                                                            <span>Disponible para pedidos <strong>@Q(adjustmentPreview.AvailableAfter!.Value)</strong></span>
+                                                            <small>Estimación según la información actual. Las unidades reservadas no cambian.</small>
+                                                        }
+                                                        else
+                                                        {
+                                                            <div class="cg-lot-hint @(adjustmentQuantity.HasValue?"cg-lot-hint-warning":"")"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>@adjustmentPreview.Error</span></div>
+                                                        }
+                                                    </div>
+                                                    <div class="cg-lot-action-footer"><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.CheckCircle" FullWidth="true" Disabled="@(Locked||!adjustmentPreview.Valid||!LotManagementPreview.ValidReason(adjustReason))" OnClick="Adjust">Aplicar ajuste</MudButton></div>
+                                                </section>
+                                                <section class="cg-lot-action-card" aria-label="Controlar disponibilidad del lote">
+                                                    <div class="cg-lot-action-title"><span class="cg-lot-action-icon cg-lot-action-lock"><MudIcon Icon="@(el.Blocked?Icons.Material.Filled.LockOpen:Icons.Material.Filled.Lock)" /></span><div><h4>@(el.Blocked?"Desbloquear lote":"Bloquear lote")</h4><p>@(el.Blocked?"Retira el bloqueo manual. Solo podrá reservarse si sigue cumpliendo los controles de producto y caducidad.":"Impide nuevas reservas de este lote por daños, sospecha de calidad u otra incidencia. No elimina mercancía ni cambia la existencia física.")</p></div></div>
+                                                    <div class="cg-lot-hint @(canChangeBlock?"":"cg-lot-hint-warning")"><MudIcon Icon="@(canChangeBlock?Icons.Material.Filled.Info:Icons.Material.Filled.Warning)" Size="Size.Small" />
+                                                        <span>@(canChangeBlock?(el.Blocked?"Desbloquear no corrige una caducidad vencida, un producto archivado ni un control incompleto.":"Puedes desbloquearlo cuando se resuelva la incidencia; el motivo quedará registrado."):$"Hay {Q(el.Reserved)} unidades reservadas. Libera primero esas cantidades desde sus pedidos para poder bloquear el lote.")</span>
+                                                    </div>
+                                                    <label class="cg-lot-field">Motivo del @(el.Blocked?"desbloqueo":"bloqueo") <span class="cg-lot-required">Obligatorio</span>
+                                                        <input maxlength="250" placeholder="@(el.Blocked?"Ej. revisión de calidad completada":"Ej. incidencia de calidad pendiente")" @bind="blockReason" @bind:event="oninput" disabled="@(Locked||!canChangeBlock)" />
+                                                    </label>
+                                                    <div class="cg-lot-preview" role="status">
+                                                        @if(canChangeBlock)
+                                                        {
+                                                            <span>Existencia física <strong>@Q(el.OnHand) (sin cambios)</strong></span>
+                                                            <span>Disponible para pedidos <strong>@Q(el.Available) → @Q(LotManagementPreview.AvailableFor(el,el.OnHand,!el.Blocked))</strong></span>
+                                                            <small>Estimación si se confirma el cambio de estado.</small>
+                                                        }
+                                                        else
+                                                        {<span>No se puede bloquear mientras existan reservas.</span>}
+                                                    </div>
+                                                    <div class="cg-lot-action-footer"><MudButton Color="@(el.Blocked?Color.Primary:Color.Warning)" Variant="Variant.Filled" StartIcon="@(el.Blocked?Icons.Material.Filled.LockOpen:Icons.Material.Filled.Lock)" FullWidth="true" Disabled="@(Locked||!canChangeBlock||!LotManagementPreview.ValidReason(blockReason))" OnClick="BlockLot">@(el.Blocked?"Desbloquear lote":"Bloquear lote")</MudButton></div>
+                                                </section>
+                                            </div>
+                                        </section>
+                                    </td>
+                                </tr>
+                            }
                         }
                     </tbody></table></div>
                     @Pagination(lotGrid,lotPage.Total)
-                    @if(editLot is { } el)
-                    {
-                        <div class="cg-team-inline-form"><div><h3>@el.ProductName · @LotLabel(el.LotCode) · @DateLabel(el.ExpiresOn)</h3><p class="cg-team-muted">El bloqueo impide nuevas reservas. Para bloquear un lote con reservas, libera primero esas cantidades desde sus pedidos.</p><div class="cg-operations-fields"><label>Ajuste (+ entrada / − salida)<input type="number" step="0.000001" @bind="adjustment" disabled="@Locked" /></label><label>Motivo obligatorio<input maxlength="250" @bind="adjustReason" disabled="@Locked" /></label></div></div>
-                            <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(Locked||adjustment==0||string.IsNullOrWhiteSpace(adjustReason))" OnClick="Adjust">Aplicar ajuste</MudButton>
-                            <MudButton Color="Color.Warning" Disabled="@(Locked||string.IsNullOrWhiteSpace(adjustReason))" OnClick="BlockLot">@(el.Blocked?"Desbloquear":"Bloquear")</MudButton><MudButton Disabled="@Locked" OnClick="@(()=>editLot=null)">Cancelar</MudButton>
-                        </div>
-                    }
                 </section>
             }
             @if(inventoryTab=="movements" && movements is { } movementPage)
@@ -460,13 +534,15 @@
     private Guid userId,tenantId;
     private bool disposed,busy,requireLot,requireExpiry,confirmCancel,confirmReturn;
     private string? previousArea,error,notice;
-    private string inventoryTab="products",optionSearch="",lotCode="",reason="",adjustReason="",method="CASH",paymentReference="",reportStatus="all";
+    private string inventoryTab="products",optionSearch="",lotCode="",reason="",adjustReason="",blockReason="",method="CASH",paymentReference="",reportStatus="all";
     private int optionOffset;
     private string receiptAppliedSearch="";
     private SupplierLookupOption? ReceiptSupplier;
     private decimal? receiptQuantity=1;
     private Guid partyId,productId,presentationId;
-    private decimal quantity=1,discount,surcharge,adjustment,payment;
+    private decimal quantity=1,discount,surcharge,payment;
+    private decimal? adjustmentQuantity;
+    private bool? adjustmentIncrease;
     private DateTime? expiry;
     private DateTime from=BusinessTime.Today.AddDays(-30),to=BusinessTime.Today;
     private StockPage? inventory;
@@ -567,7 +643,7 @@
         }
         StateHasChanged();
     });
-    private void ClearView(){inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=adjustment=payment=0;lotCode=reason=adjustReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
+    private void ClearView(){inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -606,7 +682,15 @@
                     break;
                 case "lots":
                     var loadedLots=await FetchPage<PagedRows<StockLot>>(lotGrid,"inventory/lots",x=>x.Total);
-                    if(CanRead&&Area==area&&inventoryTab=="lots"){lots=loadedLots;if(editLot is { } selectedLot&&!loadedLots.Rows.Any(p=>p.Id==selectedLot.Id))editLot=null;}
+                    if(CanRead&&Area==area&&inventoryTab=="lots")
+                    {
+                        lots=loadedLots;
+                        if(editLot is { } selectedLot)
+                        {
+                            editLot=loadedLots.Rows.FirstOrDefault(p=>p.Id==selectedLot.Id);
+                            if(editLot?.Blocked!=selectedLot.Blocked)blockReason="";
+                        }
+                    }
                     break;
                 case "movements":
                     var loadedMovements=await FetchPage<PagedRows<StockMovement>>(movementGrid,"inventory/movements",x=>x.Total);
@@ -773,9 +857,24 @@
     private Task Receive()=>Locked||!ReceiptReady||receiptQuantity is not decimal amount||ReceiptSupplier is not { } supplier?Task.CompletedTask:Submit("inventory/receipts",new ReceiveInput(Guid.NewGuid(),productId,FormatId,supplier.Id,amount,lotCode,expiry.HasValue?DateOnly.FromDateTime(expiry.Value):null,reason),"Entrada registrada.");
     private void EditSettings(StockProduct p){if(Locked||!CanManage)return;if(settingsProduct?.Id==p.Id){settingsProduct=null;return;}settingsProduct=p;requireLot=p.RequiresLot;requireExpiry=p.RequiresExpiry;}
     private Task SaveSettings()=>settingsProduct is { } p?Submit("inventory/settings",new StockSettingsInput(Guid.NewGuid(),p.Id,requireLot,requireExpiry),"Configuración guardada."):Task.CompletedTask;
-    private void EditLot(StockLot lot){editLot=lot;adjustment=0;adjustReason="";}
-    private Task Adjust()=>editLot is { } l?Submit("inventory/adjustments",new AdjustInput(Guid.NewGuid(),l.Id,adjustment,adjustReason),"Ajuste registrado."):Task.CompletedTask;
-    private Task BlockLot()=>editLot is { } l?Submit("inventory/lots/state",new BlockLotInput(Guid.NewGuid(),l.Id,!l.Blocked,adjustReason),"Estado del lote actualizado."):Task.CompletedTask;
+    private void EditLot(StockLot lot)
+    {
+        if(Locked||!CanManage)return;
+        if(editLot?.Id==lot.Id){editLot=null;return;}
+        editLot=lot;adjustmentQuantity=null;adjustmentIncrease=null;adjustReason=blockReason="";
+    }
+    private void ChooseAdjustmentDirection(bool increase)
+    {
+        if(Locked||!CanManage||editLot is null)return;
+        adjustmentIncrease=increase;
+    }
+    private Task Adjust()
+    {
+        if(Locked||!CanManage||editLot is not { } l||!LotManagementPreview.ValidReason(adjustReason))return Task.CompletedTask;
+        var preview=LotManagementPreview.Evaluate(l,adjustmentIncrease,adjustmentQuantity);
+        return preview.Valid&&preview.Delta is decimal delta?Submit("inventory/adjustments",new AdjustInput(Guid.NewGuid(),l.Id,delta,adjustReason),"Ajuste registrado."):Task.CompletedTask;
+    }
+    private Task BlockLot()=>!Locked&&CanManage&&editLot is { } l&&LotManagementPreview.CanChangeBlock(l)&&LotManagementPreview.ValidReason(blockReason)?Submit("inventory/lots/state",new BlockLotInput(Guid.NewGuid(),l.Id,!l.Blocked,blockReason),l.Blocked?"Lote desbloqueado.":"Lote bloqueado."):Task.CompletedTask;
     private void AddLine()
     {
         if(Locked||options?.Products.FirstOrDefault(x=>x.Id==productId) is not { } p||quantity<=0||draftLines.Count>=100)return;
