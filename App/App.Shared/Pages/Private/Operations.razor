@@ -459,9 +459,14 @@
                                     <div class="cg-receipt-total"><span>Base estimada sin impuestos</span><strong>@Euros(DraftNet)</strong><small>Disponibilidad orientativa de la última consulta; se verifica de nuevo al confirmar.</small></div>
                                 }
                                 <div class="cg-order-cart-footer">
-                                    <small role="status">@(draftDirty?"Cambios pendientes de guardar":draftVersion>0?"Borrador guardado · sin reservas":"Sin guardar")</small>
-                                    @if(draftDirty){<MudAlert Severity="Severity.Warning">No cierres esta pantalla hasta guardar los cambios pendientes. El último borrador confirmado por el servidor se conserva.</MudAlert>}
-                                    <MudButton FullWidth="true" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Disabled="@(Locked||(!draftDirty&&draftVersion>0)||(!draftDirty&&OrderClient is null&&draftLines.Count==0))" OnClick="SaveDraftManually">Guardar borrador</MudButton>
+                                    <div class="cg-order-draft-status @(DraftSaved?"cg-order-draft-saved":draftDirty?"cg-order-draft-pending":"")" role="status" aria-live="polite">
+                                        <MudIcon Icon="@(DraftSaved?Icons.Material.Filled.CheckCircle:draftDirty?Icons.Material.Filled.Schedule:Icons.Material.Filled.Edit)" />
+                                        <div>
+                                            <strong>@(DraftSavePending&&busy?"Guardando borrador…":pending is not null&&!DraftSavePending?"Confirmación del pedido pendiente":draftConflict?"Borrador modificado en otra sesión":DraftSaved?"Borrador guardado":draftDirty?"Cambios pendientes de guardar":"Todavía no hay borrador")</strong>
+                                            <small>@(DraftSavePending&&busy?"Espera a que termine el guardado.":pending is not null&&!DraftSavePending?"Comprueba el resultado de la operación antes de continuar.":draftConflict?"Guarda una copia para conservar tus cambios.":DraftSaved?"Guardado automáticamente. Puedes retomarlo aunque falte stock; no se han reservado existencias.":DraftSavePending?"Reintenta el guardado sin duplicar el borrador.":draftDirty?"No salgas sin guardar los cambios pendientes.":"Selecciona un cliente o añade un producto para empezar.")</small>
+                                        </div>
+                                    </div>
+                                    <MudButton FullWidth="true" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Disabled="@(!CanSaveAndExitDraft)" OnClick="SaveDraftManually">@(DraftSavePending&&!busy?"Reintentar guardado y salir":"Guardar borrador y salir")</MudButton>
                                     @if(draftConflict){<MudButton FullWidth="true" Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Locked" OnClick="SaveDraftCopy">Guardar como nuevo borrador</MudButton>}
                                     <small>@(OrderClient is null?"Selecciona el cliente del pedido.":draftLines.Count==0?"Añade al menos un producto.":"Al confirmar se reservan las cantidades del pedido.")</small>
                                     <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!OrderReady)" OnClick="CreateOrder">Confirmar pedido y reservar</MudButton>
@@ -714,6 +719,9 @@
     private OperationPresentation? ReceiptPresentation=>(Area=="orders"?orderProductSelection?.Presentations:options?.Presentations)?.FirstOrDefault(x=>x.Id==presentationId&&x.ProductId==productId);
     private decimal? ReceiptBaseQuantity=>ReceiptProduct is null||(presentationId!=Guid.Empty&&ReceiptPresentation is null)?null:ReceiptQuantityPreview.Calculate(receiptQuantity,ReceiptProduct.UnitCode,ReceiptPresentation?.Factor??1m,FormatId.HasValue);
     private bool OrderPercentValid=>discount>=0&&discount<=100&&decimal.Round(discount,2)==discount&&surcharge>=0&&surcharge<=100&&decimal.Round(surcharge,2)==surcharge;
+    private bool DraftSavePending=>pending?.Path=="order-drafts/save";
+    private bool DraftSaved=>draftVersion>0&&!draftDirty&&pending is null;
+    private bool CanSaveAndExitDraft=>CanCreateOrder&&orderTab=="new"&&!busy&&!draftConflict&&(pending is null||DraftSavePending)&&(draftDirty||DraftSaved||DraftSavePending);
     private bool OrderReady=>CanCreateOrder&&OrderClient is not null&&draftLines.Count is >0 and <=100&&draftVersion>0&&!draftDirty;
     private decimal DraftNet=>draftLines.Sum(l=>decimal.Round(l.Price*l.Input.Quantity*(1-l.Input.Discount/100),2,MidpointRounding.AwayFromZero));
     private bool OrderQuantityValid=>ReceiptProduct is not null&&(!FormatId.HasValue||ReceiptPresentation is not null)&&StockQuantity.Convert(quantity,ReceiptProduct.UnitCode,ReceiptPresentation?.Factor??1m,FormatId.HasValue).HasValue;
@@ -979,7 +987,7 @@
         "inventory/lots/state" => editLot?.Blocked == true
             ? new("Desbloquear lote", "Permitirá nuevas reservas si el lote cumple los demás requisitos de disponibilidad.", "Desbloquear")
             : new("Bloquear lote", "Impedirá nuevas reservas de este lote. Las existencias se conservan.", "Bloquear", true),
-        "order-drafts/save" => new("Guardar borrador","Se guardarán las líneas y el cliente sin reservar existencias.","Guardar borrador"),
+        "order-drafts/save" => new("Guardar borrador y salir","Se guardarán las líneas y el cliente sin reservar existencias. Volverás al listado de borradores.","Guardar y salir"),
         _ when path.StartsWith("order-drafts/")&&path.EndsWith("/delete") => new("Eliminar borrador","Se eliminará este borrador. No se modificará el almacén.","Eliminar",true),
         _ when path.StartsWith("order-drafts/")&&path.EndsWith("/confirm") => new("Confirmar pedido",$"Se verificará el stock actual y se reservarán las existencias de {draftLines.Count} líneas. Si falta stock, el borrador se conserva.","Confirmar pedido"),
         "orders" => new("Confirmar pedido", $"Se registrará el pedido con {draftLines.Count} líneas y se reservarán las existencias disponibles.", "Confirmar pedido"),
@@ -1111,8 +1119,19 @@
     }
     private async Task SaveDraftManually()
     {
-        if(Locked||!CanCreateOrder||confirmDialog is null||!await confirmDialog.AskAsync(ConfirmationFor("order-drafts/save"))||Locked)return;
-        draftDirty=true;await SaveDraftCore();
+        if(!CanSaveAndExitDraft)return;
+        var id=draftId;
+        if(DraftSavePending)
+        {
+            await Retry(); // Same operation ID: the first save may already have reached the server.
+        }
+        else if(!DraftSaved)
+        {
+            if(confirmDialog is null||!await confirmDialog.AskAsync(ConfirmationFor("order-drafts/save"))||!CanSaveAndExitDraft||draftId!=id)return;
+            await SaveDraftCore();
+        }
+        if(!CanSaveAndExitDraft||!DraftSaved||(id!=Guid.Empty&&draftId!=id))return;
+        await SelectOrderTab("drafts");
     }
     private async Task SaveDraftCopy()
     {
