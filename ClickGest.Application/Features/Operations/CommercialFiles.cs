@@ -1,4 +1,5 @@
 using System.Globalization;
+using ClickGest.Shared.Time;
 using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
@@ -22,7 +23,7 @@ public static class CommercialFiles
             for(int i=0;i<value.Length;i+=94)rows.Add(value.Substring(i,Math.Min(94,value.Length-i)));
         }
         Add(d.OriginalId.HasValue?"DEVOLUCIÓN COMERCIAL - DOCUMENTO NO FISCAL":"ALBARÁN DE ENTREGA - DOCUMENTO COMERCIAL NO FISCAL");
-        Add($"Documento: {Ref(d)}   Fecha: {d.IssuedAt:yyyy-MM-dd HH:mm} UTC");
+        Add($"Documento: {Ref(d)}   Fecha: {BusinessTime.Format(d.IssuedAt,"dd/MM/yyyy HH:mm zzz")} (Madrid)");
         Add($"Pedido: {d.OrderId}");
         if(d.OriginalId.HasValue)Add($"Documento de origen: {d.OriginalId}");
         Add($"Emisor: {d.IssuerName} | NIF: {d.IssuerTaxId}");Add(d.IssuerAddress);
@@ -73,19 +74,19 @@ public static class CommercialFiles
         var lineGroups=report.Lines.ToLookup(l=>l.DocumentId);
         var rates=report.Lines.Select(l=>l.Line.TaxRate).Concat(new decimal[]{0,4,10,21}).Distinct().Order().ToArray();
         var headers=new List<object[]>();
-        headers.Add(new object[]{"Tenant","Serie","Número","Referencia","Fecha UTC","NIF Cliente","Razón social"}.Concat(rates.SelectMany(r=>new object[]{$"Base IVA {Number(r)}%",$"Cuota IVA {Number(r)}%"})).Concat(new object[]{"Base imponible","Cuota IVA","Recargo equivalencia","Total","Estado de cobro","Cobrado","Pendiente","Medios de pago","Pedido origen","Documento origen"}).ToArray());
+        headers.Add(new object[]{"Tenant","Serie","Número","Referencia","Fecha UTC","NIF Cliente","Razón social"}.Concat(rates.SelectMany(r=>new object[]{$"Base IVA {Number(r)}%",$"Cuota IVA {Number(r)}%"})).Concat(new object[]{"Base imponible","Cuota IVA","Recargo equivalencia","Total","Estado de cobro","Cobrado","Pendiente","Medios de pago","Pedido origen","Documento origen","Fecha España (Europe/Madrid)"}).ToArray());
         foreach(var d in report.Documents)
         {
             var p=pay[d.Id];var lines=lineGroups[d.Id];
             headers.Add(new object[]{tenant.ToString(),d.Series,d.Number,Ref(d),d.IssuedAt.ToString("yyyy-MM-dd HH:mm",Inv),d.ReceiverTaxId,d.ReceiverName}
               .Concat(rates.SelectMany(r=>new object[]{lines.Where(l=>l.Line.TaxRate==r).Sum(l=>l.Line.Net),lines.Where(l=>l.Line.TaxRate==r).Sum(l=>l.Line.Tax)}))
-              .Concat(new object[]{d.Net,d.Tax,d.Surcharge,d.Total,p.Returned?"Devuelto":p.Pending==0?"Cobrado":p.Collected>0?"Parcial":"Pendiente",p.Collected,p.Pending,p.Methods,d.OrderId.ToString(),d.OriginalId?.ToString()??""}).ToArray());
+              .Concat(new object[]{d.Net,d.Tax,d.Surcharge,d.Total,p.Returned?"Devuelto":p.Pending==0?"Cobrado":p.Collected>0?"Parcial":"Pendiente",p.Collected,p.Pending,p.Methods,d.OrderId.ToString(),d.OriginalId?.ToString()??"",BusinessTime.Format(d.IssuedAt,"yyyy-MM-dd HH:mm zzz")}).ToArray());
         }
-        var detail=new List<object[]>{new object[]{"Referencia","Fecha UTC","NIF Cliente","SKU","Descripción","Categoría","Cantidad","Unidad","Presentación","Cantidad base","Precio unitario","Descuento %","Base línea","IVA %","Cuota IVA","RE %","Cuota RE","Total línea","Lotes"}};
+        var detail=new List<object[]>{new object[]{"Referencia","Fecha UTC","NIF Cliente","SKU","Descripción","Categoría","Cantidad","Unidad","Presentación","Cantidad base","Precio unitario","Descuento %","Base línea","IVA %","Cuota IVA","RE %","Cuota RE","Total línea","Lotes","Fecha España (Europe/Madrid)"}};
         foreach(var row in report.Lines)
         {
             var d=docMap[row.DocumentId];var l=row.Line;
-            detail.Add(new object[]{Ref(d),d.IssuedAt.ToString("yyyy-MM-dd HH:mm",Inv),d.ReceiverTaxId,l.Sku??"",l.ProductName,l.CategoryName??"",l.Quantity,l.UnitCode,l.PresentationName??"",l.BaseQuantity,l.Price,l.Discount,l.Net,l.TaxRate,l.Tax,l.SurchargeRate,l.Surcharge,l.Total,row.Lots});
+            detail.Add(new object[]{Ref(d),d.IssuedAt.ToString("yyyy-MM-dd HH:mm",Inv),d.ReceiverTaxId,l.Sku??"",l.ProductName,l.CategoryName??"",l.Quantity,l.UnitCode,l.PresentationName??"",l.BaseQuantity,l.Price,l.Discount,l.Net,l.TaxRate,l.Tax,l.SurchargeRate,l.Surcharge,l.Total,row.Lots,BusinessTime.Format(d.IssuedAt,"yyyy-MM-dd HH:mm zzz")});
         }
         if(format=="headers"||format=="lines")return new(Csv(format=="headers"?headers:detail),"text/csv; charset=utf-8",$"clickgest-{format}.csv");
         return new(Workbook(headers,detail),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","clickgest-operaciones.xlsx");

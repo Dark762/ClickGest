@@ -66,7 +66,7 @@
                     <div class="cg-team-panel-head"><div><h2>@stock.Warehouse</h2><p>@stock.Total productos · cantidades en unidad base</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span></div>
                     @GridSearch(stockGrid,"Nombre o referencia del producto")
                     <div class="cg-team-table-wrap"><table class="cg-team-table cg-stock-table">
-                        <thead><tr><th>Producto / unidad</th><th>Existencia</th><th>Reservada</th><th>Disponible</th><th>Lote y caducidad</th>@if(CanManage){<th>Acciones</th>}</tr></thead>
+                        <thead><tr><th><ContextHelp Label="Producto / unidad" Text="Producto y unidad base en la que se contabiliza su inventario." /></th><th><ContextHelp Label="Existencia" Text="Cantidad física del producto en almacén, expresada en su unidad base. Incluye las unidades reservadas." /></th><th><ContextHelp Label="Reservada" Text="Cantidad de existencias comprometidas con pedidos pendientes de entrega. No se puede reservar para otro pedido." /></th><th><ContextHelp Label="Disponible" Text="Cantidad libre que puede asignarse a nuevos pedidos. Excluye reservas, lotes bloqueados o caducados productos archivados y lotes que no cumplen los controles obligatorios." /></th><th><ContextHelp Label="Lote y caducidad" Text="Indica si al recepcionar el producto se debe registrar el código de lote y la fecha de caducidad." /></th>@if(CanManage){<th>Acciones</th>}</tr></thead>
                         <tbody>
                         @foreach(var p in stock.Rows)
                         {
@@ -146,17 +146,18 @@
                 <section class="cg-team-panel">
                     <div class="cg-team-panel-head"><div><h2>Lotes y caducidad</h2><p>@lotPage.Total lotes · disponibilidad sujeta a reservas, bloqueo y vencimiento.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Event" /></span></div>
                     @GridSearch(lotGrid,"Producto, referencia o lote")
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Lote</th><th>Caducidad</th><th>Existencia</th><th>Reservada</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
+                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th><ContextHelp Label="Lote" Text="Código que identifica una partida de mercancía para su trazabilidad. Puede ser opcional según la configuración." /></th><th><ContextHelp Label="Caducidad" Text="Fecha límite registrada para el lote. ClickGest impide reservar y entregar mercancía desde el día de caducidad, según el calendario de Madrid." /></th><th><ContextHelp Label="Existencia" Text="Cantidad física del producto en almacén, expresada en su unidad base. Incluye las unidades reservadas." /></th><th><ContextHelp Label="Reservada" Text="Cantidad de existencias comprometidas con pedidos pendientes de entrega. No se puede reservar para otro pedido." /></th><th><ContextHelp Label="Disponible" Text="Cantidad libre que puede asignarse a nuevos pedidos. Excluye reservas, lotes bloqueados o caducados productos archivados y lotes que no cumplen los controles obligatorios." /></th><th><ContextHelp Label="Estado" Text="Situación actual del registro. Pulsa el icono del estado para conocer su significado." /></th><th>Acción</th></tr></thead><tbody>
                         @foreach(var lot in lotPage.Rows)
                         {
-                            <tr @key="lot.Id"><td data-label="Producto">@lot.ProductName</td><td data-label="Lote">@(LotLabel(lot.LotCode))</td><td data-label="Caducidad">@DateLabel(lot.ExpiresOn)</td><td data-label="Existencia">@Q(lot.OnHand)</td><td data-label="Reservada">@Q(lot.Reserved)</td><td data-label="Estado"><span class="cg-team-pill @(lot.Blocked?"cg-team-pill-ended":"cg-team-pill-good")">@(lot.Blocked?"Bloqueado":"Sin bloqueo")</span></td>
-                            <td data-label="Acción">@if(CanManage){<MudButton Size="Size.Small" Color="Color.Primary" Disabled="@Locked" OnClick="@(()=>EditLot(lot))">Gestionar</MudButton>}</td></tr>
+                            var state = LotStatusDisplay.Describe(lot);
+                            <tr @key="lot.Id"><td data-label="Producto">@lot.ProductName</td><td data-label="Lote">@(LotLabel(lot.LotCode))</td><td data-label="Caducidad">@DateLabel(lot.ExpiresOn)</td><td data-label="Existencia">@Q(lot.OnHand)</td><td data-label="Reservada">@Q(lot.Reserved)</td><td data-label="Disponible"><strong class="cg-stock-number">@Q(lot.Available)</strong></td><td data-label="Estado"><ContextHelp Label="@state.Label" Text="@state.Help"><span class="cg-team-pill @state.Tone">@state.Label</span></ContextHelp></td>
+                            <td data-label="Acción">@if(CanManage){<MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Settings" Disabled="@Locked" OnClick="@(()=>EditLot(lot))">Gestionar</MudButton>}</td></tr>
                         }
                     </tbody></table></div>
                     @Pagination(lotGrid,lotPage.Total)
                     @if(editLot is { } el)
                     {
-                        <div class="cg-team-inline-form"><div><h3>@el.ProductName · @LotLabel(el.LotCode) · @DateLabel(el.ExpiresOn)</h3><div class="cg-operations-fields"><label>Ajuste (+ entrada / − salida)<input type="number" step="0.000001" @bind="adjustment" disabled="@Locked" /></label><label>Motivo obligatorio<input maxlength="250" @bind="adjustReason" disabled="@Locked" /></label></div></div>
+                        <div class="cg-team-inline-form"><div><h3>@el.ProductName · @LotLabel(el.LotCode) · @DateLabel(el.ExpiresOn)</h3><p class="cg-team-muted">El bloqueo impide nuevas reservas. Para bloquear un lote con reservas, libera primero esas cantidades desde sus pedidos.</p><div class="cg-operations-fields"><label>Ajuste (+ entrada / − salida)<input type="number" step="0.000001" @bind="adjustment" disabled="@Locked" /></label><label>Motivo obligatorio<input maxlength="250" @bind="adjustReason" disabled="@Locked" /></label></div></div>
                             <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(Locked||adjustment==0||string.IsNullOrWhiteSpace(adjustReason))" OnClick="Adjust">Aplicar ajuste</MudButton>
                             <MudButton Color="Color.Warning" Disabled="@(Locked||string.IsNullOrWhiteSpace(adjustReason))" OnClick="BlockLot">@(el.Blocked?"Desbloquear":"Bloquear")</MudButton><MudButton Disabled="@Locked" OnClick="@(()=>editLot=null)">Cancelar</MudButton>
                         </div>
@@ -167,8 +168,8 @@
             {
                 <section class="cg-team-panel"><div class="cg-team-panel-head"><div><h2>Historial de movimientos</h2><p>@movementPage.Total movimientos · más recientes primero.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.History" /></span></div>
                     @GridSearch(movementGrid,"Producto, referencia o lote")
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Fecha UTC</th><th>Producto</th><th>Lote</th><th>Caducidad</th><th>Tipo</th><th>Cantidad</th><th>Motivo</th></tr></thead><tbody>
-                        @foreach(var m in movementPage.Rows){<tr @key="m.Id"><td data-label="Fecha">@m.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td><td data-label="Producto">@m.ProductName</td><td data-label="Lote">@LotLabel(m.LotCode)</td><td data-label="Caducidad">@DateLabel(m.ExpiresOn)</td><td data-label="Tipo">@MovementLabel(m.Kind)</td><td data-label="Cantidad">@Q(m.Quantity)</td><td data-label="Motivo">@m.Reason</td></tr>}
+                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></th><th>Producto</th><th><ContextHelp Label="Lote" Text="Código que identifica una partida de mercancía para su trazabilidad. Puede ser opcional según la configuración." /></th><th><ContextHelp Label="Caducidad" Text="Fecha límite registrada para el lote. ClickGest impide reservar y entregar mercancía desde el día de caducidad, según el calendario de Madrid." /></th><th><ContextHelp Label="Tipo" Text="Clase de movimiento que explica por qué aumentó o disminuyó el inventario." /></th><th>Cantidad</th><th>Motivo</th></tr></thead><tbody>
+                        @foreach(var m in movementPage.Rows){<tr @key="m.Id"><td data-label="Fecha">@BusinessTime.Format(m.CreatedAt)</td><td data-label="Producto">@m.ProductName</td><td data-label="Lote">@LotLabel(m.LotCode)</td><td data-label="Caducidad">@DateLabel(m.ExpiresOn)</td><td data-label="Tipo"><ContextHelp Label="@MovementLabel(m.Kind)" Text="@MovementHelp(m.Kind)" /></td><td data-label="Cantidad">@Q(m.Quantity)</td><td data-label="Motivo">@m.Reason</td></tr>}
                     </tbody></table></div>
                     @Pagination(movementGrid,movementPage.Total)
                 </section>
@@ -194,7 +195,7 @@
                         <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||productId==Guid.Empty||quantity<=0||draftLines.Count>=100)" OnClick="AddLine">Añadir línea</MudButton>
                         @if(draftLines.Count>0)
                         {
-                            <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto / formato</th><th>Cantidad</th><th>Precio orientativo</th><th>Dto. / RE</th><th>Acción</th></tr></thead><tbody>
+                            <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto / formato</th><th>Cantidad</th><th><ContextHelp Label="Precio orientativo" Text="Precio estimado antes de confirmar el pedido; no incluye necesariamente todos los ajustes e impuestos." /></th><th><ContextHelp Label="Dto. / RE" Text="Descuento comercial y recargo de equivalencia, ambos porcentajes." /></th><th>Acción</th></tr></thead><tbody>
                                 @foreach(var l in Visible(draftLines,draftGrid)){<tr @key="l.Id"><td data-label="Producto">@l.Name</td><td data-label="Cantidad">@Q(l.Input.Quantity)</td><td data-label="Precio">@Euros(l.Price)</td><td data-label="Descuento / RE">@Q(l.Input.Discount)% / @Q(l.Input.SurchargeRate)%</td><td><MudButton Color="Color.Error" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveDraft(l))">Quitar</MudButton></td></tr>}
                             </tbody></table></div>
                     @Pagination(draftGrid,draftLines.Count)
@@ -207,8 +208,8 @@
             {
                 <section class="cg-team-panel">
                     <div class="cg-team-panel-head"><div><h2>Pedidos</h2><p>@orders.Total registrados</p></div></div>
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Cliente</th><th>Fecha UTC</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
-                    @foreach(var o in orders.Rows){<tr @key="o.Id"><td data-label="Cliente">@o.ClientName</td><td data-label="Fecha">@o.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td><td data-label="Estado"><span class="cg-team-pill">@OrderLabel(o.Status)</span></td><td><MudButton Color="Color.Primary" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>OpenOrder(o.Id))">Ver pedido</MudButton></td></tr>}
+                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Cliente</th><th><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></th><th><ContextHelp Label="Estado" Text="Situación actual del registro. Pulsa el icono del estado para conocer su significado." /></th><th>Acción</th></tr></thead><tbody>
+                    @foreach(var o in orders.Rows){<tr @key="o.Id"><td data-label="Cliente">@o.ClientName</td><td data-label="Fecha">@BusinessTime.Format(o.CreatedAt)</td><td data-label="Estado"><ContextHelp Label="@OrderLabel(o.Status)" Text="@OrderHelp(o.Status)"><span class="cg-team-pill">@OrderLabel(o.Status)</span></ContextHelp></td><td><MudButton Color="Color.Primary" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>OpenOrder(o.Id))">Ver pedido</MudButton></td></tr>}
                     </tbody></table></div>@Pagination(orderGrid,orders.Total)
                 </section>
             }
@@ -216,7 +217,7 @@
             {
                 <section class="cg-team-panel">
                     <div class="cg-team-panel-head"><div><h2>Pedido de @detail.Order.ClientName</h2><p>@OrderLabel(detail.Order.Status) · @detail.Order.Id</p></div><MudButton Disabled="@Locked" OnClick="@(()=>order=null)">Cerrar</MudButton></div>
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Pedido</th><th>Entregado</th><th>Lotes reservados</th><th>Entregar ahora</th></tr></thead><tbody>
+                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Pedido</th><th>Entregado</th><th><ContextHelp Label="Lotes reservados" Text="Partidas de mercancía asignadas a este pedido y aún pendientes de entrega." /></th><th><ContextHelp Label="Entregar ahora" Text="Cantidad que se entregará ahora; puede ser parcial respecto al pedido." /></th></tr></thead><tbody>
                         @foreach(var l in Visible(detail.Lines,orderLineGrid))
                         {
                             <tr @key="l.Id"><td data-label="Producto">@l.ProductName<div class="cg-team-muted">@(l.PresentationName??UnitLabel(l.UnitCode)) · @Euros(l.Price)</div></td><td data-label="Pedido">@Q(l.Quantity)</td><td data-label="Entregado">@Q(l.Delivered)</td><td data-label="Lotes">@string.Join(" · ",detail.Allocations.Where(a=>a.LineId==l.Id).Select(a=>$"{LotLabel(a.LotCode)} · {DateLabel(a.ExpiresOn)}: {Q(a.Reserved)}"))</td><td data-label="Entregar">
@@ -241,8 +242,8 @@
             @if(docPage is { } docs)
             {
                 <section class="cg-team-panel"><div class="cg-team-panel-head"><div><h2>Albaranes comerciales</h2><p>Documentos no fiscales. @docs.Total registrados.</p></div></div>
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Documento</th><th>Cliente</th><th>Fecha UTC</th><th>Total</th><th>Acciones</th></tr></thead><tbody>
-                        @foreach(var d in docs.Rows){<tr @key="d.Id"><td data-label="Documento"><strong>@Reference(d)</strong></td><td data-label="Cliente">@d.ReceiverName</td><td data-label="Fecha">@d.IssuedAt.ToString("dd/MM/yyyy HH:mm")</td><td data-label="Total">@Euros(d.Total)</td><td><div class="cg-team-actions"><MudButton Color="Color.Primary" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>OpenDocument(d.Id))">Ver detalle</MudButton><MudButton Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Download" Disabled="@Locked" OnClick="@(()=>DownloadPdf(d))">PDF</MudButton></div></td></tr>}
+                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Documento</th><th>Cliente</th><th><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></th><th>Total</th><th>Acciones</th></tr></thead><tbody>
+                        @foreach(var d in docs.Rows){<tr @key="d.Id"><td data-label="Documento"><strong>@Reference(d)</strong></td><td data-label="Cliente">@d.ReceiverName</td><td data-label="Fecha">@BusinessTime.Format(d.IssuedAt)</td><td data-label="Total">@Euros(d.Total)</td><td><div class="cg-team-actions"><MudButton Color="Color.Primary" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>OpenDocument(d.Id))">Ver detalle</MudButton><MudButton Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Download" Disabled="@Locked" OnClick="@(()=>DownloadPdf(d))">PDF</MudButton></div></td></tr>}
                     </tbody></table></div>@Pagination(documentGrid,docs.Total)
                 </section>
             }
@@ -251,7 +252,7 @@
                 <section class="cg-team-panel">
                     <div class="cg-team-panel-head"><div><h2>@Reference(doc.Document)</h2><p>Albarán de entrega / Documento comercial no fiscal</p></div><MudButton Disabled="@Locked" OnClick="CloseDocument">Cerrar</MudButton></div>
                     <div class="cg-operations-fields"><div><strong>Emisor</strong><p>@doc.Document.IssuerName · @doc.Document.IssuerTaxId</p><p>@doc.Document.IssuerAddress</p></div><div><strong>Receptor</strong><p>@doc.Document.ReceiverName · @doc.Document.ReceiverTaxId</p><p>@doc.Document.ReceiverAddress</p></div></div>
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Cantidad</th><th>Lotes</th><th>Base</th><th>IVA / RE</th><th>Total</th></tr></thead><tbody>
+                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Cantidad</th><th>Lotes</th><th><ContextHelp Label="Base" Text="Importe comercial antes de impuestos, una vez aplicado el descuento." /></th><th><ContextHelp Label="IVA / RE" Text="Cuota de IVA y cuota del recargo de equivalencia, si corresponde." /></th><th>Total</th></tr></thead><tbody>
                         @foreach(var l in Visible(doc.Lines,documentLineGrid)){<tr @key="l.Id"><td data-label="Producto">@l.ProductName <div class="cg-team-muted">@l.Sku</div></td><td data-label="Cantidad">@Q(l.Quantity) @(l.PresentationName??UnitLabel(l.UnitCode))</td><td data-label="Lotes">@string.Join(" · ",doc.Lots.Where(x=>x.DocumentLineId==l.Id).Select(x=>$"{LotLabel(x.LotCode)} · {DateLabel(x.ExpiresOn)} · {Q(x.BaseQuantity)}"))</td><td data-label="Base">@Euros(l.Net)</td><td data-label="IVA / RE">@Euros(l.Tax) / @Euros(l.Surcharge)</td><td data-label="Total">@Euros(l.Total)</td></tr>}
                     </tbody></table></div>
                     @Pagination(documentLineGrid,doc.Lines.Length)
@@ -272,8 +273,8 @@
                             <div class="cg-operations-fields"><label>Importe<input type="number" step="0.01" min="0.01" max="@paymentStatus.Pending" @bind="payment" disabled="@Locked" /></label><label>Medio<select @bind="method" disabled="@Locked"><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label><label>Referencia (opcional)<input @bind="paymentReference" maxlength="150" disabled="@Locked" /></label></div>
                             <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(Locked||payment<=0||payment>paymentStatus.Pending)" OnClick="Collect">Registrar cobro</MudButton>
                         }
-                        <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Fecha UTC</th><th>Medio</th><th>Referencia</th><th>Importe</th></tr></thead><tbody>
-                            @foreach(var p in paymentStatus.Payments){<tr @key="p.Id"><td data-label="Fecha">@p.CollectedAt.ToString("dd/MM/yyyy HH:mm")</td><td data-label="Medio">@PaymentLabel(p.Method)</td><td data-label="Referencia">@p.Reference</td><td data-label="Importe">@Euros(p.Amount)</td></tr>}
+                        <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></th><th>Medio</th><th>Referencia</th><th>Importe</th></tr></thead><tbody>
+                            @foreach(var p in paymentStatus.Payments){<tr @key="p.Id"><td data-label="Fecha">@BusinessTime.Format(p.CollectedAt)</td><td data-label="Medio">@PaymentLabel(p.Method)</td><td data-label="Referencia">@p.Reference</td><td data-label="Importe">@Euros(p.Amount)</td></tr>}
                         </tbody></table></div>
                         @Pagination(paymentGrid,paymentStatus.TotalPayments)
                     </section>
@@ -370,6 +371,20 @@
     private static string Euros(decimal v)=>v.ToString("N2")+" €";
     private static string Reference(DocumentRow d)=>$"{d.Series}-{d.Year}-{d.Number:D6}";
     private static string OrderLabel(string status)=>status switch {"RESERVED"=>"Reservado","PREPARED"=>"Preparado","PARTIAL"=>"Entrega parcial","DELIVERED"=>"Entregado","CANCELLED"=>"Cancelado",_=>status};
+    private static string OrderHelp(string status)=>status switch {
+        "RESERVED"=>"Mercancía asignada al pedido; aún no se ha preparado.",
+        "PREPARED"=>"Pedido preparado, pendiente de entrega.",
+        "PARTIAL"=>"Se ha entregado parte del pedido; quedan cantidades por entregar.",
+        "DELIVERED"=>"Se han entregado todas las cantidades del pedido.",
+        "CANCELLED"=>"Pedido cancelado; las reservas pendientes se han liberado.",
+        _=>"Estado del pedido registrado en el sistema."};
+    private static string MovementHelp(string kind)=>kind switch {
+        "OPENING"=>"Saldo inicial registrado en el almacén.",
+        "RECEIPT"=>"Entrada de mercancía recibida de un proveedor.",
+        "ADJUSTMENT"=>"Corrección de existencias con motivo registrado.",
+        "DELIVERY"=>"Salida de mercancía entregada a un cliente.",
+        "RETURN"=>"Entrada de mercancía devuelta por un cliente.",
+        _=>"Movimiento registrado en el inventario."};
     private static string MovementLabel(string kind)=>kind switch {"OPENING"=>"Saldo inicial","RECEIPT"=>"Recepción","ADJUSTMENT"=>"Ajuste","DELIVERY"=>"Entrega","RETURN"=>"Devolución",_=>kind};
     private static string PaymentLabel(string value)=>value switch {"CASH"=>"Efectivo","CARD"=>"Tarjeta","TRANSFER"=>"Transferencia",_=>"Otro"};
     protected override void OnInitialized(){userId=Session.User?.Id??Guid.Empty;tenantId=Session.Tenant?.Id??Guid.Empty;Session.AuthenticationStateChanged+=SessionChanged;}

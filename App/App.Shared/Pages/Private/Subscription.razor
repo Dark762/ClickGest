@@ -18,11 +18,11 @@
         @if (Session.IsBillingOnly) { <MudAlert Severity="Severity.Warning" Class="mt-4">Tu acceso comercial está restringido. Solicita una renovación para recuperar el acceso a tu empresa.</MudAlert> }
         <section class="cg-team-panel mt-4">
             <h2>Plan actual</h2>
-            @if(d.EndDate is { } end && end>DateTime.UtcNow && end<=DateTime.UtcNow.AddDays(7)){<MudAlert Severity="Severity.Warning" Class="mt-3">Tu suscripción vence próximamente (@end.ToString("dd/MM/yyyy")). Puedes solicitar la renovación antes del vencimiento.</MudAlert>}
+            @if(d.EndDate is { } end && end>DateTime.UtcNow && end<=DateTime.UtcNow.AddDays(7)){<MudAlert Severity="Severity.Warning" Class="mt-3">Tu suscripción vence próximamente (@BusinessTime.Format(end,"dd/MM/yyyy")). Puedes solicitar la renovación antes del vencimiento.</MudAlert>}
             <div class="cg-platform-overview mt-3">
                 <div class="cg-platform-stat"><div><span>Plan</span><strong>@(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.Name ?? d.PlanId ?? "Sin plan")</strong></div></div>
                 <div class="cg-platform-stat"><div><span>Estado</span><strong>@Status(d.Status,d.EndDate)</strong></div></div>
-                <div class="cg-platform-stat"><div><span>Vencimiento</span><strong>@(d.EndDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</strong></div></div>
+                <div class="cg-platform-stat"><div><span>Vencimiento</span><strong>@(d.EndDate is { } expiry ? BusinessTime.Format(expiry,"dd/MM/yyyy HH:mm") : "Sin fecha")</strong></div></div>
                 <div class="cg-platform-stat"><div><span>Empresas</span><strong>@d.Usage.Length / @Limit(d.Plans.FirstOrDefault(p=>p.Id==d.PlanId)?.MaxTenants)</strong></div></div>
             </div>
             <h3 class="cg-subscription-usage-title">Uso por empresa</h3>
@@ -150,7 +150,7 @@
                                         <p class="cg-team-muted">Desde @PlanName(d.Plans, q.FromPlanId)</p>
                                     }
                                 </div>
-                                <span class="cg-team-pill @RequestTone(q.Status)"><MudIcon Icon="@RequestIcon(q.Status)" Size="Size.Small" /> @RequestStatus(q.Status)</span>
+                                <ContextHelp Label="@RequestStatus(q.Status)" Text="@RequestHelp(q.Status)"><span class="cg-team-pill @RequestTone(q.Status)"><MudIcon Icon="@RequestIcon(q.Status)" Size="Size.Small" /> @RequestStatus(q.Status)</span></ContextHelp>
                             </div>
                             <dl class="cg-subscription-history-details cg-subscription-request-details">
                                 <div><dt>Importe del plan / mes</dt><dd class="cg-subscription-history-amount">@Money(q.MonthlyPrice)</dd></div>
@@ -202,8 +202,8 @@
     private static string Status(string? status,DateTime? end)=>end<=DateTime.UtcNow?"Vencida":status switch {"trialing"=>"En prueba","active"=>"Activa","past_due"=>"En gracia","unpaid"=>"Impagada","canceled"=>"Cancelada",_=>"Sin estado"};
     private static readonly System.Globalization.CultureInfo Spanish = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
     private static string Money(decimal amount) => amount.ToString("N2", Spanish) + " €";
-    private static string ShortDate(DateTime date) => date.ToString("dd/MM/yyyy", Spanish);
-    private static string HistoryDate(DateTime date) => date.ToString("dd/MM/yyyy · HH:mm", Spanish) + " UTC";
+    private static string ShortDate(DateTime date) => BusinessTime.Format(date,"dd/MM/yyyy HH:mm");
+    private static string HistoryDate(DateTime date) => BusinessTime.Format(date,"dd/MM/yyyy · HH:mm");
     private static string PlanName(Plan[] plans, string? id) => plans.FirstOrDefault(p => p.Id == id)?.Name
         ?? (id switch { "trial" => "Prueba", null or "" => "Sin plan", _ => id! });
     private static string EventLabel(string kind) => kind switch { "baseline" => "Estado inicial registrado", "created" => "Alta de suscripción", "changed" => "Cambio confirmado", _ => "Estado registrado" };
@@ -215,6 +215,7 @@
         : e.StatusId == "active" ? Icons.Material.Filled.CheckCircle
         : e.StatusId is "trialing" or "past_due" ? Icons.Material.Filled.Schedule : Icons.Material.Filled.Info;
     private static string RequestKind(Change q) => string.IsNullOrWhiteSpace(q.FromPlanId) ? "Solicitud de plan" : q.FromPlanId == q.TargetPlanId ? "Renovación" : "Cambio de plan";
+    private static string RequestHelp(string status)=>status switch {"PENDING"=>"Solicitud enviada; el plan no cambia hasta confirmar el pago.","APPROVED"=>"Solicitud aprobada y cambio o renovación confirmado.","REJECTED"=>"Solicitud rechazada; no se aplica el cambio pedido.",_=>"Estado registrado de la solicitud."};
     private static string RequestTone(string status) => status switch { "APPROVED" => "cg-team-pill-good", "PENDING" => "cg-team-pill-pending", _ => "cg-team-pill-ended" };
     private static string RequestIcon(string status) => status switch { "APPROVED" => Icons.Material.Filled.CheckCircle, "PENDING" => Icons.Material.Filled.Schedule, "REJECTED" => Icons.Material.Filled.Cancel, _ => Icons.Material.Filled.Info };
     private static string RequestStatus(string status)=>status switch {"PENDING"=>"Pendiente","APPROVED"=>"Aprobada","REJECTED"=>"Rechazada",_=>status};

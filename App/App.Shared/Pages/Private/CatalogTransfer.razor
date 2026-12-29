@@ -46,7 +46,7 @@
                     {
                         <MudAlert Severity="Severity.Info" Class="mb-3">@(p.UncategorizedCount==1?"1 producto se registrará sin categoría.":$"{p.UncategorizedCount} productos se registrarán sin categoría.") Puedes asignarles una categoría más adelante. Esto no bloquea la importación.</MudAlert>
                     }
-                    <div class="cg-catalog-table"><table><thead><tr><th>Fila</th><th>Nombre / SKU</th><th>Categoría</th><th>Precio</th><th>Impuesto</th><th>Resultado</th></tr></thead><tbody>
+                    <div class="cg-catalog-table"><table><thead><tr><th>Fila</th><th>Nombre / SKU</th><th>Categoría</th><th>Precio</th><th><ContextHelp Label="Impuesto" Text="Porcentaje de impuesto del producto." /></th><th><ContextHelp Label="Resultado" Text="Validación de cada fila del archivo. Los errores deben resolverse antes de confirmar." /></th></tr></thead><tbody>
                         @foreach(var row in p.Rows.Skip(importOffset).Take(importSize)){<tr><td>@row.Row</td><td><strong>@row.Name</strong><small>@row.Sku</small></td><td>@(row.Category??"Sin categoría")</td><td>@row.Price</td><td>@row.Tax</td><td>@(row.Errors.Length==0?"Válida":string.Join(" · ",row.Errors))</td></tr>}
                     </tbody></table></div>
                     <GridPaginator Label="Paginación de revisión de productos" Total="@p.Rows.Length" Offset="@importOffset" PageSize="@importSize" Disabled="@busy" PageChanged="@(n => importOffset = n)" PageSizeChanged="@(n => { importSize = n; importOffset = 0; })" />
@@ -93,7 +93,7 @@
                             <label><input type="checkbox" checked="@(selected.Count==listing.Products.Length)" @onchange="SelectAll" disabled="@busy" /> Seleccionar todos los resultados (@listing.Products.Length)</label>
                             <span class="cg-catalog-muted">@selected.Count seleccionados</span>
                         </div>
-                        <div class="cg-catalog-table"><table><thead><tr><th>Seleccionar</th><th>Producto / SKU</th><th>Categoría</th><th>Unidad</th><th>Precio base</th><th>Impuesto</th><th>Precio con impuestos</th><th>Estado</th></tr></thead><tbody>
+                        <div class="cg-catalog-table"><table><thead><tr><th>Seleccionar</th><th><ContextHelp Label="Producto / SKU" Text="Producto y su referencia interna opcional." /></th><th>Categoría</th><th>Unidad</th><th><ContextHelp Label="Precio base" Text="Precio antes del impuesto." /></th><th><ContextHelp Label="Impuesto" Text="Porcentaje de impuesto del producto." /></th><th><ContextHelp Label="Precio con impuestos" Text="Precio base más el impuesto configurado." /></th><th>Estado</th></tr></thead><tbody>
                             @foreach(var product in listing.Products.Skip(exportPage*PageSize).Take(PageSize))
                             {
                                 <tr @key="product.Id"><td><input type="checkbox" aria-label="@($"Seleccionar {product.Name}")" checked="@selected.Contains(product.Id)" @onchange="e => ToggleProduct(product.Id,e)" disabled="@busy" /></td><td><strong>@product.Name</strong><small>@product.Sku</small></td><td>@(product.CategoryName??"Sin categoría")</td><td>@UnitLabel(product.UnitCode)</td><td>@product.BasePrice.ToString("N2") €</td><td>@(product.TaxPercentage is decimal rate?$"{rate:0.##}%":"Pendiente")</td><td>@GrossLabel(product)</td><td><span class="cg-catalog-status @(product.IsActive?"enabled":"")">@(product.IsActive?"Activo":"Archivado")</span></td></tr>

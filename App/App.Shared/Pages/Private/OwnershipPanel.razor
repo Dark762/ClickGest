@@ -11,7 +11,7 @@
     @if (fresh && pending is not null)
     {
         <div class="cg-team-inline-form">
-            <div><h3>Transferencia pendiente</h3><p>De @pending.OwnerName a @pending.RecipientName. Vence @(pending.ExpiresAt.ToString("dd/MM/yyyy HH:mm")) (UTC).</p></div>
+            <div><h3>Transferencia pendiente</h3><p>De @pending.OwnerName a @pending.RecipientName. Vence @BusinessTime.Format(pending.ExpiresAt) (hora de España peninsular).</p></div>
             @if (pending.CanAccept)
             {
                 <MudAlert Severity="Severity.Info">Al aceptar serás el nuevo propietario. La suscripción y las demás empresas no se transfieren.</MudAlert>

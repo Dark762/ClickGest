@@ -1344,7 +1344,8 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var lotPage=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.PagedRows<ClickGest.Application.Features.Operations.StockLot>>(root+"/inventory/lots?pageSize=1"))!;
         var nextLotPage=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.PagedRows<ClickGest.Application.Features.Operations.StockLot>>(root+"/inventory/lots?pageSize=1&offset=1"))!;
         Assert.Equal(2,lotPage.Total);Assert.Equal(2,nextLotPage.Total);
-        Assert.Equal("FIRST",Assert.Single(lotPage.Rows).LotCode);Assert.Equal("LATER",Assert.Single(nextLotPage.Rows).LotCode);
+        Assert.Equal("FIRST",Assert.Single(lotPage.Rows).LotCode);
+        Assert.Equal(6m,Assert.Single(lotPage.Rows).Available);Assert.True(Assert.Single(lotPage.Rows).ControlComplete);Assert.True(Assert.Single(lotPage.Rows).IsExpiring);Assert.False(Assert.Single(lotPage.Rows).IsExpired);Assert.Equal("LATER",Assert.Single(nextLotPage.Rows).LotCode);
         var filteredLotPage=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.PagedRows<ClickGest.Application.Features.Operations.StockLot>>(root+"/inventory/lots?search=LATER"))!;
         Assert.Equal(1,filteredLotPage.Total);Assert.Equal("LATER",Assert.Single(filteredLotPage.Rows).LotCode);
         var moves=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.PagedRows<ClickGest.Application.Features.Operations.StockMovement>>(root+"/inventory/movements?pageSize=1"))!;
@@ -1363,6 +1364,9 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var line=Assert.Single(order.Lines);
         Assert.Equal(6m,order.Allocations.Single(x=>x.LotCode=="FIRST").Reserved);
         Assert.Equal(2m,order.Allocations.Single(x=>x.LotCode=="LATER").Reserved);
+        var reservedLots=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.PagedRows<ClickGest.Application.Features.Operations.StockLot>>(root+"/inventory/lots"))!;
+        Assert.Equal(0m,reservedLots.Rows.Single(x=>x.LotCode=="FIRST").Available);
+        Assert.Equal(10m,reservedLots.Rows.Single(x=>x.LotCode=="LATER").Available);
         Assert.Equal(HttpStatusCode.NotFound,(await other.GetAsync(root+"/orders/"+orderId)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/inventory/adjustments",new {OperationId=Guid.NewGuid(),LotId=firstLot,Quantity=-1m,Reason="No invade reserva"})).StatusCode);
         await Post(owner,root+"/orders/"+orderId+"/prepare",new {OperationId=Guid.NewGuid()});

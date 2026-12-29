@@ -435,15 +435,15 @@
                         {
                             <div class="cg-team-table-wrap">
                                 <table class="cg-team-table" role="table">
-                                    <thead><tr><th scope="col">Correo</th><th scope="col">Rol</th><th scope="col">Estado</th><th scope="col">Vencimiento (UTC)</th><th scope="col">Acciones</th></tr></thead>
+                                    <thead><tr><th scope="col">Correo</th><th scope="col">Rol</th><th scope="col">Estado</th><th scope="col">Vencimiento (España)</th><th scope="col">Acciones</th></tr></thead>
                                     <tbody>
                                         @foreach (var invitation in invitations)
                                         {
                                             <tr @key="invitation.Id">
                                                 <td data-label="Correo">@invitation.Email</td>
                                                 <td data-label="Rol">@RoleLabel(roles.FirstOrDefault(r => r.Id == invitation.RoleId)?.Name)</td>
-                                                <td data-label="Estado"><span class="cg-team-pill @StatusClass(invitation.Status)">@StatusLabel(invitation.Status)</span></td>
-                                                <td data-label="Vencimiento (UTC)">@invitation.ExpiresAt.UtcDateTime.ToString("dd/MM/yyyy HH:mm")</td>
+                                                <td data-label="Estado"><ContextHelp Label="@StatusLabel(invitation.Status)" Text="@InvitationHelp(invitation.Status)"><span class="cg-team-pill @StatusClass(invitation.Status)">@StatusLabel(invitation.Status)</span></ContextHelp></td>
+                                                <td data-label="Vencimiento (España)">@BusinessTime.Format(invitation.ExpiresAt)</td>
                                                 <td data-label="Acciones">
                                                     @if (CanManageUsers && invitation.Status == "PENDING" && (IsOwner || roles.FirstOrDefault(r => r.Id == invitation.RoleId)?.TemplateCode != "administrator"))
                                                     {
@@ -720,6 +720,12 @@
     {
         roleEditor = false; duplicatingRole = false; roleError = null; editingRoleId = null; roleName = roleDescription = ""; selected.Clear();
     }
+    private static string InvitationHelp(string? status) => status switch {
+        "PENDING" => "Invitación enviada y pendiente de aceptación. Ocupa una plaza de usuario mientras siga vigente.",
+        "ACCEPTED" => "La invitación fue aceptada; el usuario se incorporó a la empresa.",
+        "EXPIRED" => "El plazo de aceptación terminó. Se necesita una nueva invitación.",
+        "CANCELED" => "La invitación fue cancelada y su enlace ya no permite incorporarse.",
+        _ => "Estado registrado de la invitación." };
     private static string StatusLabel(string? status) => status switch
     {
         "PENDING" => "Pendiente", "ACCEPTED" => "Aceptada", "EXPIRED" => "Caducada",

@@ -1,0 +1,15 @@
+@namespace App.Shared.Components
+
+<MudTooltip Text="@Text" Placement="Placement.Top" ShowOnHover="true" ShowOnFocus="true" ShowOnClick="true">
+    <button type="button" class="cg-context-help" aria-label="@($"{Label}: {Text}")" @onclick:stopPropagation="true">
+        @if (ChildContent is not null) { @ChildContent }
+        else { <span>@Label</span> }
+        <MudIcon Icon="@Icons.Material.Filled.InfoOutlined" Size="Size.Small" Class="cg-context-help-icon" />
+    </button>
+</MudTooltip>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

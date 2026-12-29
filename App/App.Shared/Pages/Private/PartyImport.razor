@@ -34,7 +34,7 @@
                 <section class="cg-catalog-panel cg-catalog-editor">
                     <div class="cg-catalog-heading"><h2>Previsualización: @p.Rows.Length filas</h2></div>
                     @foreach(var message in p.Errors){<MudAlert Severity="Severity.Warning">@message</MudAlert>}
-                    <div class="cg-catalog-table"><table><thead><tr><th>Fila</th><th>Nombre</th><th>Documento</th><th>Correo</th><th>Resultado</th></tr></thead><tbody>
+                    <div class="cg-catalog-table"><table><thead><tr><th>Fila</th><th>Nombre</th><th>Documento</th><th>Correo</th><th><ContextHelp Label="Resultado" Text="Validación de cada fila del archivo. Corrige los errores antes de confirmar la importación." /></th></tr></thead><tbody>
                         @foreach(var row in p.Rows.Skip(importOffset).Take(importSize)){<tr><td>@row.Row</td><td><strong>@row.Input?.Name</strong></td><td>@row.Input?.DocumentTypeId @row.Input?.TaxId</td><td>@row.Input?.Email</td><td>@(row.Errors.Length==0?"Válida":string.Join(" · ",row.Errors))</td></tr>}
                     </tbody></table></div>
                     <GridPaginator Label="Paginación de revisión de fichas" Total="@p.Rows.Length" Offset="@importOffset" PageSize="@importSize" Disabled="@busy" PageChanged="@(n => importOffset = n)" PageSizeChanged="@(n => { importSize = n; importOffset = 0; })" />
