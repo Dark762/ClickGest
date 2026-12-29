@@ -43,7 +43,8 @@ public sealed record DocumentRow(Guid Id,Guid OrderId,Guid? OriginalId,string Se
 public sealed record DocumentLine(Guid Id,Guid OrderLineId,string ProductName,string? Sku,string? CategoryName,string UnitCode,string? PresentationName,decimal Quantity,decimal BaseQuantity,decimal Price,decimal Discount,decimal TaxRate,decimal SurchargeRate,decimal Net,decimal Tax,decimal Surcharge,decimal Total);
 public sealed record DocumentLot(Guid DocumentLineId,Guid LotId,string LotCode,DateTime? ExpiresOn,decimal BaseQuantity);
 public sealed record DocumentDetails(DocumentRow Document,DocumentLine[] Lines,DocumentLot[] Lots);
-public sealed record DocumentPage(DocumentRow[] Rows,int Total);
+public sealed record DocumentCollectionSummary(Guid DocumentId,decimal Collected,decimal Pending,bool Returned);
+public sealed record DocumentPage(DocumentRow[] Rows,int Total,DocumentCollectionSummary[]? Collections=null);
 public sealed record CollectionInput(Guid OperationId,decimal Amount,string Method,string? Reference);
 public sealed record CollectionRow(Guid Id,decimal Amount,string Method,string? Reference,DateTime CollectedAt);
 public sealed record CollectionStatus(Guid DocumentId,decimal Total,decimal Collected,decimal Pending,bool Returned,CollectionRow[] Payments,int TotalPayments);
@@ -89,7 +90,7 @@ public interface IOperationsStore
  Task<OperationResult> Prepare(Guid tenant,Guid actor,Guid id,OrderActionInput input);
  Task<OperationResult> Cancel(Guid tenant,Guid actor,Guid id,OrderActionInput input);
  Task<OperationResult> Deliver(Guid tenant,Guid actor,Guid id,DeliverInput input);
- Task<DocumentPage> Documents(Guid tenant,int offset,int pageSize=50);
+ Task<DocumentPage> Documents(Guid tenant,int offset,int pageSize=50,bool includeCollections=false);
  Task<DocumentDetails?> Document(Guid tenant,Guid id);
  Task<OperationResult> Return(Guid tenant,Guid actor,Guid id,OrderActionInput input);
  Task<CollectionStatus?> Collections(Guid tenant,Guid id,int offset=0,int pageSize=50);

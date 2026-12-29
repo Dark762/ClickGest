@@ -648,11 +648,26 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
     }
     public async Task<DocumentDetails?> Document(Guid tenant,Guid id)
     { using var c=await factory.CreateConnectionAsync();return await GetDocument(c,null,tenant,id); }
-    public async Task<DocumentPage> Documents(Guid tenant,int offset,int pageSize=50)
+    public async Task<DocumentPage> Documents(Guid tenant,int offset,int pageSize=50,bool includeCollections=false)
     {
-        using var c=await factory.CreateConnectionAsync();var a=new {TenantId=tenant,Offset=offset,PageSize=pageSize};
-        return new((await c.QueryAsync<DocumentRow>(DocFields+" WHERE tenant_id=@TenantId ORDER BY issued_at DESC,id LIMIT @PageSize OFFSET @Offset",a)).ToArray(),
-            await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.commercial_documents WHERE tenant_id=@TenantId",a));
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);
+        var a=new {TenantId=tenant,Offset=offset,PageSize=pageSize};
+        var rows=(await c.QueryAsync<DocumentRow>(DocFields+" WHERE tenant_id=@TenantId ORDER BY issued_at DESC,id LIMIT @PageSize OFFSET @Offset",a,tx)).ToArray();
+        var total=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.commercial_documents WHERE tenant_id=@TenantId",a,tx);
+        DocumentCollectionSummary[]? summaries=null;
+        if(includeCollections)
+            summaries=(await c.QueryAsync<DocumentCollectionSummary>("""
+                SELECT d.id AS DocumentId, p.collected AS Collected,
+                    CASE WHEN d.original_id IS NOT NULL OR r.returned THEN 0 ELSE d.total-p.collected END AS Pending,
+                    (d.original_id IS NOT NULL OR r.returned) AS Returned
+                FROM Management.commercial_documents d
+                CROSS JOIN LATERAL (SELECT coalesce(sum(amount),0) AS collected FROM Management.commercial_collections
+                    WHERE tenant_id=d.tenant_id AND document_id=d.id) p
+                CROSS JOIN LATERAL (SELECT EXISTS(SELECT 1 FROM Management.commercial_documents
+                    WHERE tenant_id=d.tenant_id AND original_id=d.id) AS returned) r
+                WHERE d.tenant_id=@TenantId AND d.id=ANY(@Ids)
+                """,new {TenantId=tenant,Ids=rows.Select(x=>x.Id).ToArray()},tx)).ToArray();
+        tx.Commit();return new(rows,total,summaries);
     }
     private static async Task<CollectionStatus?> GetCollections(IDbConnection c,IDbTransaction? tx,Guid tenant,Guid id,int offset=0,int pageSize=50)
     {

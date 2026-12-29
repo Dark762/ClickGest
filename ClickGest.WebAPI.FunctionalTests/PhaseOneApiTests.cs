@@ -1051,6 +1051,7 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.GetAsync(dash+"/inventory")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.GetAsync($"/api/tenant/operations/reports/products?from={date}&to={date}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.GetAsync($"/api/tenant/operations/reports/payments?from={date}&to={date}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.GetAsync("/api/tenant/operations/documents/with-collections")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await employeeClient.PostAsJsonAsync(root+"/products",Product("forbidden"))).StatusCode);
         await using var dbCheck=new NpgsqlConnection(db.ConnectionString);
         Assert.Equal(1,await dbCheck.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.audit_logs WHERE tenant_id=@tenant AND entity_id=@product AND action_id='CREATE'",new {tenant=a.Tenant.Id,product}));
@@ -1490,10 +1491,20 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         using var pdf=await owner.GetAsync(root+"/documents/"+doc+"/pdf");
         Assert.Equal(HttpStatusCode.OK,pdf.StatusCode);
         Assert.StartsWith("%PDF-1.4",System.Text.Encoding.Latin1.GetString(await pdf.Content.ReadAsByteArrayAsync()));
-        await Post(owner,root+"/documents/"+doc+"/collections",new {OperationId=Guid.NewGuid(),Amount=2m,Method="CASH"});
+        var firstCollection=new {OperationId=Guid.NewGuid(),Amount=2m,Method="CASH"};
+        Assert.Equal(await Post(owner,root+"/documents/"+doc+"/collections",firstCollection),await Post(owner,root+"/documents/"+doc+"/collections",firstCollection));
         await Post(owner,root+"/documents/"+doc+"/collections",new {OperationId=Guid.NewGuid(),Amount=3m,Method="CARD"});
         var payment=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.CollectionStatus>(root+"/documents/"+doc+"/collections"))!;
         Assert.Equal(6.14m,payment.Pending);
+        var withCollections=(await owner.GetFromJsonAsync<Ops.DocumentPage>(root+"/documents/with-collections?pageSize=1"))!;
+        Assert.Equal(doc,Assert.Single(withCollections.Rows).Id);
+        var summary=Assert.Single(withCollections.Collections!);
+        Assert.Equal(doc,summary.DocumentId);Assert.Equal(5m,summary.Collected);Assert.Equal(6.14m,summary.Pending);Assert.False(summary.Returned);
+        var plainDocuments=(await owner.GetFromJsonAsync<Ops.DocumentPage>(root+"/documents?pageSize=1"))!;
+        Assert.Null(plainDocuments.Collections);
+        var otherDocuments=(await other.GetFromJsonAsync<Ops.DocumentPage>(root+"/documents/with-collections"))!;
+        Assert.DoesNotContain(otherDocuments.Collections!,x=>x.DocumentId==doc);
+
         var pagedPayment=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.CollectionStatus>(root+"/documents/"+doc+"/collections?pageSize=1"))!;
         var nextPayment=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.CollectionStatus>(root+"/documents/"+doc+"/collections?pageSize=1&offset=1"))!;
         Assert.Equal(2,pagedPayment.TotalPayments);Assert.Equal(2,nextPayment.TotalPayments);
@@ -1504,6 +1515,11 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         var doc2=await Post(owner,root+"/orders/"+orderId+"/deliver",new {OperationId=Guid.NewGuid(),part.Lines});
         var reversal=await Post(owner,root+"/documents/"+doc2+"/return",new {OperationId=Guid.NewGuid()});
         Assert.Equal(-11.14m,(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.DocumentDetails>(root+"/documents/"+reversal))!.Document.Total);
+        var returnedDocuments=(await owner.GetFromJsonAsync<Ops.DocumentPage>(root+"/documents/with-collections"))!;
+        Assert.True(returnedDocuments.Collections!.Single(x=>x.DocumentId==doc2).Returned);
+        Assert.True(returnedDocuments.Collections!.Single(x=>x.DocumentId==reversal).Returned);
+        Assert.Equal(0m,returnedDocuments.Collections!.Single(x=>x.DocumentId==reversal).Pending);
+
         Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(root+"/documents/"+doc2+"/return",new {OperationId=Guid.NewGuid()})).StatusCode);
         inv=await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.InventoryPage>(root+"/inventory");
         Assert.Equal(14m,Assert.Single(inv!.Products).OnHand);Assert.Equal(0m,Assert.Single(inv.Products).Reserved);

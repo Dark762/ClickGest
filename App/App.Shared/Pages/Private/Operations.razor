@@ -9,7 +9,7 @@
 @using App.Shared.Services
 
 <PageTitle>@Title | ClickGest</PageTitle>
-<NavigationLock ConfirmExternalNavigation="@(SameIdentity&&((Area=="orders"&&draftDirty)||(Area=="inventory"&&ReceiptUnsaved)))" OnBeforeInternalNavigation="GuardDraftNavigation" />
+<NavigationLock ConfirmExternalNavigation="@(SameIdentity&&(PendingCommercial||(Area=="orders"&&draftDirty)||(Area=="inventory"&&ReceiptUnsaved)))" OnBeforeInternalNavigation="GuardDraftNavigation" />
 <main class="cg-team cg-operations">
     <nav class="cg-team-breadcrumb"><a href="/main"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Inicio</a><span>/</span><span>@Title</span></nav>
     <header class="cg-team-hero">
@@ -550,46 +550,22 @@
             @if(docPage is { } docs)
             {
                 <section class="cg-team-panel"><div class="cg-team-panel-head"><div><h2>Albaranes comerciales</h2><p>Documentos no fiscales. @docs.Total registrados.</p></div></div>
-                    <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></div>
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Documento</th><th>Cliente</th><th aria-label="Fecha"><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></th><th>Total</th><th>Acciones</th></tr></thead><tbody>
-                        @foreach(var d in docs.Rows){<tr @key="d.Id"><td data-label="Documento"><strong>@Reference(d)</strong></td><td data-label="Cliente">@d.ReceiverName</td><td data-label="Fecha">@BusinessTime.Format(d.IssuedAt)</td><td data-label="Total">@Euros(d.Total)</td><td><div class="cg-team-actions"><MudButton Color="Color.Primary" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>OpenDocument(d.Id))">Ver detalle</MudButton><MudButton Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Download" Disabled="@Locked" OnClick="@(()=>DownloadPdf(d))">PDF</MudButton></div></td></tr>}
-                    </tbody></table></div>@Pagination(documentGrid,docs.Total)
-                </section>
-            }
-            @if(document is { } doc)
-            {
-                <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>@Reference(doc.Document)</h2><p>@(doc.Document.Series=="VTA"?"Registro interno de venta / Documento comercial no fiscal":"Albarán de entrega / Documento comercial no fiscal")</p></div><MudButton Disabled="@Locked" OnClick="CloseDocument">Cerrar</MudButton></div>
-                    <div class="cg-operations-fields"><div><strong>Emisor</strong><p>@doc.Document.IssuerName · @doc.Document.IssuerTaxId</p><p>@doc.Document.IssuerAddress</p></div><div><strong>Receptor</strong><p>@doc.Document.ReceiverName @doc.Document.ReceiverTaxId</p><p>@doc.Document.ReceiverAddress</p>@if(doc.Document.ExternalDocumentReference is { } ext){<p>Documento fiscal externo: @ext</p>}</div></div>
-                    <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Base" Text="Importe comercial antes de impuestos, una vez aplicado el descuento." />
-                        <ContextHelp Label="IVA / RE" Text="Cuota de IVA y cuota del recargo de equivalencia, si corresponde." /></div>
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Cantidad</th><th>Lotes</th><th aria-label="Base"><ContextHelp Label="Base" Text="Importe comercial antes de impuestos, una vez aplicado el descuento." /></th><th aria-label="IVA / RE"><ContextHelp Label="IVA / RE" Text="Cuota de IVA y cuota del recargo de equivalencia, si corresponde." /></th><th>Total</th></tr></thead><tbody>
-                        @foreach(var l in Visible(doc.Lines,documentLineGrid)){<tr @key="l.Id"><td data-label="Producto">@l.ProductName <div class="cg-team-muted">@l.Sku</div></td><td data-label="Cantidad">@Q(l.Quantity) @(l.PresentationName??UnitLabel(l.UnitCode))</td><td data-label="Lotes">@string.Join(" · ",doc.Lots.Where(x=>x.DocumentLineId==l.Id).Select(x=>$"{LotLabel(x.LotCode)} · {DateLabel(x.ExpiresOn)} · {Q(x.BaseQuantity)}"))</td><td data-label="Base">@Euros(l.Net)</td><td data-label="IVA / RE">@Euros(l.Tax) / @Euros(l.Surcharge)</td><td data-label="Total">@Euros(l.Total)</td></tr>}
-                    </tbody></table></div>
-                    @Pagination(documentLineGrid,doc.Lines.Length)
-                    <div class="cg-operations-totals"><span>Base <strong>@Euros(doc.Document.Net)</strong></span><span>IVA <strong>@Euros(doc.Document.Tax)</strong></span><span>Recargo <strong>@Euros(doc.Document.Surcharge)</strong></span><span>Total <strong>@Euros(doc.Document.Total)</strong></span></div>
-                    @if(CanDeliver && doc.Document.OriginalId is null && (collection is null||!collection.Returned&&collection.Collected==0))
-                    {
-                        <MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@Locked" OnClick="Return">Devolución completa</MudButton>
-                    }
-                </section>
-                @if(collection is { } paymentStatus)
-                {
-                    <section class="cg-team-panel">
-                        <div class="cg-team-panel-head"><div><h2>Cobros comerciales</h2><p>@(paymentStatus.Returned?"Documento devuelto":"Saldo del documento")</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.CreditCard" /></span></div>
-                        <div class="cg-operations-totals"><span>Cobrado <strong>@Euros(paymentStatus.Collected)</strong></span><span>Pendiente <strong>@Euros(paymentStatus.Pending)</strong></span></div>
-                        @if(CanCollect && !paymentStatus.Returned && paymentStatus.Pending>0)
+                    <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid)." /></div>
+                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Documento</th><th>Cliente</th><th>Fecha</th><th>Total</th>@if(CanViewCollections){<th>Estado de cobro</th>}<th>Acciones</th></tr></thead><tbody>
+                        @foreach(var d in docs.Rows)
                         {
-                            <div class="cg-operations-fields"><label>Importe<input type="number" step="0.01" min="0.01" max="@paymentStatus.Pending" @bind="payment" disabled="@Locked" /></label><label>Medio<select @bind="method" disabled="@Locked"><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label><label>Referencia (opcional)<input @bind="paymentReference" maxlength="150" disabled="@Locked" /></label></div>
-                            <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(Locked||payment<=0||payment>paymentStatus.Pending)" OnClick="Collect">Registrar cobro</MudButton>
+                            var status=CanViewCollections?docs.Collections?.FirstOrDefault(x=>x.DocumentId==d.Id):null;
+                            <tr @key="d.Id"><td data-label="Documento"><strong>@Reference(d)</strong></td><td data-label="Cliente">@d.ReceiverName</td><td data-label="Fecha">@BusinessTime.Format(d.IssuedAt)</td><td data-label="Total">@Euros(d.Total)</td>
+                            @if(CanViewCollections){<td data-label="Estado de cobro">@if(status is not null){<span class="cg-team-pill @CollectionTone(status.Returned,status.Pending,status.Collected)">@CollectionLabel(status.Returned,status.Pending,status.Collected)</span>@if(!status.Returned&&status.Pending>0){<small class="cg-doc-pending">@Euros(status.Pending) pendientes</small>}}else{<span>No disponible</span>}</td>}
+                            <td data-label="Acciones"><div class="cg-doc-row-actions">
+                                <MudTooltip Text="Ver detalle del albarán"><MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Primary" aria-label="Ver detalle" Disabled="@Locked" OnClick="@(()=>OpenDocument(d.Id))" /></MudTooltip>
+                                <MudTooltip Text="Descargar albarán PDF"><MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Primary" aria-label="Descargar PDF" Disabled="@Locked" OnClick="@(()=>DownloadPdf(d))" /></MudTooltip>
+                                @if(CanCollect&&status is not null&&!status.Returned&&status.Pending>0){<MudTooltip Text="Registrar cobro de este albarán"><MudIconButton Icon="@Icons.Material.Filled.AccountBalanceWallet" Color="Color.Success" aria-label="Registrar cobro" Disabled="@Locked" OnClick="@(()=>OpenDocument(d.Id,true))" /></MudTooltip>}
+                            </div></td></tr>
                         }
-                        <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></div>
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th aria-label="Fecha"><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></th><th>Medio</th><th>Referencia</th><th>Importe</th></tr></thead><tbody>
-                            @foreach(var p in paymentStatus.Payments){<tr @key="p.Id"><td data-label="Fecha">@BusinessTime.Format(p.CollectedAt)</td><td data-label="Medio">@PaymentLabel(p.Method)</td><td data-label="Referencia">@p.Reference</td><td data-label="Importe">@Euros(p.Amount)</td></tr>}
-                        </tbody></table></div>
-                        @Pagination(paymentGrid,paymentStatus.TotalPayments)
-                    </section>
-                }
+                    </tbody></table></div>@Pagination(documentGrid,docs.Total)
+                    @if(docs.Total==0){<div class="cg-order-empty"><MudIcon Icon="@Icons.Material.Filled.ReceiptLong" Size="Size.Large" /><strong>Aún no hay albaranes</strong><span>Las entregas y ventas registradas aparecerán aquí.</span></div>}
+                </section>
             }
         }
         else if(Area=="reports")
@@ -695,6 +671,95 @@
             }
             else{<MudAlert Severity="Severity.Info">Los indicadores comerciales requieren permisos de informes, albaranes y cobros.</MudAlert>}
         }
+        @if(CanRead&&Session.Has("delivery_notes.read")&&document is { } doc&&(Area=="orders"||Area=="documents"))
+        {
+            @if(documentMode=="payment"&&CanCollect&&collection is { } status)
+            {
+                <CommercialPaymentDialog @key="doc.Document.Id" Document="@doc.Document" Status="@status" Busy="@Locked" OnConfirm="Collect" OnClose="ClosePayment" />
+            }
+            else
+            {
+                <MudDialog Visible="true" VisibleChanged="DocumentDialogVisibilityChanged" Options="@(documentMode=="complete"?CompletionDialogOptions:OrderDialogOptions)">
+                    <TitleContent><div class="cg-order-dialog-title"><MudIcon Icon="@(documentMode=="complete"?Icons.Material.Filled.CheckCircle:Icons.Material.Filled.ReceiptLong)" Color="@(documentMode=="complete"?Color.Success:Color.Primary)" /><div><h2>@(documentMode=="complete"?"¡Operación completada!":Reference(doc.Document))</h2><small>@(doc.Document.Series=="VTA"?"Registro interno de venta · No fiscal":"Albarán de entrega · No fiscal")</small></div></div></TitleContent>
+                    <DialogContent>
+                        <div class="cg-team cg-operations cg-order-dialog-body cg-document-dialog">
+                            @if(busy){<MudProgressLinear Indeterminate="true" />}
+                            @if(pending is not null&&feedback is null&&!busy){<MudAlert Severity="Severity.Warning">Hay una operación pendiente de confirmación.</MudAlert><MudButton Color="Color.Primary" OnClick="ShowPendingFeedback">Ver operación pendiente</MudButton>}
+                            @if(documentMode=="complete")
+                            {
+                                <div class="cg-doc-completion"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Large" /><h3>Documento comercial generado</h3><p>La operación se ha confirmado correctamente.</p></div>
+                                <div class="cg-doc-summary">
+                                    <div><small>Albarán / registro</small><strong>@Reference(doc.Document)</strong></div><div><small>Cliente</small><strong>@doc.Document.ReceiverName</strong></div><div><small>Líneas</small><strong>@doc.Lines.Length</strong></div>
+                                    <div><small>Total del documento</small><strong class="cg-doc-total">@Euros(doc.Document.Total)</strong></div>
+                                    @if(CanViewCollections&&collection is { } completeStatus){<div><small>Estado de cobro</small><span class="cg-team-pill @CollectionTone(completeStatus.Returned,completeStatus.Pending,completeStatus.Collected)">@CollectionLabel(completeStatus.Returned,completeStatus.Pending,completeStatus.Collected)</span></div><div><small>Pendiente</small><strong>@Euros(completeStatus.Pending)</strong></div>}
+                                </div>
+                                @if(CanViewCollections&&collection is null){<MudAlert Severity="Severity.Warning">No se pudo consultar el saldo. Actualiza el documento antes de registrar un cobro.</MudAlert>}
+                                <div class="cg-doc-completion-actions">
+                                    @if(CanCollect&&collection is { Returned:false,Pending:>0 }){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.AccountBalanceWallet" Disabled="@Locked" OnClick="BeginPayment">Registrar cobro ahora</MudButton>}
+                                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Disabled="@Locked" OnClick="@(()=>DownloadPdf(doc.Document))">Descargar PDF</MudButton>
+                                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Visibility" Disabled="@Locked" OnClick="ShowDocumentDetail">Ver detalle</MudButton>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="cg-team-tabs cg-doc-tabs" role="group" aria-label="Detalle del albarán">
+                                    @DocumentTab("summary","Resumen",Icons.Material.Filled.Description)
+                                    @DocumentTab("products","Productos",Icons.Material.Filled.Inventory2)
+                                    @if(CanViewCollections){@DocumentTab("payments","Cobros",Icons.Material.Filled.AccountBalanceWallet)}
+                                </div>
+                                @if(documentTab=="summary")
+                                {
+                                    <div class="cg-operations-fields"><div><strong>Emisor</strong><p>@doc.Document.IssuerName · @doc.Document.IssuerTaxId</p><p>@doc.Document.IssuerAddress</p></div><div><strong>Receptor</strong><p>@doc.Document.ReceiverName @doc.Document.ReceiverTaxId</p><p>@doc.Document.ReceiverAddress</p>@if(doc.Document.ExternalDocumentReference is { } ext){<p>Documento fiscal externo: @ext</p>}</div></div>
+                    <div class="cg-doc-summary"><div><small>Fecha</small><strong>@BusinessTime.Format(doc.Document.IssuedAt)</strong></div><div><small>Base</small><strong>@Euros(doc.Document.Net)</strong></div><div><small>IVA</small><strong>@Euros(doc.Document.Tax)</strong></div><div><small>Recargo</small><strong>@Euros(doc.Document.Surcharge)</strong></div><div><small>Total</small><strong class="cg-doc-total">@Euros(doc.Document.Total)</strong></div></div>
+                                    @if(CanViewCollections&&collection is { } st){<p><span class="cg-team-pill @CollectionTone(st.Returned,st.Pending,st.Collected)">@CollectionLabel(st.Returned,st.Pending,st.Collected)</span> · @Euros(st.Pending) pendientes</p>}
+                                    @if(Area=="documents"&&CanDeliver&&doc.Document.OriginalId is null&&(!CanViewCollections||collection is { Returned:false,Collected:0 }))
+                                    {<MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Undo" Disabled="@Locked" OnClick="Return">Devolución completa</MudButton>}
+                                }
+                                else if(documentTab=="products")
+                                {
+                                    <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Base" Text="Importe comercial antes de impuestos, una vez aplicado el descuento." />
+                        <ContextHelp Label="IVA / RE" Text="Cuota de IVA y cuota del recargo de equivalencia, si corresponde." /></div>
+                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Cantidad</th><th>Lotes</th><th aria-label="Base"><ContextHelp Label="Base" Text="Importe comercial antes de impuestos, una vez aplicado el descuento." /></th><th aria-label="IVA / RE"><ContextHelp Label="IVA / RE" Text="Cuota de IVA y cuota del recargo de equivalencia, si corresponde." /></th><th>Total</th></tr></thead><tbody>
+                        @foreach(var l in Visible(doc.Lines,documentLineGrid)){<tr @key="l.Id"><td data-label="Producto">@l.ProductName <div class="cg-team-muted">@l.Sku</div></td><td data-label="Cantidad">@Q(l.Quantity) @(l.PresentationName??UnitLabel(l.UnitCode))</td><td data-label="Lotes">@string.Join(" · ",doc.Lots.Where(x=>x.DocumentLineId==l.Id).Select(x=>$"{LotLabel(x.LotCode)} · {DateLabel(x.ExpiresOn)} · {Q(x.BaseQuantity)}"))</td><td data-label="Base">@Euros(l.Net)</td><td data-label="IVA / RE">@Euros(l.Tax) / @Euros(l.Surcharge)</td><td data-label="Total">@Euros(l.Total)</td></tr>}
+                    </tbody></table></div>
+                    @Pagination(documentLineGrid,doc.Lines.Length)
+                    
+                                }
+                                else if(documentTab=="payments"&&CanViewCollections)
+                                {
+                                    @if(collection is { } paymentStatus)
+                                    {
+                                        <div class="cg-doc-summary"><div><small>Total</small><strong>@Euros(paymentStatus.Total)</strong></div><div><small>Cobrado</small><strong>@Euros(paymentStatus.Collected)</strong></div><div><small>Pendiente</small><strong>@Euros(paymentStatus.Pending)</strong></div><div><small>Estado</small><span class="cg-team-pill @CollectionTone(paymentStatus.Returned,paymentStatus.Pending,paymentStatus.Collected)">@CollectionLabel(paymentStatus.Returned,paymentStatus.Pending,paymentStatus.Collected)</span></div></div>
+                                        @if(paymentStatus.TotalPayments==0){<div class="cg-order-empty"><MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" /><strong>Aún no hay cobros registrados</strong></div>}
+                                        else
+                                        {
+                        <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></div>
+                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th aria-label="Fecha"><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></th><th>Medio</th><th>Referencia</th><th>Importe</th></tr></thead><tbody>
+                            @foreach(var p in paymentStatus.Payments){<tr @key="p.Id"><td data-label="Fecha">@BusinessTime.Format(p.CollectedAt)</td><td data-label="Medio">@PaymentLabel(p.Method)</td><td data-label="Referencia">@p.Reference</td><td data-label="Importe">@Euros(p.Amount)</td></tr>}
+                        </tbody></table></div>
+                        @Pagination(paymentGrid,paymentStatus.TotalPayments)
+                    </section>
+                }
+            }
+        }
+                                        }
+                                    }
+                                    else{<MudAlert Severity="Severity.Warning">No se pudo consultar el saldo. Actualiza el documento antes de registrar un cobro.</MudAlert>}
+                                }
+                            }
+                        </div>
+                    </DialogContent>
+                    <DialogActions><div class="cg-order-dialog-actions"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@Locked" OnClick="RefreshDocument">Actualizar</MudButton><div class="cg-order-dialog-primary">
+                        @if(documentMode!="complete")
+                        {
+                            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Disabled="@Locked" OnClick="@(()=>DownloadPdf(doc.Document))">PDF</MudButton>
+                            @if(CanCollect&&collection is { Returned:false,Pending:>0 }){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.AccountBalanceWallet" Disabled="@Locked" OnClick="BeginPayment">Registrar cobro</MudButton>}
+                        }
+                        <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Locked" OnClick="CloseDocument">@(documentMode=="complete"&&CanViewCollections&&collection is { Returned:false,Pending:>0 }?"Cobrar más tarde":"Cerrar")</MudButton>
+                    </div></div></DialogActions>
+                </MudDialog>
+            }
+        }
         <FeedbackDialog Message="@feedback" Busy="@busy" OnDismiss="DismissFeedback"
                         ActionLabel="@(pending is not null?"Reintentar confirmación":null)" OnAction="Retry">
             @if(lastDelivered&&!busy&&feedback?.Severity==Severity.Success&&Session.Has("delivery_notes.read"))
@@ -718,7 +783,7 @@
     private OperationProductSelection? orderProductSelection;
     private bool orderDialogOpen,orderStale,lastDelivered;
     private static readonly DialogOptions OrderDialogOptions=new(){FullWidth=true,MaxWidth=MaxWidth.ExtraLarge,BackdropClick=false,CloseOnEscapeKey=false};
-    private string inventoryTab="products",lotCode="",reason="",adjustReason="",blockReason="",method="CASH",paymentReference="",reportStatus="all";
+    private string inventoryTab="products",lotCode="",reason="",adjustReason="",blockReason="",reportStatus="all";
     private SupplierLookupOption? ReceiptSupplier,OrderClient;
     private decimal? receiptQuantity=1;
     private string receiptTab="list";
@@ -740,7 +805,7 @@
     private void FilterOrderLines(ChangeEventArgs e){draftGrid.Search=e.Value?.ToString()??"";draftGrid.Offset=0;}
     private Guid productId,presentationId;
     private decimal? quantity=1;
-    private decimal discount,surcharge,payment;
+    private decimal discount,surcharge;
     private decimal? adjustmentQuantity;
     private bool? adjustmentIncrease;
     private DateTime? expiry;
@@ -774,6 +839,8 @@
     private DocumentPage? docPage;
     private DocumentDetails? document;
     private CollectionStatus? collection;
+    private string documentMode="detail",documentTab="summary",paymentReturnMode="detail";
+    private static readonly DialogOptions CompletionDialogOptions=new(){FullWidth=true,MaxWidth=MaxWidth.Small,BackdropClick=false,CloseOnEscapeKey=false};
     private ReportSummary? summary;
     private SalesDashboard? dashboard;
     private string dashboardPeriod="month",directMethod="CASH",directReference="",reportTab="sales",dashboardGroup="day";
@@ -827,6 +894,7 @@
     }
     private async Task GuardDraftNavigation(LocationChangingContext context)
     {
+        if(SameIdentity&&PendingCommercial){context.PreventNavigation();ShowPendingFeedback();return;}
         if(!SameIdentity||!(Area=="orders"&&draftDirty||Area=="inventory"&&ReceiptUnsaved))return;
         if(confirmDialog is null||!await confirmDialog.AskAsync(new("Cambios sin guardar","El último borrador guardado seguirá disponible, pero perderás los cambios pendientes de esta pantalla.","Salir sin guardar",true)))context.PreventNavigation();
     }
@@ -834,6 +902,7 @@
     private readonly List<Draft> draftLines=[];
     private readonly Dictionary<Guid,decimal?> deliverQuantities=[];
     private Pending? pending;
+    private bool PendingCommercial=>pending is { } p&&(p.Path.EndsWith("/collections",StringComparison.Ordinal)||p.Path.EndsWith("/deliver",StringComparison.Ordinal)||p.Path.EndsWith("/direct-sale",StringComparison.Ordinal));
     private bool SameIdentity=>!disposed&&userId!=Guid.Empty&&tenantId!=Guid.Empty&&Session.User?.Id==userId&&Session.Tenant?.Id==tenantId&&!Session.IsPlatformSession&&!Session.IsBillingOnly;
     private string Permission=>Area switch {"inventory"=>"inventory.read","orders"=>"orders.read","documents"=>"delivery_notes.read","reports"=>"reports.read",_=>""};
     private bool CanRead=>SameIdentity&&Permission.Length>0&&Session.Has(Permission);
@@ -904,13 +973,15 @@
         else
         {
             if(!CanReceive&&!CanCreateOrder){ResetReceiptEditor();receiptPage=null;receiptDetail=null;ReceiptSupplier=null;OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;ResetDraft();savedDrafts=null;if(Area=="orders")orderTab="list";if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
-            if(!CanViewCollections)collection=null;
+            if(!Session.Has("delivery_notes.read"))ResetDocument();
+            if(!CanViewCollections){collection=null;if(docPage is not null)docPage=docPage with { Collections=null };if(documentMode=="payment")documentMode=paymentReturnMode;if(documentTab=="payments")documentTab="summary";}
+            if(!CanCollect&&documentMode=="payment")documentMode=paymentReturnMode;
             if(!CanSummary)summary=null;if(!CanViewCollections){dashboard=null;rankTop=rankPage=null;paymentReport=null;rankDialog=false;}if(!CanExport&&reportTab=="export")reportTab="sales";
             if(!CanManage){settingsProduct=null;editLot=null;}
         }
         StateHasChanged();
     });
-    private void ClearView(){ResetReceiptEditor();receiptPage=null;receiptDetail=null;receiptTab="list";feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;inventoryAlerts=null;alertPrefs=null;lots=null;movements=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;dashboard=null;rankTop=rankPage=null;paymentReport=null;rankDialog=false;directReference="";directAnonymous=false;settingsProduct=null;editLot=null;ResetDraft();savedDrafts=null;deliverQuantities.Clear();productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;}
+    private void ClearView(){ResetReceiptEditor();receiptPage=null;receiptDetail=null;receiptTab="list";feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;inventoryAlerts=null;alertPrefs=null;lots=null;movements=null;orderPage=null;docPage=null;order=null;ResetDocument();summary=null;dashboard=null;rankTop=rankPage=null;paymentReport=null;rankDialog=false;directReference="";directAnonymous=false;settingsProduct=null;editLot=null;ResetDraft();savedDrafts=null;deliverQuantities.Clear();productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;discount=surcharge=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason="";expiry=null;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -979,8 +1050,9 @@
         }
         else if(area=="documents")
         {
-            var result=await FetchPage<DocumentPage>(documentGrid,"documents",x=>x.Total);
-            if(CanRead&&Area==area){docPage=result;if(document is { } current&&CanViewCollections)await LoadPayments(current.Document.Id);}
+            var withCollections=CanViewCollections;
+            var result=await FetchPage<DocumentPage>(documentGrid,withCollections?"documents/with-collections":"documents",x=>x.Total);
+            if(CanRead&&Area==area)docPage=withCollections&&!CanViewCollections?result with { Collections=null }:result;
         }
         else if(area=="reports")
         {
@@ -1120,11 +1192,11 @@
     {
         if(Locked)return;
         var area=Area;
-        if(confirmDialog is null||!await confirmDialog.AskAsync(ConfirmationFor(path))||Locked||Area!=area)return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(ConfirmationFor(path,payload))||Locked||Area!=area||path.EndsWith("/collections",StringComparison.Ordinal)&&!CanCollect)return;
         pending=new(path,payload,message);
         await Retry();
     }
-    private ConfirmationRequest ConfirmationFor(string path) => path switch
+    private ConfirmationRequest ConfirmationFor(string path,object? payload=null) => path switch
     {
         "inventory/receipt-documents/save" => new("Guardar borrador","Se guardará la recepción sin modificar el almacén.","Guardar y salir"),
         "inventory/receipt-documents/confirm" => new("Confirmar recepción",$"Se incorporarán al almacén las {receiptLines.Count} líneas. Esta operación es definitiva.","Confirmar recepción"),
@@ -1144,7 +1216,7 @@
         _ when path.EndsWith("/cancel", StringComparison.Ordinal) => new("Cancelar reservas pendientes", "Se liberarán las cantidades no entregadas. Las entregas confirmadas se conservan.", "Cancelar pendientes", true),
         _ when path.EndsWith("/deliver", StringComparison.Ordinal) => new("Confirmar entrega y albarán", "Se descontarán las cantidades entregadas del almacén y se generará el albarán comercial.", "Confirmar entrega"),
         _ when path.EndsWith("/return", StringComparison.Ordinal) => new("Confirmar devolución completa", "Se generará un documento compensatorio y se devolverá todo el stock apto. Solo se permite sin cobros ni devolución anterior.", "Confirmar devolución", true),
-        _ when path.EndsWith("/collections", StringComparison.Ordinal) => new("Registrar cobro", $"Se registrará un cobro de {payment:N2} € en este albarán.", "Registrar cobro"),
+        _ when path.EndsWith("/collections", StringComparison.Ordinal) => new("Registrar cobro", $"Se registrará un cobro de {(payload as CollectionInput)?.Amount:N2} € en este albarán. Confirma solo si has recibido el importe.", "Registrar cobro"),
         _ => new("Confirmar operación", "Se guardarán los cambios indicados.", "Confirmar")
     };
 
@@ -1169,22 +1241,38 @@
                     string.IsNullOrWhiteSpace(message)?"Revisa los datos e inténtalo de nuevo.":message,
                     (operation.Path=="orders"||operation.Path.EndsWith("/confirm")&&operation.Path.StartsWith("order-drafts/"))?"El pedido no se ha registrado. El borrador se conserva; revisa cantidades o existencias antes de volver a confirmar.":null);
                 if(operation.Path.StartsWith("order-drafts/")&&operation.Path.EndsWith("/confirm")&&draftVersion>0){try{await RefreshDraftStock();}catch{draftStock.Clear();}}
+                if(operation.Path.EndsWith("/collections",StringComparison.Ordinal)&&document is { } current&&CanViewCollections)
+                {
+                    collection=null;
+                    try{await LoadPayments(current.Document.Id);}catch{}
+                    if(collection is null){documentMode=paymentReturnMode;documentTab="payments";}
+                }
                 return;
             }
             confirmed=true;pending=null;
+            var delivered=Area=="orders"&&(operation.Path.EndsWith("/deliver",StringComparison.Ordinal)||operation.Path.EndsWith("/direct-sale",StringComparison.Ordinal));
+            var collected=operation.Path.EndsWith("/collections",StringComparison.Ordinal);
+            if(collected){collection=null;documentMode=paymentReturnMode;documentTab="payments";}
+            if(delivered){lastDelivered=true;orderDialogOpen=false;order=null;deliverQuantities.Clear();}
             if(operation.Payload is SaveOrderDraftInput saved){draftId=saved.DraftId;draftVersion=saved.Version+1;draftDirty=draftConflict=false;savedDrafts=null;return;}
             feedback=new(Severity.Success,"Operación realizada",operation.Message);
             var oldOrder=order?.Order.Id;var oldDoc=document?.Document.Id;
             if(operation.Path=="orders"||operation.Path.StartsWith("order-drafts/")&&(operation.Path.EndsWith("/confirm")||operation.Path.EndsWith("/direct-sale"))){ResetDraft();savedDrafts=null;orderGrid.Reset();orderTab="list";}
-            if(Area=="orders"&&(operation.Path.EndsWith("/deliver",StringComparison.Ordinal)||operation.Path.EndsWith("/direct-sale"))){lastDelivered=true;directReference="";directAnonymous=false;}
+            if(delivered){directReference="";directAnonymous=false;}
             if(operation.Path is "inventory/receipt-documents/save" or "inventory/receipt-documents/confirm")
             {ResetReceiptEditor();receiptTab="list";receiptHistoryGrid.Reset();receiptPage=null;}
-            settingsProduct=null;editLot=null;payment=0;paymentReference="";
+            settingsProduct=null;editLot=null;
             try
             {
+                if(delivered)
+                {
+                    var result=await r.Content.ReadFromJsonAsync<OperationResult>();
+                    if(result?.Id is not Guid id||id==Guid.Empty)throw new InvalidOperationException("Identificador de albarán no disponible.");
+                    if(CanOpenDocument){documentMode="complete";documentTab="summary";await LoadDocumentCore(id);}
+                }
                 await LoadCurrent();
-                if(Area=="orders"&&oldOrder.HasValue)await LoadOrderCore(oldOrder.Value);
-                if(Area=="documents"&&oldDoc.HasValue)await LoadDocumentCore(oldDoc.Value);
+                if(!delivered&&Area=="orders"&&oldOrder.HasValue)await LoadOrderCore(oldOrder.Value);
+                if(!delivered&&oldDoc.HasValue&&CanOpenDocument)await LoadDocumentCore(oldDoc.Value);
             }
             catch
             {
@@ -1193,7 +1281,7 @@
                 feedback=new(Severity.Warning,"Operación confirmada",operation.Message,"No se pudo actualizar la pantalla. Actualiza antes de continuar; no repitas la operación.");
                 return;
             }
-            if(SameIdentity)feedback=new(Severity.Success,"Operación realizada",operation.Message);
+            if(SameIdentity)feedback=delivered&&document is not null?null:new(Severity.Success,"Operación realizada",operation.Message);
         }
         catch
         {
@@ -1442,19 +1530,25 @@
     private bool DeliveryReady=>CanDeliver&&!orderStale&&order is { } d&&(d.Order.Status is "PREPARED" or "PARTIAL")&&d.DeliveryReadiness?.Ready==true&&d.Lines.All(DeliveryQuantityValid)&&deliverQuantities.Values.Any(x=>x>0);
     private string DeliveryStatus=>orderStale?"Actualiza el pedido antes de continuar.":!CanDeliver?"Sin permiso de entrega.":order?.DeliveryReadiness?.Ready!=true?"Revisa los datos necesarios para emitir el albarán.":order.Lines.Any(l=>!DeliveryQuantityValid(l))?"Corrige las cantidades no válidas antes de confirmar.":!deliverQuantities.Values.Any(x=>x>0)?"Indica al menos una cantidad mayor que cero.":"Entrega lista para confirmar: "+deliverQuantities.Values.Count(x=>x>0)+" líneas seleccionadas.";
 
-    private Task Deliver()=>!Locked&&DeliveryReady&&order is { } d?Submit($"orders/{d.Order.Id}/deliver",new DeliverInput(Guid.NewGuid(),deliverQuantities.Where(x=>x.Value>0).Select(x=>new DeliverLineInput(x.Key,x.Value!.Value)).ToArray()),"Entrega y albarán confirmados. Consulta Albaranes."):Task.CompletedTask;
+    private Task Deliver()=>!Locked&&DeliveryReady&&order is { } d?Submit($"orders/{d.Order.Id}/deliver",new DeliverInput(Guid.NewGuid(),deliverQuantities.Where(x=>x.Value>0).Select(x=>new DeliverLineInput(x.Key,x.Value!.Value)).ToArray()),"Entrega y albarán confirmados."):Task.CompletedTask;
+    private static string CollectionLabel(bool returned,decimal remaining,decimal collected)=>returned?"Devuelto":remaining<=0?(collected>0?"Cobrado":"Sin saldo pendiente"):collected>0?"Parcial":"Pendiente";
+    private static string CollectionTone(bool returned,decimal remaining,decimal collected)=>returned?"cg-team-pill-pending":remaining<=0?"cg-team-pill-good":"cg-team-pill-pending";
+    private bool CanOpenDocument=>CanRead&&Session.Has("delivery_notes.read")&&Area is "documents" or "orders";
+    private RenderFragment DocumentTab(string key,string label,string icon)=>@<button type="button" class="cg-team-tab @(documentTab==key?"cg-team-tab-active":"")" aria-pressed="@(documentTab==key)" disabled="@Locked" @onclick="()=>documentTab=key"><MudIcon Icon="@icon" Size="Size.Small" /> @label</button>;
     private async Task LoadDocumentCore(Guid id)
     {
+        var area=Area;
         var loaded=await Get<DocumentDetails>($"documents/{id}");
-        if(!CanRead||Area!="documents")return;
+        if(!CanOpenDocument||Area!=area||loaded.Document.Id!=id)return;
         if(document?.Document.Id!=id){paymentGrid.Reset();documentLineGrid.Reset();}
         document=loaded;collection=null;
         if(CanViewCollections)await LoadPayments(id);
     }
     private async Task LoadPayments(Guid id)
     {
+        var area=Area;
         var payments=await FetchPage<CollectionStatus>(paymentGrid,$"documents/{id}/collections",x=>x.TotalPayments);
-        if(CanViewCollections&&Area=="documents"&&document?.Document.Id==id)collection=payments;
+        if(CanOpenDocument&&CanViewCollections&&Area==area&&document?.Document.Id==id&&payments.DocumentId==id)collection=payments;
     }
     private async Task ReloadPayments()
     {
@@ -1462,10 +1556,36 @@
         busy=true;feedback=null;
         try{await LoadPayments(current.Document.Id);}catch{collection=null;feedback=new(Severity.Error,"No se pudo consultar el historial de cobros","Comprueba la conexión e inténtalo de nuevo.");}finally{busy=false;}
     }
-    private async Task OpenDocument(Guid id){if(Locked)return;busy=true;try{await LoadDocumentCore(id);}catch{CloseDocument();feedback=new(Severity.Error,"No se pudo consultar el albarán","Comprueba la conexión e inténtalo de nuevo.");}finally{busy=false;}}
-    private void CloseDocument(){document=null;collection=null;paymentGrid.Reset();documentLineGrid.Reset();}
-    private Task Return()=>document is { } d?Submit($"documents/{d.Document.Id}/return",new OrderActionInput(Guid.NewGuid()),"Devolución registrada."):Task.CompletedTask;
-    private Task Collect()=>document is { } d?Submit($"documents/{d.Document.Id}/collections",new CollectionInput(Guid.NewGuid(),payment,method,paymentReference),"Cobro registrado."):Task.CompletedTask;
+    private async Task OpenDocument(Guid id,bool payNow=false)
+    {
+        if(Locked||!CanOpenDocument||payNow&&!CanCollect)return;
+        busy=true;feedback=null;ResetDocument();
+        try
+        {
+            await LoadDocumentCore(id);
+            if(CanOpenDocument&&document?.Document.Id==id&&payNow)
+            {documentTab="payments";if(CanCollect&&collection is { Returned:false,Pending:>0 }){paymentReturnMode="detail";documentMode="payment";}}
+        }
+        catch{if(CanOpenDocument){feedback=new(Severity.Error,"No se pudo consultar el albarán","Comprueba la conexión e inténtalo de nuevo.");}}
+        finally{busy=false;}
+    }
+    private async Task RefreshDocument()
+    {
+        if(Locked||!CanOpenDocument||document is not { } current)return;
+        busy=true;feedback=null;collection=null;
+        try{await LoadDocumentCore(current.Document.Id);if(Area=="documents")await LoadCurrent();}
+        catch{if(CanOpenDocument)feedback=new(Severity.Error,"No se pudo actualizar el albarán","Comprueba la conexión e inténtalo de nuevo.");}
+        finally{busy=false;}
+    }
+    private void ResetDocument(){document=null;collection=null;documentMode=paymentReturnMode="detail";documentTab="summary";paymentGrid.Reset();documentLineGrid.Reset();}
+    private void CloseDocument(){if(Locked)return;ResetDocument();}
+    private Task DocumentDialogVisibilityChanged(bool visible){if(!visible&&documentMode!="payment")CloseDocument();return Task.CompletedTask;}
+    private void ShowDocumentDetail(){if(!Locked){documentMode="detail";documentTab="summary";}}
+    private void BeginPayment(){if(!Locked&&CanCollect&&document is not null&&collection is { Returned:false,Pending:>0 }){paymentReturnMode=documentMode;documentMode="payment";}}
+    private void ClosePayment(){if(!Locked){documentMode=paymentReturnMode;if(documentMode=="detail")documentTab="payments";}}
+    private Task Return()=>!Locked&&Area=="documents"&&CanDeliver&&document is { } d?Submit($"documents/{d.Document.Id}/return",new OrderActionInput(Guid.NewGuid()),"Devolución registrada."):Task.CompletedTask;
+    private Task Collect(CollectionInput input)=>!Locked&&CanCollect&&documentMode=="payment"&&document is { } d&&collection is { Returned:false } status&&input.Amount>0&&input.Amount<=status.Pending&&decimal.Round(input.Amount,2)==input.Amount
+        ?Submit($"documents/{d.Document.Id}/collections",input,"Cobro registrado."):Task.CompletedTask;
     private Task DownloadPdf(DocumentRow d)=>Download($"documents/{d.Id}/pdf",Reference(d)+".pdf","application/pdf");
     private Task Export(string format)=>Download($"export?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&status={reportStatus}&format={format}",format=="xlsx"?"clickgest-operaciones.xlsx":$"clickgest-{format}.csv",format=="xlsx"?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"text/csv;charset=utf-8");
     private async Task Download(string path,string file,string mime)
