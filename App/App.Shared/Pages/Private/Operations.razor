@@ -42,21 +42,161 @@
             </div>
             @if (inventoryTab=="receipts" && CanReceive)
             {
-                <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>Recepcionar mercancía</h2><p>Introduce una entrada por producto y presentación; indica lote y caducidad según su configuración.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" /></span></div>
-                    @OptionSearch()
+                <section class="cg-team-panel cg-receipt" aria-labelledby="receipt-title">
+                    <div class="cg-team-panel-head">
+                        <div><h2 id="receipt-title">Recepcionar mercancía</h2><p>Registra una entrada por producto y presentación.</p></div>
+                        <span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" /></span>
+                    </div>
                     @if (options is not null)
                     {
-                        <div class="cg-operations-fields">
-                            <label>Proveedor<select @bind="partyId" disabled="@Locked"><option value="@Guid.Empty">Seleccionar</option>@foreach(var p in options.Parties){<option value="@p.Id">@p.Name</option>}</select></label>
-                            <label>Producto<select @bind="SelectedProduct" disabled="@Locked"><option value="@Guid.Empty">Seleccionar</option>@foreach(var p in options.Products){<option value="@p.Id">@p.Name (@UnitLabel(p.UnitCode))</option>}</select></label>
-                            @PresentationField()
-                            <label>Cantidad<input type="number" step="0.000001" min="0.000001" @bind="quantity" disabled="@Locked" /></label>
-                            <label>Código de lote @(ReceiptProduct?.RequiresLot==true?"(obligatorio)":"(opcional)")<input maxlength="100" @bind="lotCode" @bind:event="oninput" required="@(ReceiptProduct?.RequiresLot==true)" disabled="@Locked" /></label>
-                            <label>Caducidad @(ReceiptProduct?.RequiresExpiry==true?"(obligatoria)":"(opcional)")<input type="date" @bind="expiry" required="@(ReceiptProduct?.RequiresExpiry==true)" disabled="@Locked" /></label>
-                            <label>Referencia de recepción (opcional)<input maxlength="180" @bind="reason" disabled="@Locked" /></label>
+                        <div class="cg-receipt-layout">
+                            <div class="cg-receipt-form">
+                                <section class="cg-receipt-block" aria-labelledby="receipt-origin">
+                                    <div class="cg-receipt-heading">
+                                        <span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.Business" /></span>
+                                        <h3 id="receipt-origin">Datos de recepción</h3>
+                                    </div>
+                                    <div class="cg-receipt-fields cg-receipt-origin">
+                                        <div class="cg-receipt-field">
+                                            <label for="receipt-supplier">Proveedor <span class="cg-receipt-required">*</span></label>
+                                            <div class="cg-receipt-search-input">
+                                                <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
+                                                <input type="search" aria-label="Buscar proveedor por nombre" placeholder="Buscar proveedor" maxlength="200" @bind="receiptSupplierSearch" @bind:event="oninput" disabled="@Locked" />
+                                            </div>
+                                            <select id="receipt-supplier" @bind="partyId" required disabled="@Locked">
+                                                <option value="@Guid.Empty">Seleccionar proveedor</option>
+                                                @foreach(var p in FilteredReceiptSuppliers){<option value="@p.Id">@p.Name</option>}
+                                            </select>
+                                            @if(!options.Parties.Any()){<small>No hay proveedores activos. Registra uno en Proveedores.</small>}
+                                            else if(!ReceiptSupplierMatches.Any()){<small role="status">No se encontraron proveedores con ese nombre.</small>}
+                                            @if(options.Parties.Length>=1000){<small>La selección incluye los primeros 1.000 proveedores activos.</small>}
+                                        </div>
+                                        <div class="cg-receipt-field">
+                                            <label for="receipt-reference">Referencia de recepción <span class="cg-receipt-optional">Opcional</span></label>
+                                            <input id="receipt-reference" maxlength="180" placeholder="Ej. ALB-00125" @bind="reason" @bind:event="oninput" disabled="@Locked" />
+                                            <small>Número de albarán o referencia del proveedor.</small>
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section class="cg-receipt-block" aria-labelledby="receipt-product-title">
+                                    <div class="cg-receipt-heading">
+                                        <span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span>
+                                        <h3 id="receipt-product-title">Producto y cantidad</h3>
+                                    </div>
+                                    <form class="cg-receipt-search" @onsubmit="SearchReceiptProducts" @onsubmit:preventDefault>
+                                        <div class="cg-receipt-search-input">
+                                            <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
+                                            <input type="search" aria-label="Buscar producto por nombre o referencia" placeholder="Nombre o referencia (SKU)" maxlength="200" @bind="optionSearch" @bind:event="oninput" disabled="@Locked" />
+                                        </div>
+                                        <button class="cg-receipt-search-button" type="submit" disabled="@Locked">Buscar</button>
+                                        @if(optionSearch.Length>0||receiptAppliedSearch.Length>0)
+                                        {
+                                            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="ClearReceiptProductSearch">Limpiar búsqueda</MudButton>
+                                        }
+                                    </form>
+                                    <div class="cg-receipt-field">
+                                        <label for="receipt-product">Producto <span class="cg-receipt-required">*</span></label>
+                                        <select id="receipt-product" @bind="SelectedProduct" required disabled="@(Locked||options.Products.Length==0)">
+                                            <option value="@Guid.Empty">Seleccionar producto</option>
+                                            @foreach(var p in options.Products){<option value="@p.Id">@p.Name (@UnitLabel(p.UnitCode))</option>}
+                                        </select>
+                                        @if(options.Products.Length==0)
+                                        {
+                                            <small role="status">No hay productos activos con unidad base en este resultado.</small>
+                                        }
+                                        @if(optionOffset>0||options.Products.Length==100)
+                                        {
+                                            <div class="cg-receipt-results">
+                                                <small role="status">@(options.Products.Length==0?"Sin resultados en esta página":$"Productos {optionOffset+1}–{optionOffset+options.Products.Length}")</small>
+                                                <div class="cg-receipt-page-buttons">
+                                                    @if(optionOffset>0){<MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.ChevronLeft" Disabled="@Locked" OnClick="PreviousOptions">Anterior</MudButton>}
+                                                    @if(options.Products.Length==100){<MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" EndIcon="@Icons.Material.Filled.ChevronRight" Disabled="@Locked" OnClick="NextOptions">Siguiente</MudButton>}
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                    <div class="cg-receipt-fields">
+                                        <div class="cg-receipt-field">
+                                            <label for="receipt-presentation">Presentación</label>
+                                            <select id="receipt-presentation" @bind="presentationId" disabled="@(Locked||ReceiptProduct is null)">
+                                                <option value="@Guid.Empty">@(ReceiptProduct is { } baseProduct ? $"Unidad base · {UnitLabel(baseProduct.UnitCode)}" : "Unidad base")</option>
+                                                @foreach(var p in options.Presentations.Where(p=>p.ProductId==productId))
+                                                {<option value="@p.Id">@p.Name (@Q(p.Factor) unidades base)</option>}
+                                            </select>
+                                        </div>
+                                        <div class="cg-receipt-field">
+                                            <label for="receipt-quantity">Cantidad recibida <span class="cg-receipt-required">*</span></label>
+                                            <input id="receipt-quantity" type="number" step="0.000001" min="0.000001" max="1000000000" required @bind="receiptQuantity" @bind:event="oninput" disabled="@(Locked||ReceiptProduct is null)" />
+                                            @if(ReceiptProduct is not null && ReceiptBaseQuantity is null)
+                                            {<small class="cg-receipt-warning" role="status">Introduce una cantidad positiva y una conversión válida (hasta seis decimales).</small>}
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section class="cg-receipt-block" aria-labelledby="receipt-trace">
+                                    <div class="cg-receipt-heading">
+                                        <span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.Event" /></span>
+                                        <h3 id="receipt-trace">Lote y caducidad</h3>
+                                    </div>
+                                    @if(ReceiptProduct is null)
+                                    {
+                                        <div class="cg-receipt-hint"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>Selecciona un producto para conocer sus requisitos de trazabilidad.</span></div>
+                                    }
+                                    else
+                                    {
+                                        <div class="cg-receipt-fields">
+                                            <div class="cg-receipt-field">
+                                                <label for="receipt-lot">Código de lote <span class="@(ReceiptProduct.RequiresLot?"cg-receipt-required":"cg-receipt-optional")">@(ReceiptProduct.RequiresLot?"Obligatorio":"Opcional")</span></label>
+                                                <input id="receipt-lot" maxlength="100" placeholder="Ej. L-2026-001" @bind="lotCode" @bind:event="oninput" required="@ReceiptProduct.RequiresLot" disabled="@Locked" />
+                                            </div>
+                                            <div class="cg-receipt-field">
+                                                <label for="receipt-expiry">Fecha de caducidad <span class="@(ReceiptProduct.RequiresExpiry?"cg-receipt-required":"cg-receipt-optional")">@(ReceiptProduct.RequiresExpiry?"Obligatoria":"Opcional")</span></label>
+                                                <input id="receipt-expiry" type="date" min="@ReceiptEarliestExpiry" @bind="expiry" required="@ReceiptProduct.RequiresExpiry" disabled="@Locked" />
+                                                @if(ReceiptExpiryInvalid){<small class="cg-receipt-warning" role="status">La caducidad debe ser posterior a hoy.</small>}
+                                            </div>
+                                        </div>
+                                        <div class="cg-receipt-hint"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>Los requisitos de lote y caducidad se aplican de forma independiente según el producto.</span></div>
+                                    }
+                                </section>
+                            </div>
+
+                            <aside class="cg-receipt-summary" aria-labelledby="receipt-summary-title">
+                                <div class="cg-receipt-heading">
+                                    <span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span>
+                                    <h3 id="receipt-summary-title">Resumen de entrada</h3>
+                                </div>
+                                <dl class="cg-receipt-details">
+                                    <div><dt>Proveedor</dt><dd>@(ReceiptSupplier?.Name??"Sin seleccionar")</dd></div>
+                                    <div><dt>Producto</dt><dd>@(ReceiptProduct?.Name??"Sin seleccionar")</dd></div>
+                                    @if(ReceiptProduct is { } selected)
+                                    {
+                                        <div><dt>Presentación</dt><dd>@(ReceiptPresentation?.Name??UnitLabel(selected.UnitCode))</dd></div>
+                                        @if(ReceiptPresentation is { } format)
+                                        {<div><dt>Equivalencia</dt><dd>@Q(format.Factor) · @UnitLabel(selected.UnitCode) (unidad base)</dd></div>}
+                                        @if(!string.IsNullOrWhiteSpace(lotCode)){<div><dt>Lote</dt><dd>@lotCode</dd></div>}
+                                        @if(expiry.HasValue){<div><dt>Caducidad</dt><dd>@DateLabel(expiry)</dd></div>}
+                                    }
+                                </dl>
+                                <div class="cg-receipt-total" aria-live="polite">
+                                    <span>Cantidad a incorporar al stock</span>
+                                    <strong>@(ReceiptBaseQuantity is decimal amount ? Q(amount) : "—")</strong>
+                                    @if(ReceiptProduct is { } selectedUnit){<small>@UnitLabel(selectedUnit.UnitCode) · unidad base</small>}
+                                </div>
+                                <div class="cg-receipt-status @(ReceiptReady?"cg-receipt-status-ready":"")" role="status">
+                                    <MudIcon Icon="@(ReceiptReady?Icons.Material.Filled.CheckCircle:Icons.Material.Filled.Info)" Size="Size.Small" />
+                                    <span>@ReceiptStatus</span>
+                                </div>
+                                <div class="cg-receipt-actions">
+                                    <MudButton Color="Color.Primary" Variant="Variant.Filled" Class="cg-team-primary" FullWidth="true" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!ReceiptReady)" OnClick="Receive">Confirmar entrada</MudButton>
+                                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" FullWidth="true" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="ResetReceipt">Limpiar formulario</MudButton>
+                                </div>
+                            </aside>
                         </div>
-                        <div class="cg-team-actions"><MudButton Color="Color.Primary" Variant="Variant.Filled" Class="cg-team-primary" Disabled="@(Locked||partyId==Guid.Empty||ReceiptProduct is null||quantity<=0||ReceiptMetadataMissing)" OnClick="Receive">Confirmar entrada</MudButton></div>
+                    }
+                    else if(!busy)
+                    {
+                        <div class="cg-receipt-hint"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>No hay opciones cargadas. Pulsa Actualizar para volver a consultar el catálogo y los proveedores.</span></div>
                     }
                 </section>
             }
@@ -332,6 +472,8 @@
     private string? previousArea,error,notice;
     private string inventoryTab="products",optionSearch="",lotCode="",reason="",adjustReason="",method="CASH",paymentReference="",reportStatus="all";
     private int optionOffset;
+    private string receiptSupplierSearch="",receiptAppliedSearch="";
+    private decimal? receiptQuantity=1;
     private Guid partyId,productId,presentationId;
     private decimal quantity=1,discount,surcharge,adjustment,payment;
     private DateTime? expiry;
@@ -382,6 +524,15 @@
     private string AreaIcon=>Area switch {"inventory"=>Icons.Material.Filled.Inventory2,"orders"=>Icons.Material.Filled.ShoppingCart,"documents"=>Icons.Material.Filled.Description,_=>Icons.Material.Filled.Assessment};
     private Guid SelectedProduct { get=>productId;set {if(productId==value)return;productId=value;presentationId=Guid.Empty;if(Area=="inventory"){lotCode="";expiry=null;}} }
     private OperationProduct? ReceiptProduct=>options?.Products.FirstOrDefault(x=>x.Id==productId);
+    private OperationOption? ReceiptSupplier=>options?.Parties.FirstOrDefault(x=>x.Id==partyId);
+    private IEnumerable<OperationOption> ReceiptSupplierMatches=>(options?.Parties??[]).Where(x=>x.Name.Contains(receiptSupplierSearch.Trim(),StringComparison.CurrentCultureIgnoreCase));
+    private IEnumerable<OperationOption> FilteredReceiptSuppliers=>(options?.Parties??[]).Where(x=>x.Id==partyId||x.Name.Contains(receiptSupplierSearch.Trim(),StringComparison.CurrentCultureIgnoreCase));
+    private OperationPresentation? ReceiptPresentation=>options?.Presentations.FirstOrDefault(x=>x.Id==presentationId&&x.ProductId==productId);
+    private decimal? ReceiptBaseQuantity=>ReceiptProduct is null||(presentationId!=Guid.Empty&&ReceiptPresentation is null)?null:ReceiptQuantityPreview.Calculate(receiptQuantity,ReceiptPresentation?.Factor??1m);
+    private bool ReceiptExpiryInvalid=>expiry.HasValue&&expiry.Value.Date<=BusinessTime.Today;
+    private string ReceiptEarliestExpiry=>BusinessTime.Today.AddDays(1).ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
+    private bool ReceiptReady=>CanReceive&&ReceiptSupplier is not null&&ReceiptProduct is not null&&ReceiptBaseQuantity.HasValue&&!ReceiptMetadataMissing&&!ReceiptExpiryInvalid;
+    private string ReceiptStatus=>ReceiptSupplier is null?"Selecciona el proveedor.":ReceiptProduct is null?"Selecciona el producto.":ReceiptBaseQuantity is null?"Revisa la cantidad y la presentación.":ReceiptMetadataMissing?"Completa los datos de lote o caducidad obligatorios.":ReceiptExpiryInvalid?"Revisa la fecha de caducidad.":"Entrada lista para confirmar.";
     private bool ReceiptMetadataMissing=>(ReceiptProduct?.RequiresLot==true&&string.IsNullOrWhiteSpace(lotCode))||(ReceiptProduct?.RequiresExpiry==true&&!expiry.HasValue);
     private static string UnitLabel(string? code)=>code switch
     {
@@ -428,7 +579,7 @@
         }
         StateHasChanged();
     });
-    private void ClearView(){inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;discount=surcharge=adjustment=payment=0;lotCode=reason=adjustReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
+    private void ClearView(){inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;receiptSupplierSearch=receiptAppliedSearch="";discount=surcharge=adjustment=payment=0;lotCode=reason=adjustReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -552,12 +703,31 @@
     </label>;
     private async Task LoadOptionsCore(string area)
     {
-        var r=await Get<OperationOptions>($"{(area=="inventory"?"receipt-options":"order-options")}?search={Uri.EscapeDataString(optionSearch)}&offset={optionOffset}");
+        var search=area=="inventory"?receiptAppliedSearch:optionSearch;
+        var r=await Get<OperationOptions>($"{(area=="inventory"?"receipt-options":"order-options")}?search={Uri.EscapeDataString(search)}&offset={optionOffset}");
         if(Area!=area||!SameIdentity||!(CanReceive||CanCreateOrder))return;
         options=r;if(!r.Products.Any(p=>p.Id==productId))SelectedProduct=Guid.Empty;if(!r.Parties.Any(p=>p.Id==partyId))partyId=Guid.Empty;
+        if(area=="inventory"&&presentationId!=Guid.Empty&&!r.Presentations.Any(p=>p.Id==presentationId&&p.ProductId==productId))presentationId=Guid.Empty;
     }
     private async Task OptionsReload(){if(Locked)return;busy=true;try{await LoadOptionsCore(Area);}catch{options=null;error="No se pudieron cargar las opciones.";}finally{busy=false;}}
     private async Task SearchOptions(){optionOffset=0;await OptionsReload();}
+    private async Task SearchReceiptProducts()
+    {
+        if(Locked||!CanReceive)return;
+        error=null;receiptAppliedSearch=optionSearch.Trim();optionOffset=0;await OptionsReload();
+    }
+    private async Task ClearReceiptProductSearch()
+    {
+        if(Locked||!CanReceive)return;
+        optionSearch="";await SearchReceiptProducts();
+    }
+    private async Task ResetReceipt()
+    {
+        if(Locked||!CanReceive)return;
+        error=notice=null;partyId=productId=presentationId=Guid.Empty;receiptQuantity=1;
+        lotCode=reason=receiptSupplierSearch=optionSearch=receiptAppliedSearch="";expiry=null;optionOffset=0;
+        await OptionsReload();
+    }
     private async Task PreviousOptions(){optionOffset=Math.Max(0,optionOffset-100);await OptionsReload();}
     private async Task NextOptions(){optionOffset+=100;await OptionsReload();}
     private async Task Submit(string path,object payload,string message)
@@ -584,7 +754,7 @@
             pending=null;notice=operation.Message;
             var oldOrder=order?.Order.Id;var oldDoc=document?.Document.Id;
             if(operation.Path=="orders"){draftLines.Clear();draftGrid.Reset();}
-            if(operation.Path=="inventory/receipts"){quantity=1;lotCode=reason="";expiry=null;}
+            if(operation.Path=="inventory/receipts"){receiptQuantity=1;lotCode=reason="";expiry=null;}
             settingsProduct=null;editLot=null;confirmCancel=confirmReturn=false;payment=0;paymentReference="";
             try
             {
@@ -599,7 +769,7 @@
     }
     private sealed record Problem(string? Title);
     private Guid? FormatId=>presentationId==Guid.Empty?null:presentationId;
-    private Task Receive()=>ReceiptProduct is null||ReceiptMetadataMissing?Task.CompletedTask:Submit("inventory/receipts",new ReceiveInput(Guid.NewGuid(),productId,FormatId,partyId,quantity,lotCode,expiry.HasValue?DateOnly.FromDateTime(expiry.Value):null,reason),"Entrada registrada.");
+    private Task Receive()=>Locked||!ReceiptReady||receiptQuantity is not decimal amount?Task.CompletedTask:Submit("inventory/receipts",new ReceiveInput(Guid.NewGuid(),productId,FormatId,partyId,amount,lotCode,expiry.HasValue?DateOnly.FromDateTime(expiry.Value):null,reason),"Entrada registrada.");
     private void EditSettings(StockProduct p){if(Locked||!CanManage)return;if(settingsProduct?.Id==p.Id){settingsProduct=null;return;}settingsProduct=p;requireLot=p.RequiresLot;requireExpiry=p.RequiresExpiry;}
     private Task SaveSettings()=>settingsProduct is { } p?Submit("inventory/settings",new StockSettingsInput(Guid.NewGuid(),p.Id,requireLot,requireExpiry),"Configuración guardada."):Task.CompletedTask;
     private void EditLot(StockLot lot){editLot=lot;adjustment=0;adjustReason="";}
