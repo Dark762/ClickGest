@@ -58,18 +58,8 @@
                                     </div>
                                     <div class="cg-receipt-fields cg-receipt-origin">
                                         <div class="cg-receipt-field">
-                                            <label for="receipt-supplier">Proveedor <span class="cg-receipt-required">*</span></label>
-                                            <div class="cg-receipt-search-input">
-                                                <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
-                                                <input type="search" aria-label="Buscar proveedor por nombre" placeholder="Buscar proveedor" maxlength="200" @bind="receiptSupplierSearch" @bind:event="oninput" disabled="@Locked" />
-                                            </div>
-                                            <select id="receipt-supplier" @bind="partyId" required disabled="@Locked">
-                                                <option value="@Guid.Empty">Seleccionar proveedor</option>
-                                                @foreach(var p in FilteredReceiptSuppliers){<option value="@p.Id">@p.Name</option>}
-                                            </select>
-                                            @if(!options.Parties.Any()){<small>No hay proveedores activos. Registra uno en Proveedores.</small>}
-                                            else if(!ReceiptSupplierMatches.Any()){<small role="status">No se encontraron proveedores con ese nombre.</small>}
-                                            @if(options.Parties.Length>=1000){<small>La selección incluye los primeros 1.000 proveedores activos.</small>}
+                                            <label id="receipt-supplier-label" for="receipt-supplier">Proveedor <span class="cg-receipt-required">*</span></label>
+                                            <ReceiptSupplierPicker Value="@ReceiptSupplier" ValueChanged="SetReceiptSupplier" Search="SearchReceiptSuppliers" Disabled="@Locked" />
                                         </div>
                                         <div class="cg-receipt-field">
                                             <label for="receipt-reference">Referencia de recepción <span class="cg-receipt-optional">Opcional</span></label>
@@ -472,7 +462,8 @@
     private string? previousArea,error,notice;
     private string inventoryTab="products",optionSearch="",lotCode="",reason="",adjustReason="",method="CASH",paymentReference="",reportStatus="all";
     private int optionOffset;
-    private string receiptSupplierSearch="",receiptAppliedSearch="";
+    private string receiptAppliedSearch="";
+    private SupplierLookupOption? ReceiptSupplier;
     private decimal? receiptQuantity=1;
     private Guid partyId,productId,presentationId;
     private decimal quantity=1,discount,surcharge,adjustment,payment;
@@ -524,9 +515,6 @@
     private string AreaIcon=>Area switch {"inventory"=>Icons.Material.Filled.Inventory2,"orders"=>Icons.Material.Filled.ShoppingCart,"documents"=>Icons.Material.Filled.Description,_=>Icons.Material.Filled.Assessment};
     private Guid SelectedProduct { get=>productId;set {if(productId==value)return;productId=value;presentationId=Guid.Empty;if(Area=="inventory"){lotCode="";expiry=null;}} }
     private OperationProduct? ReceiptProduct=>options?.Products.FirstOrDefault(x=>x.Id==productId);
-    private OperationOption? ReceiptSupplier=>options?.Parties.FirstOrDefault(x=>x.Id==partyId);
-    private IEnumerable<OperationOption> ReceiptSupplierMatches=>(options?.Parties??[]).Where(x=>x.Name.Contains(receiptSupplierSearch.Trim(),StringComparison.CurrentCultureIgnoreCase));
-    private IEnumerable<OperationOption> FilteredReceiptSuppliers=>(options?.Parties??[]).Where(x=>x.Id==partyId||x.Name.Contains(receiptSupplierSearch.Trim(),StringComparison.CurrentCultureIgnoreCase));
     private OperationPresentation? ReceiptPresentation=>options?.Presentations.FirstOrDefault(x=>x.Id==presentationId&&x.ProductId==productId);
     private decimal? ReceiptBaseQuantity=>ReceiptProduct is null||(presentationId!=Guid.Empty&&ReceiptPresentation is null)?null:ReceiptQuantityPreview.Calculate(receiptQuantity,ReceiptPresentation?.Factor??1m);
     private bool ReceiptExpiryInvalid=>expiry.HasValue&&expiry.Value.Date<=BusinessTime.Today;
@@ -572,14 +560,14 @@
         if(!SameIdentity||!CanRead){ClearView();foreach(var grid in AllGrids)grid.Reset();pending=null;error=notice=null;}
         else
         {
-            if(!CanReceive&&!CanCreateOrder){options=null;draftLines.Clear();if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
+            if(!CanReceive&&!CanCreateOrder){options=null;ReceiptSupplier=null;draftLines.Clear();if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
             if(!CanViewCollections)collection=null;
             if(!CanSummary)summary=null;
             if(!CanManage){settingsProduct=null;editLot=null;confirmCancel=false;}
         }
         StateHasChanged();
     });
-    private void ClearView(){inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;receiptSupplierSearch=receiptAppliedSearch="";discount=surcharge=adjustment=payment=0;lotCode=reason=adjustReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
+    private void ClearView(){inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=adjustment=payment=0;lotCode=reason=adjustReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -706,11 +694,24 @@
         var search=area=="inventory"?receiptAppliedSearch:optionSearch;
         var r=await Get<OperationOptions>($"{(area=="inventory"?"receipt-options":"order-options")}?search={Uri.EscapeDataString(search)}&offset={optionOffset}");
         if(Area!=area||!SameIdentity||!(CanReceive||CanCreateOrder))return;
-        options=r;if(!r.Products.Any(p=>p.Id==productId))SelectedProduct=Guid.Empty;if(!r.Parties.Any(p=>p.Id==partyId))partyId=Guid.Empty;
+        options=r;if(!r.Products.Any(p=>p.Id==productId))SelectedProduct=Guid.Empty;if(area!="inventory"&&!r.Parties.Any(p=>p.Id==partyId))partyId=Guid.Empty;
         if(area=="inventory"&&presentationId!=Guid.Empty&&!r.Presentations.Any(p=>p.Id==presentationId&&p.ProductId==productId))presentationId=Guid.Empty;
     }
     private async Task OptionsReload(){if(Locked)return;busy=true;try{await LoadOptionsCore(Area);}catch{options=null;error="No se pudieron cargar las opciones.";}finally{busy=false;}}
     private async Task SearchOptions(){optionOffset=0;await OptionsReload();}
+    private void SetReceiptSupplier(SupplierLookupOption? value)
+    {
+        if(!Locked&&CanReceive)ReceiptSupplier=value;
+    }
+    private async Task<PagedRows<SupplierLookupOption>> SearchReceiptSuppliers(string search,int offset,int size)
+    {
+        if(!CanReceive||!SameIdentity)throw new InvalidOperationException("No se puede consultar el directorio.");
+        using var r=await Session.SendAsync(HttpMethod.Get,$"api/tenant/parties/suppliers?state=active&search={Uri.EscapeDataString(search)}&offset={offset}&limit={size}",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+        r.EnsureSuccessStatusCode();
+        var result=await r.Content.ReadFromJsonAsync<PagedRows<SupplierLookupOption>>();
+        if(!CanReceive||!SameIdentity||result is null)throw new InvalidOperationException("No se puede consultar el directorio.");
+        return result;
+    }
     private async Task SearchReceiptProducts()
     {
         if(Locked||!CanReceive)return;
@@ -725,7 +726,7 @@
     {
         if(Locked||!CanReceive)return;
         error=notice=null;partyId=productId=presentationId=Guid.Empty;receiptQuantity=1;
-        lotCode=reason=receiptSupplierSearch=optionSearch=receiptAppliedSearch="";expiry=null;optionOffset=0;
+        ReceiptSupplier=null;lotCode=reason=optionSearch=receiptAppliedSearch="";expiry=null;optionOffset=0;
         await OptionsReload();
     }
     private async Task PreviousOptions(){optionOffset=Math.Max(0,optionOffset-100);await OptionsReload();}
@@ -769,7 +770,7 @@
     }
     private sealed record Problem(string? Title);
     private Guid? FormatId=>presentationId==Guid.Empty?null:presentationId;
-    private Task Receive()=>Locked||!ReceiptReady||receiptQuantity is not decimal amount?Task.CompletedTask:Submit("inventory/receipts",new ReceiveInput(Guid.NewGuid(),productId,FormatId,partyId,amount,lotCode,expiry.HasValue?DateOnly.FromDateTime(expiry.Value):null,reason),"Entrada registrada.");
+    private Task Receive()=>Locked||!ReceiptReady||receiptQuantity is not decimal amount||ReceiptSupplier is not { } supplier?Task.CompletedTask:Submit("inventory/receipts",new ReceiveInput(Guid.NewGuid(),productId,FormatId,supplier.Id,amount,lotCode,expiry.HasValue?DateOnly.FromDateTime(expiry.Value):null,reason),"Entrada registrada.");
     private void EditSettings(StockProduct p){if(Locked||!CanManage)return;if(settingsProduct?.Id==p.Id){settingsProduct=null;return;}settingsProduct=p;requireLot=p.RequiresLot;requireExpiry=p.RequiresExpiry;}
     private Task SaveSettings()=>settingsProduct is { } p?Submit("inventory/settings",new StockSettingsInput(Guid.NewGuid(),p.Id,requireLot,requireExpiry),"Configuración guardada."):Task.CompletedTask;
     private void EditLot(StockLot lot){editLot=lot;adjustment=0;adjustReason="";}
