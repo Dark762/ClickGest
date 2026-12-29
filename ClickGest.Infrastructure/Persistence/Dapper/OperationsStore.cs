@@ -488,7 +488,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         using var c=await factory.CreateConnectionAsync();
         return await c.QuerySingleAsync<ReportSummary>("""
             SELECT (SELECT count(*)::int FROM Management.commercial_orders WHERE tenant_id=@TenantId AND status IN ('RESERVED','PREPARED','PARTIAL')) AS PendingOrders,
-             (SELECT count(*)::int FROM Management.stock_lots WHERE tenant_id=@TenantId AND on_hand>0 AND expires_on BETWEEN (now() AT TIME ZONE 'Europe/Madrid')::date AND (now() AT TIME ZONE 'Europe/Madrid')::date+30) AS ExpiringLots,
+             (SELECT count(*)::int FROM Management.stock_lots WHERE tenant_id=@TenantId AND on_hand>0 AND expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date AND expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+30) AS ExpiringLots,
              coalesce((SELECT sum(total) FROM Management.commercial_documents WHERE tenant_id=@TenantId),0) AS DeliveredTotal,
              coalesce((SELECT sum(amount) FROM Management.commercial_collections WHERE tenant_id=@TenantId),0) AS Collected,
              coalesce((SELECT sum(total) FROM Management.commercial_documents WHERE tenant_id=@TenantId),0)-coalesce((SELECT sum(amount) FROM Management.commercial_collections WHERE tenant_id=@TenantId),0) AS Pending

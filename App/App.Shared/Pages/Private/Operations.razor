@@ -335,7 +335,7 @@
     private Guid partyId,productId,presentationId;
     private decimal quantity=1,discount,surcharge,adjustment,payment;
     private DateTime? expiry;
-    private DateTime from=DateTime.Today.AddDays(-30),to=DateTime.Today;
+    private DateTime from=BusinessTime.Today.AddDays(-30),to=BusinessTime.Today;
     private StockPage? inventory;
     private PagedRows<StockLot>? lots;
     private PagedRows<StockMovement>? movements;
