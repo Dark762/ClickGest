@@ -1,6 +1,7 @@
 @page "/settings/companies"
 @layout WorkspaceLayout
 @attribute [Authorize]
+@using Microsoft.AspNetCore.Components.Forms
 @inject AuthSession Session
 @inject NavigationManager Nav
 <PageTitle>Mis empresas | ClickGest</PageTitle>
@@ -102,6 +103,7 @@
                     <div class="cg-team-tabs cg-companies-tabs" role="group" aria-label="Información de la empresa">
                         <button type="button" class="@TabClass("general")" aria-pressed="@(tab=="general"?"true":"false")" @onclick='()=>SetTab("general")'><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /> General</button>
                         <button type="button" class="@TabClass("fiscal")" aria-pressed="@(tab=="fiscal"?"true":"false")" @onclick='()=>SetTab("fiscal")'><MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Small" /> Datos fiscales</button>
+                        @if(CanEditSelected){<button type="button" class="@TabClass("branding")" aria-pressed="@(tab=="branding"?"true":"false")" @onclick="OpenBranding"><MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Small" /> Documentos comerciales</button>}
                         <button type="button" class="@TabClass("ownership")" aria-pressed="@(tab=="ownership"?"true":"false")" @onclick='()=>SetTab("ownership")'><MudIcon Icon="@Icons.Material.Filled.AdminPanelSettings" Size="Size.Small" /> Propiedad</button>
                     </div>
                     @if (tab=="general")
@@ -139,6 +141,21 @@
                                 </dl>
                             }
                             else { <MudAlert Severity="Severity.Info">Tu perfil no tiene acceso a los datos administrativos de esta empresa.</MudAlert> }
+                        </div>
+                    }
+                    else if(tab=="branding")
+                    {
+                        <div class="cg-companies-detail-body">
+                            @if(CanEditSelected)
+                            {
+                                <h3>Logo del albarán comercial</h3>
+                                <p class="cg-team-muted">Se utilizará en documentos nuevos; los ya emitidos conservan su imagen original.</p>
+                                @if(logoBytes is not null){<div class="cg-team-panel"><img alt="Logo de la empresa" src="@("data:image/jpeg;base64,"+Convert.ToBase64String(logoBytes))" style="max-width:180px;max-height:100px;object-fit:contain" /></div>}
+                                else{<p>Sin logo personalizado.</p>}
+                                <label>Seleccionar imagen JPEG (hasta 512 KB, 1200 × 1200 px)</label>
+                                <InputFile OnChange="ChooseLogo" accept="image/jpeg" disabled="@busy" />
+                                <div class="cg-team-actions mt-3"><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||!logoDirty)" OnClick="@(()=>SaveLogo(false))">Guardar logo</MudButton><MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@(busy||logoBytes is null)" OnClick="@(()=>SaveLogo(true))">Quitar logo</MudButton></div>
+                            }
                         </div>
                     }
                     else
@@ -210,6 +227,36 @@
     private sealed record Details(Guid Id,string Name,string? LegalName,string? Address,string? PostalCode,string? DocumentNumber,string? CountryId,string? DocumentTypeId);
     private static readonly DialogOptions ModalOptions=new() { MaxWidth=MaxWidth.Small,FullWidth=true,BackdropClick=false,CloseOnEscapeKey=false };
     private Details? details;
+    private sealed record LogoInfo(byte[] Bytes,int Width,int Height);
+    private sealed record LogoResponse(LogoInfo? Logo);
+    private byte[]? logoBytes;
+    private bool logoDirty;
+    private async Task OpenBranding()
+    {
+        if(busy||!CanEditSelected)return;
+        tab="branding";busy=true;logoDirty=false;logoBytes=null;error=null;
+        try{using var response=await Send(HttpMethod.Get,"api/tenant/operations/branding");response.EnsureSuccessStatusCode();if(CanEditSelected)logoBytes=(await response.Content.ReadFromJsonAsync<LogoResponse>())?.Logo?.Bytes;}
+        catch{error="No se pudo consultar el logo.";}finally{busy=false;}
+    }
+    private async Task ChooseLogo(InputFileChangeEventArgs e)
+    {
+        if(busy||!CanEditSelected)return;
+        try{using var source=e.File.OpenReadStream(524288);using var buffer=new MemoryStream();await source.CopyToAsync(buffer);if(!CanEditSelected)return;logoBytes=buffer.ToArray();logoDirty=true;error=null;}
+        catch{error="La imagen supera el tamaño permitido o no se pudo leer.";}
+    }
+    private async Task SaveLogo(bool remove)
+    {
+        if(busy||!CanEditSelected||(!remove&&!logoDirty))return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new(remove?"Quitar logo":"Guardar logo","Solo cambiarán los documentos emitidos a partir de ahora.",remove?"Quitar":"Guardar",remove))||!CanEditSelected||busy)return;
+        busy=true;error=null;notice=null;
+        try
+        {
+            using var response=await Send(HttpMethod.Post,"api/tenant/operations/branding",new {OperationId=Guid.NewGuid(),Bytes=remove?null:logoBytes});
+            if(!response.IsSuccessStatusCode){error="No se pudo guardar. Usa un JPEG RGB estándar de hasta 512 KB y 1200 × 1200 px.";return;}
+            if(CanEditSelected){if(remove)logoBytes=null;logoDirty=false;notice="Imagen actualizada.";}
+        }
+        catch{error="No se pudo confirmar el cambio. Actualiza para comprobar el logo guardado.";}finally{busy=false;}
+    }
     private string editName="",editLegalName="",editAddress="",editPostalCode="";
     private Company[] companies=[]; private Country[] countries=[]; private Document[] documents=[];
     private Guid? selectedId;

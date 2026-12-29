@@ -119,3 +119,10 @@ Referencia: [especificación maestra](../../CLICKGEST_PROMPT_MAESTRO.md). Cada c
 - [ ] Probar pedido y borrador con 20–100 líneas, edición de cantidad/descuento/recargo, filtro y navegación por páginas; subtotal de línea y total global no dependen de la página. Verificar cabecera fija y tarjetas responsivas en ambos temas.
 - [ ] Recepción con múltiples productos, dos lotes del mismo producto y unidades enteras/fraccionarias: guardar, continuar, editar y eliminar borradores sin movimientos; confirmar todas las líneas de forma atómica; ante una línea inválida mantener el borrador y no mover stock. Reintento idempotente, aislamiento por tenant/autor, conflictos de versión, referencias repetidas y entrega parcial explícita.
 - [ ] Historial filtrable por proveedor/referencia, paginado, estado y modal de detalle; lotes y movimientos correlacionados con recepción; confirmar que movimientos previos siguen accesibles sin reconstruir datos históricos.
+
+## Ampliación 2.4–2.7: validación pendiente
+- [ ] PDF de 1 y varias páginas, nombres largos, cantidades y totales, logo JPEG válido y rechazo de tipos/tamaños no admitidos; cambiar logo sin afectar documentos previos. Inspección visual e impresión A4.
+- [ ] Dashboard por hoy/mes/año: mismas bases y totales que exportación del periodo, devoluciones negativas y cobros por fecha de pago; aislamiento tenant.
+- [ ] Venta directa: fallo por stock insuficiente mantiene borrador; operación exitosa descuenta FEFO una vez, emite albarán no fiscal y registra un cobro completo; reintento idempotente y permisos cruzados.
+- [ ] Alertas: generar falta de stock, caducidad próxima y vencida; verificar tras dos ciclos que no se duplican; resolver por recepción/cambio de estado; comprobar permisos y tenant. No se contabiliza email como implementado.
+- [ ] Piloto Web/MAUI, evaluación de tienda anónima, fiscalidad y límites de conexión antes de declarar los bloques cerrados.
