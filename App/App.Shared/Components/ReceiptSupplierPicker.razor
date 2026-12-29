@@ -3,16 +3,16 @@
 @implements IDisposable
 
 <div class="cg-supplier-picker" @onkeydown="HandleKey">
-    <button id="receipt-supplier" @ref="trigger" class="cg-supplier-trigger @(Value is null?"cg-supplier-placeholder":"")"
-            type="button" disabled="@Disabled" aria-labelledby="receipt-supplier-label receipt-supplier-value"
-            aria-expanded="@(open?"true":"false")" aria-controls="@(open?"receipt-supplier-options":null)" @onclick="Toggle">
+    <button id="@IdPrefix" @ref="trigger" class="cg-supplier-trigger @(Value is null?"cg-supplier-placeholder":"")"
+            type="button" disabled="@Disabled" aria-labelledby="@($"{IdPrefix}-label {IdPrefix}-value")"
+            aria-expanded="@(open?"true":"false")" aria-controls="@(open?$"{IdPrefix}-options":null)" @onclick="Toggle">
         <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
-        <span id="receipt-supplier-value">@(Value?.Name??"Seleccionar proveedor")</span>
+        <span id="@($"{IdPrefix}-value")">@(Value?.Name??$"Seleccionar {PartyLabel}")</span>
         <MudIcon Icon="@(open?Icons.Material.Filled.ExpandLess:Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
     </button>
     @if(open)
     {
-        <div id="receipt-supplier-options" class="cg-supplier-options" role="group" aria-label="Buscar y seleccionar proveedor" aria-busy="@(loading?"true":"false")">
+        <div id="@($"{IdPrefix}-options")" class="cg-supplier-options" role="group" aria-label="@($"Buscar y seleccionar {PartyLabel}")" aria-busy="@(loading?"true":"false")">
             <div class="cg-receipt-search-input cg-supplier-search">
                 <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
                 <input @ref="searchInput" type="search" aria-label="Buscar por nombre, documento o correo" placeholder="Nombre, NIF o correo" maxlength="200" value="@query" @oninput="SearchChanged" />
@@ -26,14 +26,14 @@
             }
             @if(error)
             {
-                <div class="cg-supplier-message" role="status">No se pudieron consultar los proveedores. Comprueba la conexión.</div>
+                <div class="cg-supplier-message" role="status">No se pudieron consultar los @PartyPlural. Comprueba la conexión.</div>
                 <button class="cg-supplier-link" type="button" @onclick="Retry">Reintentar búsqueda</button>
             }
             else
             {
                 @if(rows.Count>0)
                 {
-                    <div class="cg-supplier-list" role="group" aria-label="Proveedores disponibles">
+                    <div class="cg-supplier-list" role="group" aria-label="@($"{PartyPlural} disponibles")">
                         @foreach(var row in rows)
                         {
                             <button @key="row.Id" type="button" class="cg-supplier-option @(Value?.Id==row.Id?"cg-supplier-option-selected":"")" aria-pressed="@(Value?.Id==row.Id?"true":"false")" @onclick="()=>Choose(row)">
@@ -43,18 +43,18 @@
                         }
                     </div>
                     <div class="cg-supplier-footer">
-                        <small role="status">@rows.Count de @total proveedores</small>
+                        <small role="status">@rows.Count de @total @PartyPlural</small>
                         @if(rows.Count<total&&!loading)
                         {<button class="cg-supplier-link" type="button" @onclick="LoadMore">Mostrar más</button>}
                     </div>
                 }
                 else if(!loading)
                 {
-                    <div class="cg-supplier-message" role="status">@(string.IsNullOrWhiteSpace(query)?"No hay proveedores activos. Registra uno en Proveedores.":"No hay coincidencias. Prueba otro nombre, documento o correo.")</div>
+                    <div class="cg-supplier-message" role="status">@(string.IsNullOrWhiteSpace(query)?$"No hay {PartyPlural} activos. Registra uno en el directorio.":"No hay coincidencias. Prueba otro nombre, documento o correo.")</div>
                 }
                 @if(loading)
                 {
-                    <div class="cg-supplier-message" role="status"><MudProgressCircular Indeterminate="true" Size="Size.Small" /> Buscando proveedores…</div>
+                    <div class="cg-supplier-message" role="status"><MudProgressCircular Indeterminate="true" Size="Size.Small" /> Buscando @PartyPlural…</div>
                 }
             }
         </div>
@@ -66,6 +66,10 @@
     [Parameter] public EventCallback<SupplierLookupOption?> ValueChanged {get;set;}
     [Parameter,EditorRequired] public Func<string,int,int,Task<PagedRows<SupplierLookupOption>>> Search {get;set;}=default!;
     [Parameter] public bool Disabled {get;set;}
+    [Parameter] public bool ForClients {get;set;}
+    private string IdPrefix=>ForClients?"order-client":"receipt-supplier";
+    private string PartyLabel=>ForClients?"cliente":"proveedor";
+    private string PartyPlural=>ForClients?"clientes":"proveedores";
     private const int PageSize=25;
     private readonly List<SupplierLookupOption> rows=[];
     private string query="";

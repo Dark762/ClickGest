@@ -1465,3 +1465,43 @@ html, body { margin:0; background:var(--cg-bg); color:var(--cg-text); font-famil
     .cg-lot-table .cg-lot-editor-row{padding:0;border:0}
     .cg-lot-table .cg-lot-editor-row>td{display:block;width:100%;padding:0;border:0}
 }
+
+
+/* Order composition and the inline MudDialog detail (shared Web and MAUI). */
+.cg-order-builder{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:18px;align-items:start}
+.cg-order-entry{display:grid;gap:14px;min-width:0}
+.cg-order-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 15px;align-items:start}
+.cg-order-fields .cg-receipt-field>label{min-height:20px;align-items:center}
+.cg-order-fields input,.cg-order-fields select{box-sizing:border-box;min-height:44px}
+.cg-order-entry .mud-button,.cg-order-cart .mud-button,.cg-order-dialog-actions .mud-button{text-transform:none;white-space:normal;min-height:38px}
+.cg-order-entry .mud-button-filled,.cg-order-cart-footer .mud-button{min-height:44px}
+.cg-order-price{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px;border:1px solid var(--cg-team-line);background:var(--cg-surface);border-radius:10px;font-size:13px;color:var(--cg-muted);overflow-wrap:anywhere}
+.cg-order-price strong{color:var(--cg-text);font-size:16px}
+.cg-order-price small{grid-column:1/-1}
+.cg-order-cart{display:grid;gap:14px;min-width:0;padding:18px;border:1px solid var(--cg-team-line);border-radius:14px;background:var(--cg-surface)}
+.cg-order-cart .cg-receipt-heading small,.cg-order-cart-footer small{color:var(--cg-muted);font-size:12px}
+.cg-order-client{display:flex;align-items:center;gap:8px;padding:10px;background:var(--cg-team-violet-bg);color:var(--cg-team-violet);border-radius:9px;overflow-wrap:anywhere}
+.cg-order-cart-table td,.cg-order-cart-table th{padding:10px}
+.cg-order-cart-footer{display:grid;gap:8px}
+.cg-order-empty{display:grid;justify-items:center;gap:9px;text-align:center;padding:35px 16px;background:var(--cg-team-soft);border:1px dashed var(--cg-team-line);border-radius:12px;color:var(--cg-muted);font-size:13px}
+.cg-order-empty>.mud-icon-root{color:var(--cg-team-violet)}
+.cg-order-empty strong{color:var(--cg-text);font-size:15px}
+.cg-order-dialog-title{display:flex;align-items:center;gap:12px;min-width:0;color:var(--cg-text)}
+.cg-order-dialog-title>.mud-icon-root{color:var(--mud-palette-primary);flex-shrink:0}
+.cg-order-dialog-title h2{margin:0;font-size:clamp(18px,2.4vw,25px);font-weight:750;line-height:1.25;overflow-wrap:anywhere}
+.cg-order-dialog-title small{color:var(--cg-muted);font-size:12px}
+.cg-order-dialog-body.cg-team{max-width:none;padding:0;margin:0;display:grid;gap:13px;min-width:0}
+.cg-order-status{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 14px;background:var(--cg-team-soft);border-radius:12px;flex-wrap:wrap}
+.cg-order-status p{margin:6px 0 0;color:var(--cg-muted);font-size:13px}
+.cg-order-status small{color:var(--cg-muted)}
+.cg-order-instruction{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:9px;background:var(--cg-team-soft);color:var(--cg-muted);font-size:13px;line-height:1.5}
+.cg-order-instruction>.mud-icon-root{flex:none;color:var(--cg-team-violet);margin-top:2px}
+.cg-order-dialog-body a{color:var(--cg-team-violet);text-decoration:underline;font-weight:650}
+.cg-order-delivery-field{display:grid;gap:4px;min-width:100px}
+.cg-order-delivery-field input{min-height:42px}
+.cg-order-delivery-field small{font-size:11px;color:var(--cg-muted)}
+.cg-order-delivery-field small.cg-receipt-warning{color:var(--cg-team-pending)}
+.cg-order-dialog-actions{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;width:100%}
+.cg-order-dialog-primary{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px}
+@media(max-width:1250px){.cg-order-builder{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:650px){.cg-order-fields{grid-template-columns:minmax(0,1fr)}.cg-order-cart{padding:12px}.cg-order-dialog-actions,.cg-order-dialog-primary{display:grid;grid-template-columns:minmax(0,1fr);width:100%}.cg-order-dialog-primary .mud-button,.cg-order-dialog-actions>.mud-button{width:100%}.cg-order-detail-table .cg-order-delivery-field{min-width:0;width:100%}.cg-order-detail-table .cg-order-delivery-field input{max-width:none}}

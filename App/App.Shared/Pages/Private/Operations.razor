@@ -22,14 +22,14 @@
     }
     else
     {
-        @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert> }
-        @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
-        @if (pending is not null)
+        @if (error is not null && !orderDialogOpen) { <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert> }
+        @if (notice is not null && !orderDialogOpen) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
+        @if (pending is not null && !orderDialogOpen)
         {
             <MudAlert Severity="Severity.Warning" Class="mt-4">Hay una operación cuyo resultado no se ha confirmado. Reintenta la misma operación antes de continuar.</MudAlert>
             <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@busy" OnClick="Retry">Reintentar confirmación</MudButton>
         }
-        @if (busy) { <MudProgressLinear Indeterminate="true" Class="mt-4" /> }
+        @if (busy && !orderDialogOpen) { <MudProgressLinear Indeterminate="true" Class="mt-4" /> }
         <div class="cg-operations-toolbar">
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy || pending is not null)" OnClick="RefreshWorkspace">Actualizar</MudButton>
         </div>
@@ -397,70 +397,141 @@
         }
         else if(Area=="orders")
         {
-            @if(CanCreateOrder)
+            <div class="cg-team-tabs cg-inventory-tabs" aria-label="Secciones de pedidos">
+                @OrderTab("list","Pedidos",Icons.Material.Filled.ListAlt)
+                @if(CanCreateOrder){@OrderTab("new","Nuevo pedido",Icons.Material.Filled.AddShoppingCart)}
+            </div>
+            @if(orderTab=="new"&&CanCreateOrder)
             {
-                <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>Nuevo pedido</h2><p>Los precios se verifican y las existencias se reservan al confirmar.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.ShoppingCart" /></span></div>
-                    @OptionSearch()
+                <section class="cg-team-panel cg-order-builder-panel">
+                    <div class="cg-team-panel-head"><div><h2>Nuevo pedido</h2><p>Selecciona un cliente, añade productos y confirma para reservar sus existencias.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.AddShoppingCart" /></span></div>
                     @if(options is not null)
                     {
-                        <div class="cg-operations-fields">
-                            <label>Cliente<select @bind="partyId" disabled="@Locked"><option value="@Guid.Empty">Seleccionar</option>@foreach(var p in options.Parties){<option value="@p.Id">@p.Name</option>}</select></label>
-                            <label>Producto<select @bind="SelectedProduct" disabled="@Locked"><option value="@Guid.Empty">Seleccionar</option>@foreach(var p in options.Products){<option value="@p.Id">@p.Name (@UnitLabel(p.UnitCode))</option>}</select></label>
-                            @PresentationField()
-                            <label>Cantidad<input type="number" min="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" step="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" max="1000000000" @bind="quantity" @bind:event="oninput" disabled="@(Locked||ReceiptProduct is null)" /><small>@StockQuantity.Hint(ReceiptProduct?.UnitCode,FormatId.HasValue)</small>@if(ReceiptProduct is not null&&!OrderQuantityValid){<small class="cg-receipt-warning">Comprueba la cantidad y la equivalencia.</small>}</label>
-                            <label>Descuento %<input type="number" min="0" max="100" step="0.01" @bind="discount" disabled="@Locked" /></label>
-                            <label>Recargo equivalencia %<input type="number" min="0" max="100" step="0.01" @bind="surcharge" disabled="@Locked" /></label>
+                        <div class="cg-order-builder">
+                            <div class="cg-order-entry">
+                                <section class="cg-receipt-block">
+                                    <div class="cg-receipt-heading"><span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.Person" /></span><h3>Cliente</h3></div>
+                                    <div class="cg-receipt-field">
+                                        <label id="order-client-label" for="order-client">Cliente del pedido <span class="cg-receipt-required">*</span></label>
+                                        <ReceiptSupplierPicker ForClients="true" Value="@OrderClient" ValueChanged="SetOrderClient" Search="SearchOrderClients" Disabled="@Locked" />
+                                    </div>
+                                </section>
+                                <section class="cg-receipt-block">
+                                    <div class="cg-receipt-heading"><span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span><h3>Añadir producto</h3></div>
+                                    <form class="cg-receipt-search" @onsubmit="SearchOrderProducts" @onsubmit:preventDefault>
+                                        <div class="cg-receipt-search-input"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" /><input type="search" aria-label="Buscar producto" placeholder="Nombre o referencia (SKU)" maxlength="200" @bind="optionSearch" @bind:event="oninput" disabled="@Locked" /></div>
+                                        <button class="cg-receipt-search-button" type="submit" disabled="@Locked">Buscar</button>
+                                        @if(optionSearch.Length>0||orderAppliedSearch.Length>0){<MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="ClearOrderProductSearch">Limpiar</MudButton>}
+                                    </form>
+                                    <div class="cg-receipt-field"><label for="order-product">Producto <span class="cg-receipt-required">*</span></label>
+                                        <select id="order-product" @bind="SelectedProduct" disabled="@(Locked||options.Products.Length==0)"><option value="@Guid.Empty">Seleccionar producto</option>@foreach(var p in options.Products){<option value="@p.Id">@p.Name (@UnitLabel(p.UnitCode))</option>}</select>
+                                        @if(options.Products.Length==0){<small role="status">No hay productos activos con unidad base en este resultado.</small>}
+                                        @if(optionOffset>0||options.Products.Length==100)
+                                        {<div class="cg-receipt-results"><small>@(options.Products.Length==0?"Sin resultados":$"Productos {optionOffset+1}–{optionOffset+options.Products.Length}")</small><div class="cg-receipt-page-buttons">
+                                            @if(optionOffset>0){<MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.ChevronLeft" Disabled="@Locked" OnClick="PreviousOptions">Anterior</MudButton>}
+                                            @if(options.Products.Length==100){<MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" EndIcon="@Icons.Material.Filled.ChevronRight" Disabled="@Locked" OnClick="NextOptions">Siguiente</MudButton>}
+                                        </div></div>}
+                                    </div>
+                                    <div class="cg-order-fields">
+                                        <div class="cg-receipt-field"><label for="order-presentation">Presentación</label><select id="order-presentation" @bind="presentationId" disabled="@(Locked||ReceiptProduct is null)"><option value="@Guid.Empty">@(ReceiptProduct is { } baseProduct?$"Unidad base · {UnitLabel(baseProduct.UnitCode)}":"Unidad base")</option>@foreach(var fmt in options.Presentations.Where(p=>p.ProductId==productId)){<option value="@fmt.Id">@fmt.Name (@Q(fmt.Factor) unidades base)</option>}</select></div>
+                                        <div class="cg-receipt-field"><label for="order-quantity">Cantidad</label><input id="order-quantity" type="number" min="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" step="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" max="1000000000" @bind="quantity" @bind:event="oninput" disabled="@(Locked||ReceiptProduct is null)" /><small>@StockQuantity.Hint(ReceiptProduct?.UnitCode,FormatId.HasValue)</small>@if(ReceiptProduct is not null&&!OrderQuantityValid){<small class="cg-receipt-warning">Comprueba la cantidad y la equivalencia.</small>}</div>
+                                        <div class="cg-receipt-field"><label for="order-discount">Descuento (%)</label><input id="order-discount" type="number" min="0" max="100" step="0.01" @bind="discount" @bind:event="oninput" disabled="@Locked" /></div>
+                                        <div class="cg-receipt-field"><label for="order-surcharge"><ContextHelp Label="Recargo de equivalencia (%)" Text="Recargo aplicable al cliente cuando corresponda. Se añade al IVA; no es un descuento." /></label><input id="order-surcharge" type="number" min="0" max="100" step="0.01" @bind="surcharge" @bind:event="oninput" disabled="@Locked" /></div>
+                                    </div>
+                                    @if(ReceiptProduct is not null){<div class="cg-order-price"><span>Precio por @(ReceiptPresentation?.Name??UnitLabel(ReceiptProduct.UnitCode))</span><strong>@Euros(ReceiptPresentation?.Price??ReceiptProduct.Price)</strong><small>Sin impuestos</small></div>}
+                                    @if(!OrderPercentValid){<small class="cg-receipt-warning" role="status">Los porcentajes deben estar entre 0 y 100, con hasta dos decimales.</small>}
+                                    <MudButton FullWidth="true" Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Disabled="@(Locked||!OrderQuantityValid||!OrderPercentValid||draftLines.Count>=100)" OnClick="AddLine">Añadir al pedido</MudButton>
+                                </section>
+                            </div>
+                            <section class="cg-order-cart">
+                                <div class="cg-receipt-heading"><span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.ShoppingCart" /></span><div><h3>Resumen del pedido</h3><small>@draftLines.Count de 100 líneas</small></div></div>
+                                @if(OrderClient is not null){<div class="cg-order-client"><MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" /> <strong>@OrderClient.Name</strong></div>}
+                                @if(draftLines.Count==0)
+                                {<div class="cg-order-empty"><MudIcon Icon="@Icons.Material.Filled.ShoppingCart" Size="Size.Large" /><strong>Aún no hay productos</strong><span>Añade una línea para preparar el pedido.</span></div>}
+                                else
+                                {
+                                    <div class="cg-team-table-wrap"><table class="cg-team-table cg-order-cart-table"><thead><tr><th>Producto / formato</th><th>Cantidad</th><th>Precio</th><th>Dto. / RE</th><th>Acción</th></tr></thead><tbody>
+                                        @foreach(var l in Visible(draftLines,draftGrid)){<tr @key="l.Id"><td data-label="Producto"><strong>@l.Name</strong></td><td data-label="Cantidad">@Q(l.Input.Quantity)</td><td data-label="Precio">@Euros(l.Price)</td><td data-label="Descuento / RE">@Q(l.Input.Discount)% / @Q(l.Input.SurchargeRate)%</td><td data-label="Acción"><MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveDraft(l))">Quitar</MudButton></td></tr>}
+                                    </tbody></table></div>
+                                    @Pagination(draftGrid,draftLines.Count)
+                                    <div class="cg-receipt-total"><span>Base estimada sin impuestos</span><strong>@Euros(DraftNet)</strong><small>Precios, impuestos y disponibilidad se verifican al confirmar.</small></div>
+                                }
+                                <div class="cg-order-cart-footer"><small role="status">@(OrderClient is null?"Selecciona el cliente del pedido.":draftLines.Count==0?"Añade al menos un producto.":"Al confirmar se reservan las cantidades del pedido.")</small><MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!OrderReady)" OnClick="CreateOrder">Confirmar pedido y reservar</MudButton></div>
+                            </section>
                         </div>
-                        <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||!OrderQuantityValid||draftLines.Count>=100)" OnClick="AddLine">Añadir línea</MudButton>
-                        @if(draftLines.Count>0)
-                        {
-                            <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Precio orientativo" Text="Precio estimado antes de confirmar el pedido; no incluye necesariamente todos los ajustes e impuestos." />
-                        <ContextHelp Label="Dto. / RE" Text="Descuento comercial y recargo de equivalencia, ambos porcentajes." /></div>
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto / formato</th><th>Cantidad</th><th aria-label="Precio orientativo"><ContextHelp Label="Precio orientativo" Text="Precio estimado antes de confirmar el pedido; no incluye necesariamente todos los ajustes e impuestos." /></th><th aria-label="Dto. / RE"><ContextHelp Label="Dto. / RE" Text="Descuento comercial y recargo de equivalencia, ambos porcentajes." /></th><th>Acción</th></tr></thead><tbody>
-                                @foreach(var l in Visible(draftLines,draftGrid)){<tr @key="l.Id"><td data-label="Producto">@l.Name</td><td data-label="Cantidad">@Q(l.Input.Quantity)</td><td data-label="Precio">@Euros(l.Price)</td><td data-label="Descuento / RE">@Q(l.Input.Discount)% / @Q(l.Input.SurchargeRate)%</td><td><MudButton Color="Color.Error" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveDraft(l))">Quitar</MudButton></td></tr>}
-                            </tbody></table></div>
-                    @Pagination(draftGrid,draftLines.Count)
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="cg-team-primary" Disabled="@(Locked||partyId==Guid.Empty)" OnClick="CreateOrder">Confirmar y reservar</MudButton>
-                        }
                     }
+                    else if(!busy){<MudButton Color="Color.Primary" Variant="Variant.Outlined" OnClick="OptionsReload">Volver a cargar productos</MudButton>}
                 </section>
             }
-            @if(orderPage is { } orders)
+            @if(orderTab=="list"&&orderPage is { } orders)
             {
                 <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>Pedidos</h2><p>@orders.Total registrados</p></div></div>
-                    <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></div>
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Cliente</th><th aria-label="Fecha"><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></th><th aria-label="Estado"><ContextHelp Label="Estado" Text="Situación actual del registro. Pulsa el icono del estado para conocer su significado." /></th><th>Acción</th></tr></thead><tbody>
-                    @foreach(var o in orders.Rows){<tr @key="o.Id"><td data-label="Cliente">@o.ClientName</td><td data-label="Fecha">@BusinessTime.Format(o.CreatedAt)</td><td data-label="Estado"><ContextHelp Label="@OrderLabel(o.Status)" Text="@OrderHelp(o.Status)"><span class="cg-team-pill">@OrderLabel(o.Status)</span></ContextHelp></td><td><MudButton Color="Color.Primary" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>OpenOrder(o.Id))">Ver pedido</MudButton></td></tr>}
-                    </tbody></table></div>@Pagination(orderGrid,orders.Total)
+                    <div class="cg-team-panel-head"><div><h2>Pedidos registrados</h2><p>@orders.Total pedidos · consulta su estado y gestiona las entregas.</p></div>@if(CanCreateOrder){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Disabled="@Locked" OnClick="OpenNewOrder">Nuevo pedido</MudButton>}</div>
+                    @if(orders.Total==0){<div class="cg-order-empty"><MudIcon Icon="@Icons.Material.Filled.ListAlt" Size="Size.Large" /><strong>Aún no hay pedidos</strong><span>Los pedidos confirmados aparecerán aquí.</span></div>}
+                    else{
+                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Cliente</th><th><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid)." /></th><th><ContextHelp Label="Estado" Text="Situación actual del pedido. Pulsa la información del estado para saber qué significa." /></th><th>Acción</th></tr></thead><tbody>
+                    @foreach(var o in orders.Rows){<tr @key="o.Id"><td data-label="Cliente"><strong>@o.ClientName</strong></td><td data-label="Fecha">@BusinessTime.Format(o.CreatedAt)</td><td data-label="Estado"><ContextHelp Label="@OrderLabel(o.Status)" Text="@OrderHelp(o.Status)"><span class="cg-team-pill @OrderTone(o.Status)">@OrderLabel(o.Status)</span></ContextHelp></td><td data-label="Acción"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Visibility" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>OpenOrder(o.Id))">Ver pedido</MudButton></td></tr>}
+                    </tbody></table></div>@Pagination(orderGrid,orders.Total)}
                 </section>
             }
-            @if(order is { } detail)
-            {
-                <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>Pedido de @detail.Order.ClientName</h2><p>@OrderLabel(detail.Order.Status) · @detail.Order.Id</p></div><MudButton Disabled="@Locked" OnClick="@(()=>order=null)">Cerrar</MudButton></div>
-                    <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Lotes reservados" Text="Partidas de mercancía asignadas a este pedido y aún pendientes de entrega." />
-                        <ContextHelp Label="Entregar ahora" Text="Cantidad que se entregará ahora; puede ser parcial respecto al pedido." /></div>
-                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Pedido</th><th>Entregado</th><th aria-label="Lotes reservados"><ContextHelp Label="Lotes reservados" Text="Partidas de mercancía asignadas a este pedido y aún pendientes de entrega." /></th><th aria-label="Entregar ahora"><ContextHelp Label="Entregar ahora" Text="Cantidad que se entregará ahora; puede ser parcial respecto al pedido." /></th></tr></thead><tbody>
-                        @foreach(var l in Visible(detail.Lines,orderLineGrid))
-                        {
-                            <tr @key="l.Id"><td data-label="Producto">@l.ProductName<div class="cg-team-muted">@(l.PresentationName??UnitLabel(l.UnitCode)) · @Euros(l.Price)</div></td><td data-label="Pedido">@Q(l.Quantity)</td><td data-label="Entregado">@Q(l.Delivered)</td><td data-label="Lotes">@string.Join(" · ",detail.Allocations.Where(a=>a.LineId==l.Id).Select(a=>$"{LotLabel(a.LotCode)} · {DateLabel(a.ExpiresOn)}: {Q(a.Reserved)}"))</td><td data-label="Entregar">
-                                @if(CanDeliver && detail.Order.Status is "PREPARED" or "PARTIAL"){<input type="number" aria-label="Cantidad a entregar" step="@StockQuantity.Step(l.UnitCode,l.PresentationName is not null)" min="0" max="@((l.Quantity-l.Delivered).ToString(System.Globalization.CultureInfo.InvariantCulture))" value="@(deliverQuantities.GetValueOrDefault(l.Id)?.ToString(System.Globalization.CultureInfo.InvariantCulture))" @oninput="@(e=>SetDelivery(l.Id,e.Value?.ToString()))" disabled="@Locked" /><small>@StockQuantity.Hint(l.UnitCode,l.PresentationName is not null)</small>@if(!DeliveryQuantityValid(l)){<small class="cg-receipt-warning">Cantidad no válida o superior a la pendiente.</small>}}
-                            </td></tr>
-                        }
-                    </tbody></table></div>
-                    @Pagination(orderLineGrid,detail.Lines.Length)
-                    @if(CanDeliver && (detail.Order.Status is "PREPARED" or "PARTIAL") && detail.Lines.Length>orderLineGrid.Size)
-                    {<p class="cg-team-muted">La confirmación incluye las cantidades de todas las páginas del pedido.</p>}
-                    <div class="cg-team-actions">
-                        @if(CanManage&&detail.Order.Status=="RESERVED"){<MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Locked" OnClick="Prepare">Confirmar preparación</MudButton>}
-                        @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(Locked||!DeliveryReady)" OnClick="Deliver">Confirmar entrega y albarán</MudButton>}
-                        @if(CanManage&&detail.Order.Status is "RESERVED" or "PREPARED" or "PARTIAL"){<MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@Locked" OnClick="@(()=>confirmCancel=true)">Cancelar lo pendiente</MudButton>}
-                    </div>
-                    @if(confirmCancel){<div class="cg-team-confirm"><div><h3>Cancelar reservas pendientes</h3><p>Las entregas ya confirmadas se conservan.</p></div><MudButton Color="Color.Error" Variant="Variant.Filled" Disabled="@Locked" OnClick="CancelOrder">Confirmar cancelación</MudButton><MudButton Disabled="@Locked" OnClick="@(()=>confirmCancel=false)">Volver</MudButton></div>}
-                </section>
-            }
+            <MudDialog Visible="@orderDialogOpen" VisibleChanged="OrderDialogVisibilityChanged" Options="@OrderDialogOptions">
+                <TitleContent>
+                    @if(order is { } d){<div class="cg-order-dialog-title"><MudIcon Icon="@Icons.Material.Filled.ReceiptLong" /><div><h2>Pedido de @d.Order.ClientName</h2><small>@BusinessTime.Format(d.Order.CreatedAt)</small></div></div>}
+                </TitleContent>
+                <DialogContent>
+                    @if(order is { } detail)
+                    {
+                        <div class="cg-team cg-operations cg-order-dialog-body">
+                            <div class="cg-order-status"><div><span class="cg-team-pill @OrderTone(detail.Order.Status)">@OrderLabel(detail.Order.Status)</span><p>@OrderHelp(detail.Order.Status)</p></div><small>@detail.Lines.Length líneas</small></div>
+                            @if(error is not null){<MudAlert Severity="Severity.Warning" Class="mb-3">@error</MudAlert>}
+                            @if(notice is not null){<MudAlert Severity="Severity.Success" Class="mb-3">@notice @if(lastDelivered){<a href="/operations/documents">Ir a Albaranes</a>}</MudAlert>}
+                            @if(pending is not null){<MudAlert Severity="Severity.Warning">No se ha confirmado el resultado. Reintenta la misma operación para evitar duplicados.</MudAlert><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@busy" OnClick="Retry">Reintentar confirmación</MudButton>}
+                            @if(busy){<MudProgressLinear Indeterminate="true" />}
+                            @if(CanManage&&detail.Order.Status=="RESERVED"){<div class="cg-order-instruction"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>Comprueba las cantidades reservadas y confirma la preparación antes de registrar la entrega.</span></div>}
+                            @if(detail.Order.Status is "PREPARED" or "PARTIAL")
+                            {
+                                @if(!CanDeliver){<MudAlert Severity="Severity.Info">Tu perfil no tiene permiso para confirmar entregas y emitir albaranes.</MudAlert>}
+                                else if(detail.DeliveryReadiness is { Ready:false } readiness)
+                                {
+                                    <MudAlert Severity="Severity.Warning"><strong>Completa estos datos para emitir el albarán</strong>
+                                        @if(readiness.CompanyMissing.Length>0){<div>Empresa: @string.Join(", ",readiness.CompanyMissing). <a href="/settings/companies">Revisar empresa</a></div>}
+                                        @if(readiness.ClientMissing.Length>0){<div>Cliente: @string.Join(", ",readiness.ClientMissing). @if(Session.Has("clients.read")){<a href="/parties/clients">Revisar clientes</a>}</div>}
+                                        <div>Después de guardarlos, vuelve al pedido y pulsa Actualizar pedido.</div>
+                                    </MudAlert>
+                                }
+                                else if(detail.DeliveryReadiness is null){<MudAlert Severity="Severity.Warning">Actualiza el pedido para verificar los datos del albarán.</MudAlert>}
+                                @if(CanDeliver){<div class="cg-order-instruction"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" Size="Size.Small" /><span>Indica lo que entregas ahora. Escribe 0 si no entregas una línea. Al confirmar se descuenta el stock y se genera el albarán comercial.</span></div>}
+                            }
+                            <div class="cg-team-table-wrap"><table class="cg-team-table cg-order-detail-table"><thead><tr><th>Producto</th><th>Pedido</th><th>Entregado</th><th>Pendiente</th><th><ContextHelp Label="Lotes reservados" Text="Partidas asignadas al pedido que siguen pendientes de entrega." /></th>@if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<th>Entregar ahora</th>}</tr></thead><tbody>
+                            @foreach(var l in Visible(detail.Lines,orderLineGrid))
+                            {
+                                <tr @key="l.Id"><td data-label="Producto"><strong>@l.ProductName</strong><div class="cg-team-muted">@(l.PresentationName??UnitLabel(l.UnitCode)) · @Euros(l.Price)</div></td><td data-label="Pedido">@Q(l.Quantity)</td><td data-label="Entregado">@Q(l.Delivered)</td><td data-label="Pendiente"><strong>@Q(l.Quantity-l.Delivered)</strong></td><td data-label="Lotes">@(detail.Allocations.Any(a=>a.LineId==l.Id)?string.Join(" · ",detail.Allocations.Where(a=>a.LineId==l.Id).Select(a=>$"{LotLabel(a.LotCode)} · {DateLabel(a.ExpiresOn)}: {Q(a.Reserved)}")):"—")</td>
+                                @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<td data-label="Entregar ahora"><div class="cg-order-delivery-field"><input type="number" aria-label="@($"Cantidad a entregar de {l.ProductName}")" step="@StockQuantity.Step(l.UnitCode,l.PresentationName is not null)" min="0" max="@((l.Quantity-l.Delivered).ToString(System.Globalization.CultureInfo.InvariantCulture))" value="@(deliverQuantities.GetValueOrDefault(l.Id)?.ToString(System.Globalization.CultureInfo.InvariantCulture))" @oninput="@(e=>SetDelivery(l.Id,e.Value?.ToString()))" disabled="@(Locked||orderStale||l.Quantity==l.Delivered)" /><small>@(l.PresentationName??UnitLabel(l.UnitCode))</small>@if(!DeliveryQuantityValid(l)){<small class="cg-receipt-warning">Cantidad no válida. @StockQuantity.Hint(l.UnitCode,l.PresentationName is not null)</small>}</div></td>}
+                                </tr>
+                            }
+                            </tbody></table></div>
+                            @Pagination(orderLineGrid,detail.Lines.Length)
+                            @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL")
+                            {<div class="cg-order-instruction" role="status"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>@DeliveryStatus @if(detail.Lines.Length>orderLineGrid.Size){<span>La confirmación incluye todas las páginas del pedido.</span>}</span></div>}
+                            @if(confirmCancel){<div class="cg-team-confirm"><div><h3>Cancelar reservas pendientes</h3><p>Se liberarán las cantidades no entregadas. Las entregas confirmadas se conservan.</p></div><MudButton Color="Color.Error" Variant="Variant.Filled" Disabled="@(Locked||orderStale)" OnClick="CancelOrder">Confirmar cancelación</MudButton><MudButton Disabled="@Locked" OnClick="@(()=>confirmCancel=false)">Volver</MudButton></div>}
+                        </div>
+                    }
+                </DialogContent>
+                <DialogActions>
+                    @if(order is { } detail)
+                    {
+                        <div class="cg-order-dialog-actions">
+                            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@Locked" OnClick="RefreshOrder">Actualizar pedido</MudButton>
+                            <div class="cg-order-dialog-primary">
+                                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="CloseOrder">Cerrar</MudButton>
+                                @if(CanManage&&detail.Order.Status is "RESERVED" or "PREPARED" or "PARTIAL"){<MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@(Locked||orderStale)" OnClick="@(()=>confirmCancel=true)">Cancelar lo pendiente</MudButton>}
+                                @if(CanManage&&detail.Order.Status=="RESERVED"){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Check" Disabled="@(Locked||orderStale)" OnClick="Prepare">Confirmar preparación</MudButton>}
+                                @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.LocalShipping" Disabled="@(Locked||!DeliveryReady)" OnClick="Deliver">Confirmar entrega y albarán</MudButton>}
+                            </div>
+                        </div>
+                    }
+                </DialogActions>
+            </MudDialog>
         }
         else if(Area=="documents")
         {
@@ -536,10 +607,13 @@
     private Guid userId,tenantId;
     private bool disposed,busy,requireLot,requireExpiry,confirmCancel,confirmReturn;
     private string? previousArea,error,notice;
+    private string orderTab="list",orderAppliedSearch="";
+    private bool orderDialogOpen,orderStale,lastDelivered;
+    private static readonly DialogOptions OrderDialogOptions=new(){FullWidth=true,MaxWidth=MaxWidth.ExtraLarge,BackdropClick=false,CloseOnEscapeKey=false};
     private string inventoryTab="products",optionSearch="",lotCode="",reason="",adjustReason="",blockReason="",method="CASH",paymentReference="",reportStatus="all";
     private int optionOffset;
     private string receiptAppliedSearch="";
-    private SupplierLookupOption? ReceiptSupplier;
+    private SupplierLookupOption? ReceiptSupplier,OrderClient;
     private decimal? receiptQuantity=1;
     private Guid partyId,productId,presentationId;
     private decimal? quantity=1;
@@ -596,6 +670,9 @@
     private OperationProduct? ReceiptProduct=>options?.Products.FirstOrDefault(x=>x.Id==productId);
     private OperationPresentation? ReceiptPresentation=>options?.Presentations.FirstOrDefault(x=>x.Id==presentationId&&x.ProductId==productId);
     private decimal? ReceiptBaseQuantity=>ReceiptProduct is null||(presentationId!=Guid.Empty&&ReceiptPresentation is null)?null:ReceiptQuantityPreview.Calculate(receiptQuantity,ReceiptProduct.UnitCode,ReceiptPresentation?.Factor??1m,FormatId.HasValue);
+    private bool OrderPercentValid=>discount>=0&&discount<=100&&decimal.Round(discount,2)==discount&&surcharge>=0&&surcharge<=100&&decimal.Round(surcharge,2)==surcharge;
+    private bool OrderReady=>CanCreateOrder&&OrderClient is not null&&draftLines.Count is >0 and <=100;
+    private decimal DraftNet=>draftLines.Sum(l=>decimal.Round(l.Price*l.Input.Quantity*(1-l.Input.Discount/100),2,MidpointRounding.AwayFromZero));
     private bool OrderQuantityValid=>ReceiptProduct is not null&&(!FormatId.HasValue||ReceiptPresentation is not null)&&StockQuantity.Convert(quantity,ReceiptProduct.UnitCode,ReceiptPresentation?.Factor??1m,FormatId.HasValue).HasValue;
     private bool ReceiptExpiryInvalid=>expiry.HasValue&&expiry.Value.Date<=BusinessTime.Today;
     private string ReceiptEarliestExpiry=>BusinessTime.Today.AddDays(1).ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
@@ -609,6 +686,7 @@
     private static string Euros(decimal v)=>v.ToString("N2")+" €";
     private static string Reference(DocumentRow d)=>$"{d.Series}-{d.Year}-{d.Number:D6}";
     private static string OrderLabel(string status)=>status switch {"RESERVED"=>"Reservado","PREPARED"=>"Preparado","PARTIAL"=>"Entrega parcial","DELIVERED"=>"Entregado","CANCELLED"=>"Cancelado",_=>status};
+    private static string OrderTone(string status)=>status switch {"DELIVERED"=>"cg-team-pill-good","PARTIAL"=>"cg-team-pill-pending","CANCELLED"=>"cg-team-pill-ended",_=>"cg-team-pill-owner"};
     private static string OrderHelp(string status)=>status switch {
         "RESERVED"=>"Mercancía asignada al pedido; aún no se ha preparado.",
         "PREPARED"=>"Pedido preparado, pendiente de entrega.",
@@ -629,21 +707,21 @@
     protected override async Task OnParametersSetAsync()
     {
         if(previousArea==Area)return;
-        previousArea=Area;inventoryTab="products";optionOffset=0;optionSearch="";foreach(var grid in AllGrids)grid.Reset();ClearView();
+        previousArea=Area;inventoryTab="products";orderTab="list";orderAppliedSearch="";optionOffset=0;optionSearch="";foreach(var grid in AllGrids)grid.Reset();ClearView();
         if(!busy&&pending is null)await Reload();
     }
     private void SessionChanged(Task<AuthenticationState> state)=>_=InvokeAsync(()=>{
         if(!SameIdentity||!CanRead){ClearView();foreach(var grid in AllGrids)grid.Reset();pending=null;error=notice=null;}
         else
         {
-            if(!CanReceive&&!CanCreateOrder){options=null;ReceiptSupplier=null;draftLines.Clear();if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
+            if(!CanReceive&&!CanCreateOrder){options=null;ReceiptSupplier=null;OrderClient=null;draftLines.Clear();if(Area=="orders")orderTab="list";if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
             if(!CanViewCollections)collection=null;
             if(!CanSummary)summary=null;
             if(!CanManage){settingsProduct=null;editLot=null;confirmCancel=false;}
         }
         StateHasChanged();
     });
-    private void ClearView(){inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
+    private void ClearView(){orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderAppliedSearch="";inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;confirmCancel=confirmReturn=false;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -653,7 +731,7 @@
     private async Task RefreshWorkspace()
     {
         if(Locked)return;
-        if(Area=="orders"&&CanCreateOrder)options=null;
+        if(Area=="orders"&&CanCreateOrder&&orderTab=="new")options=null;
         await Reload();
     }
     private async Task Reload()
@@ -664,7 +742,7 @@
     private void ClearLoadedPage()
     {
         if(Area=="inventory"){inventory=null;lots=null;movements=null;settingsProduct=null;editLot=null;if(inventoryTab=="receipts")options=null;}
-        else if(Area=="orders")orderPage=null;
+        else if(Area=="orders"){if(orderTab=="list")orderPage=null;else options=null;}
         else if(Area=="documents"){docPage=null;collection=null;}
         else summary=null;
     }
@@ -701,9 +779,8 @@
         }
         else if(area=="orders")
         {
-            var result=await FetchPage<OrderPage>(orderGrid,"orders",x=>x.Total);
-            if(!CanRead||Area!=area)return;orderPage=result;
-            if(CanCreateOrder&&options is null)await LoadOptionsCore(area);
+            if(orderTab=="list"){var result=await FetchPage<OrderPage>(orderGrid,"orders",x=>x.Total);if(CanRead&&Area==area)orderPage=result;}
+            else if(CanCreateOrder&&options is null)await LoadOptionsCore(area);
         }
         else if(area=="documents")
         {
@@ -735,6 +812,13 @@
         await Reload();
     }
     private RenderFragment InventoryTab(string key,string label,string icon)=>@<button type="button" class="cg-team-tab @(inventoryTab==key?"cg-team-tab-active":"")" aria-pressed="@(inventoryTab==key?"true":"false")" disabled="@Locked" @onclick="@(()=>SelectInventoryTab(key))"><MudIcon Icon="@icon" Size="Size.Small" /> @label</button>;
+    private Task OpenNewOrder()=>SelectOrderTab("new");
+    private async Task SelectOrderTab(string tab)
+    {
+        if(Locked||orderTab==tab||(tab=="new"&&!CanCreateOrder))return;
+        orderTab=tab;error=notice=null;await Reload();
+    }
+    private RenderFragment OrderTab(string key,string label,string icon)=>@<button type="button" class="cg-team-tab @(orderTab==key?"cg-team-tab-active":"")" aria-pressed="@(orderTab==key?"true":"false")" disabled="@Locked" @onclick="@(()=>SelectOrderTab(key))"><MudIcon Icon="@icon" Size="Size.Small" /> @label</button>;
     private async Task ApplySearch(GridState grid)
     {
         if(Locked)return;grid.AppliedSearch=grid.Search.Trim();grid.Offset=0;settingsProduct=null;editLot=null;await Reload();
@@ -760,29 +844,25 @@
     }
     private RenderFragment Pagination(GridState grid,int total)=>@<GridPaginator Total="@total" Offset="@grid.Offset" PageSize="@grid.Size" Disabled="@Locked"
         PageChanged="@(next=>GoPage(grid,next,total))" PageSizeChanged="@(size=>ChangeSize(grid,size,total))" />;
-    private RenderFragment OptionSearch()=>@<div class="cg-operations-toolbar">
-        <input aria-label="Buscar producto para operación" placeholder="Buscar producto o SKU" @bind="optionSearch" disabled="@Locked" />
-        <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Locked" OnClick="SearchOptions">Buscar productos</MudButton>
-        <MudButton Size="Size.Small" Disabled="@(Locked||optionOffset==0)" OnClick="PreviousOptions">Anterior</MudButton>
-        <MudButton Size="Size.Small" Disabled="@(Locked||options?.Products.Length!=100)" OnClick="NextOptions">Siguiente</MudButton>
-        <span class="cg-team-muted">Hasta 100 productos por página · primeros 1.000 contactos activos</span>
-    </div>;
-    private RenderFragment PresentationField()=>@<label>Presentación
-        <select @bind="presentationId" disabled="@Locked">
-            <option value="@Guid.Empty">Unidad base</option>
-            @if(options is not null){@foreach(var p in options.Presentations.Where(p=>p.ProductId==productId)){<option value="@p.Id">@p.Name (@Q(p.Factor) unidades base)</option>}}
-        </select>
-    </label>;
     private async Task LoadOptionsCore(string area)
     {
-        var search=area=="inventory"?receiptAppliedSearch:optionSearch;
+        var search=area=="inventory"?receiptAppliedSearch:orderAppliedSearch;
         var r=await Get<OperationOptions>($"{(area=="inventory"?"receipt-options":"order-options")}?search={Uri.EscapeDataString(search)}&offset={optionOffset}");
         if(Area!=area||!SameIdentity||!(CanReceive||CanCreateOrder))return;
-        options=r;if(!r.Products.Any(p=>p.Id==productId))SelectedProduct=Guid.Empty;if(area!="inventory"&&!r.Parties.Any(p=>p.Id==partyId))partyId=Guid.Empty;
-        if(area=="inventory"&&presentationId!=Guid.Empty&&!r.Presentations.Any(p=>p.Id==presentationId&&p.ProductId==productId))presentationId=Guid.Empty;
+        options=r;if(!r.Products.Any(p=>p.Id==productId))SelectedProduct=Guid.Empty;
+        if(presentationId!=Guid.Empty&&!r.Presentations.Any(p=>p.Id==presentationId&&p.ProductId==productId))presentationId=Guid.Empty;
     }
     private async Task OptionsReload(){if(Locked)return;busy=true;try{await LoadOptionsCore(Area);}catch{options=null;error="No se pudieron cargar las opciones.";}finally{busy=false;}}
-    private async Task SearchOptions(){optionOffset=0;await OptionsReload();}
+    private async Task SearchOrderProducts(){if(Locked||!CanCreateOrder)return;error=null;orderAppliedSearch=optionSearch.Trim();optionOffset=0;await OptionsReload();}
+    private async Task ClearOrderProductSearch(){if(Locked||!CanCreateOrder)return;optionSearch="";await SearchOrderProducts();}
+    private void SetOrderClient(SupplierLookupOption? value){if(!Locked&&CanCreateOrder)OrderClient=value;}
+    private async Task<PagedRows<SupplierLookupOption>> SearchOrderClients(string search,int offset,int size)
+    {
+        if(!CanCreateOrder||!SameIdentity)throw new InvalidOperationException("No se puede consultar el directorio.");
+        using var r=await Session.SendAsync(HttpMethod.Get,$"api/tenant/parties/clients?state=active&search={Uri.EscapeDataString(search)}&offset={offset}&limit={size}",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
+        r.EnsureSuccessStatusCode();var result=await r.Content.ReadFromJsonAsync<PagedRows<SupplierLookupOption>>();
+        if(!CanCreateOrder||!SameIdentity||result is null)throw new InvalidOperationException("No se puede consultar el directorio.");return result;
+    }
     private void SetReceiptSupplier(SupplierLookupOption? value)
     {
         if(!Locked&&CanReceive)ReceiptSupplier=value;
@@ -838,7 +918,8 @@
             }
             pending=null;notice=operation.Message;
             var oldOrder=order?.Order.Id;var oldDoc=document?.Document.Id;
-            if(operation.Path=="orders"){draftLines.Clear();draftGrid.Reset();}
+            if(operation.Path=="orders"){draftLines.Clear();draftGrid.Reset();OrderClient=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;orderGrid.Reset();orderTab="list";}
+            if(Area=="orders"&&operation.Path.EndsWith("/deliver",StringComparison.Ordinal))lastDelivered=true;
             if(operation.Path=="inventory/receipts"){receiptQuantity=1;lotCode=reason="";expiry=null;}
             settingsProduct=null;editLot=null;confirmCancel=confirmReturn=false;payment=0;paymentReference="";
             try
@@ -847,7 +928,7 @@
                 if(Area=="orders"&&oldOrder.HasValue)await LoadOrderCore(oldOrder.Value);
                 if(Area=="documents"&&oldDoc.HasValue)await LoadDocumentCore(oldDoc.Value);
             }
-            catch{error="Operación confirmada, pero no se pudo actualizar la pantalla. Pulsa Actualizar.";}
+            catch{if(Area=="orders"&&oldOrder.HasValue)orderStale=true;error="Operación confirmada, pero no se pudo actualizar la pantalla. Actualiza antes de continuar.";}
         }
         catch{if(SameIdentity)error="No se pudo confirmar. Reintenta con el mismo identificador; no se duplica la operación.";}
         finally{busy=false;}
@@ -877,25 +958,30 @@
     private Task BlockLot()=>!Locked&&CanManage&&editLot is { } l&&LotManagementPreview.CanChangeBlock(l)&&LotManagementPreview.ValidReason(blockReason)?Submit("inventory/lots/state",new BlockLotInput(Guid.NewGuid(),l.Id,!l.Blocked,blockReason),l.Blocked?"Lote desbloqueado.":"Lote bloqueado."):Task.CompletedTask;
     private void AddLine()
     {
-        if(Locked||!OrderQuantityValid||quantity is not decimal amount||options?.Products.FirstOrDefault(x=>x.Id==productId) is not { } p||draftLines.Count>=100)return;
+        if(Locked||!CanCreateOrder||!OrderQuantityValid||!OrderPercentValid||quantity is not decimal amount||options?.Products.FirstOrDefault(x=>x.Id==productId) is not { } p||draftLines.Count>=100)return;
         var format=options.Presentations.FirstOrDefault(x=>x.Id==presentationId&&x.ProductId==productId);
         draftLines.Add(new(Guid.NewGuid(),new OrderLineInput(p.Id,format?.Id,amount,discount,surcharge),p.Name+(format is null?"":" · "+format.Name),format?.Price??p.Price));
         quantity=1;discount=surcharge=0;
     }
     private void RemoveDraft(Draft line){draftLines.Remove(line);draftGrid.Offset=Math.Min(draftGrid.Offset,LastOffset(draftLines.Count,draftGrid.Size));}
-    private Task CreateOrder()=>Submit("orders",new CreateOrderInput(Guid.NewGuid(),partyId,draftLines.Select(x=>x.Input).ToArray()),"Pedido confirmado y existencias reservadas.");
+    private Task CreateOrder()=>!Locked&&OrderReady&&OrderClient is { } client?Submit("orders",new CreateOrderInput(Guid.NewGuid(),client.Id,draftLines.Select(x=>x.Input).ToArray()),"Pedido confirmado y existencias reservadas."):Task.CompletedTask;
     private async Task LoadOrderCore(Guid id)
     {
         var loaded=await Get<OrderDetails>($"orders/{id}");
         if(!CanRead||Area!="orders")return;
-        if(order?.Order.Id!=id)orderLineGrid.Reset();order=loaded;deliverQuantities.Clear();foreach(var l in loaded.Lines)deliverQuantities[l.Id]=l.Quantity-l.Delivered;confirmCancel=false;
+        if(order?.Order.Id!=id)orderLineGrid.Reset();order=loaded;deliverQuantities.Clear();foreach(var l in loaded.Lines)deliverQuantities[l.Id]=l.Quantity-l.Delivered;confirmCancel=false;orderStale=false;
     }
-    private async Task OpenOrder(Guid id){if(Locked)return;busy=true;try{await LoadOrderCore(id);}catch{order=null;error="No se pudo consultar el pedido.";}finally{busy=false;}}
-    private Task Prepare()=>order is { } d?Submit($"orders/{d.Order.Id}/prepare",new OrderActionInput(Guid.NewGuid()),"Pedido preparado."):Task.CompletedTask;
-    private Task CancelOrder()=>order is { } d?Submit($"orders/{d.Order.Id}/cancel",new OrderActionInput(Guid.NewGuid()),"Reservas pendientes canceladas."):Task.CompletedTask;
+    private async Task OpenOrder(Guid id){if(Locked)return;busy=true;error=notice=null;lastDelivered=false;try{await LoadOrderCore(id);if(CanRead&&Area=="orders"&&order?.Order.Id==id)orderDialogOpen=true;}catch{order=null;orderDialogOpen=false;error="No se pudo consultar el pedido.";}finally{busy=false;}}
+    private void CloseOrder(){if(Locked)return;orderDialogOpen=false;order=null;deliverQuantities.Clear();confirmCancel=orderStale=lastDelivered=false;error=notice=null;}
+    private void OrderDialogVisibilityChanged(bool visible){if(!visible)CloseOrder();}
+    private async Task RefreshOrder(){if(Locked||order is not { } d)return;busy=true;error=null;try{await LoadOrderCore(d.Order.Id);await LoadCurrent();}catch{orderStale=true;error="No se pudo actualizar el pedido. Comprueba la conexión e inténtalo de nuevo.";}finally{busy=false;}}
+    private Task Prepare()=>!Locked&&!orderStale&&CanManage&&order is { } d&&d.Order.Status=="RESERVED"?Submit($"orders/{d.Order.Id}/prepare",new OrderActionInput(Guid.NewGuid()),"Pedido preparado."):Task.CompletedTask;
+    private Task CancelOrder()=>!Locked&&!orderStale&&CanManage&&confirmCancel&&order is { } d&&(d.Order.Status is "RESERVED" or "PREPARED" or "PARTIAL")?Submit($"orders/{d.Order.Id}/cancel",new OrderActionInput(Guid.NewGuid()),"Reservas pendientes canceladas."):Task.CompletedTask;
     private void SetDelivery(Guid id,string? value){deliverQuantities[id]=decimal.TryParse(value,System.Globalization.NumberStyles.AllowLeadingSign|System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var parsed)?parsed:null;}
     private bool DeliveryQuantityValid(OrderLine line)=>deliverQuantities.GetValueOrDefault(line.Id) is decimal q&&(q==0||(q<=line.Quantity-line.Delivered&&StockQuantity.Convert(q,line.UnitCode,line.Factor,line.PresentationName is not null).HasValue));
-    private bool DeliveryReady=>order is { } d&&d.Lines.All(DeliveryQuantityValid)&&deliverQuantities.Values.Any(x=>x>0);
+    private bool DeliveryReady=>CanDeliver&&!orderStale&&order is { } d&&(d.Order.Status is "PREPARED" or "PARTIAL")&&d.DeliveryReadiness?.Ready==true&&d.Lines.All(DeliveryQuantityValid)&&deliverQuantities.Values.Any(x=>x>0);
+    private string DeliveryStatus=>orderStale?"Actualiza el pedido antes de continuar.":!CanDeliver?"Sin permiso de entrega.":order?.DeliveryReadiness?.Ready!=true?"Revisa los datos necesarios para emitir el albarán.":order.Lines.Any(l=>!DeliveryQuantityValid(l))?"Corrige las cantidades no válidas antes de confirmar.":!deliverQuantities.Values.Any(x=>x>0)?"Indica al menos una cantidad mayor que cero.":"Entrega lista para confirmar: "+deliverQuantities.Values.Count(x=>x>0)+" líneas seleccionadas.";
+
     private Task Deliver()=>!Locked&&DeliveryReady&&order is { } d?Submit($"orders/{d.Order.Id}/deliver",new DeliverInput(Guid.NewGuid(),deliverQuantities.Where(x=>x.Value>0).Select(x=>new DeliverLineInput(x.Key,x.Value!.Value)).ToArray()),"Entrega y albarán confirmados. Consulta Albaranes."):Task.CompletedTask;
     private async Task LoadDocumentCore(Guid id)
     {
