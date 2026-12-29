@@ -184,7 +184,7 @@
     private sealed record ProductRow(Guid Id,string Name,string? Sku,Guid? CategoryId,string? CategoryName,string? UnitCode,decimal BasePrice,decimal? TaxPercentage,bool IsActive,long Version);
     private sealed record CatalogPage(ProductRow[] Products,CategoryRow[] Categories,int Total,int Used,int? Limit);
     private sealed record Problem(string? Title);
-    private static readonly (string Code,string Label)[] Units=[("unit","Unidad"),("box","Caja"),("pack","Paquete"),("kg","Kilogramo"),("l","Litro"),("m","Metro")];
+    private static readonly IReadOnlyList<(string Code,string Label)> Units=StockQuantity.Units;
     private int pageSize=25,categoryPageSize=25,categoryOffset;
     private Guid userId,tenantId;
     private CatalogPage? data;

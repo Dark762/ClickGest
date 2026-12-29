@@ -1,3 +1,4 @@
+using ClickGest.Shared.Inventory;
 using System.Data;
 using ClickGest.Application.Features.Catalog;
 using ClickGest.Shared.Abstractions;
@@ -275,6 +276,7 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
                 """,args,tx);
             if(product is null) return new(CatalogIssue.NotFound);
             if(input.IsActive && (!product.IsActive || product.UnitCode is null)) return new(CatalogIssue.ProductInactive);
+            if(!StockQuantity.ValidFactor(input.BaseQuantity,product.UnitCode)&&input.IsActive) return new(CatalogIssue.InvalidPresentation);
             if(id.HasValue)
             {
                 var old=await c.QuerySingleOrDefaultAsync<PresentationRow>("""
@@ -284,6 +286,8 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
                     """,args,tx);
                 if(old is null) return new(CatalogIssue.NotFound);
                 if(old.Version!=input.Version) return new(CatalogIssue.Conflict);
+                // An unchanged invalid historical factor may be archived, never activated or introduced.
+                if(!StockQuantity.ValidFactor(input.BaseQuantity,product.UnitCode)&&(input.IsActive||old.BaseQuantity!=input.BaseQuantity)) return new(CatalogIssue.InvalidPresentation);
                 await c.ExecuteAsync("""
                     UPDATE Management.product_presentations SET name=@Name,unit_code=@UnitCode,base_quantity=@BaseQuantity,
                         price=@Price,barcode=@Barcode,is_active=@IsActive,version=version+1
@@ -292,6 +296,7 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
             }
             else
             {
+                if(!StockQuantity.ValidFactor(input.BaseQuantity,product.UnitCode)) return new(CatalogIssue.InvalidPresentation);
                 if(await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.product_presentations WHERE tenant_id=@TenantId AND product_id=@ProductId",args,tx)>=100)
                     return new(CatalogIssue.PresentationLimit);
                 await c.ExecuteAsync("""

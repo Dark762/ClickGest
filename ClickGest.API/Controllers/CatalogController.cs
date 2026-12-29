@@ -121,7 +121,7 @@ public sealed class CatalogController(ITenantContext tenant,ICatalogStore catalo
         CatalogIssue.InvalidCategory => BadRequest(new ProblemDetails { Title="Selecciona una categoría disponible de esta empresa." }),
         CatalogIssue.Capacity => Conflict(new ProblemDetails { Title="Has alcanzado el límite de productos de tu plan. Los archivados también cuentan." }),
         CatalogIssue.Duplicate => Conflict(new ProblemDetails { Title="Ya existe ese SKU, código de barras o nombre dentro de su ámbito." }),
-        CatalogIssue.InvalidPresentation => BadRequest(new ProblemDetails { Title="Completa la presentación con equivalencia positiva (hasta 6 decimales), unidad, precio válido y código de barras opcional." }),
+        CatalogIssue.InvalidPresentation => BadRequest(new ProblemDetails { Title="Completa la presentación con equivalencia positiva válida para la unidad base (entera o hasta tres decimales), unidad, precio válido y código de barras opcional." }),
         CatalogIssue.ProductInactive => Conflict(new ProblemDetails { Title="El producto debe estar activo y tener unidad base para habilitar presentaciones." }),
         CatalogIssue.PresentationLimit => Conflict(new ProblemDetails { Title="Se ha alcanzado el límite de 100 presentaciones por producto." }),
         CatalogIssue.UnitInUse => Conflict(new ProblemDetails { Title="No se puede cambiar la unidad base de un producto con presentaciones, inventario o pedidos registrados." }),

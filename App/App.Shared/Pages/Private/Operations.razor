@@ -118,9 +118,9 @@
                                         </div>
                                         <div class="cg-receipt-field">
                                             <label for="receipt-quantity">Cantidad recibida <span class="cg-receipt-required">*</span></label>
-                                            <input id="receipt-quantity" type="number" step="0.000001" min="0.000001" max="1000000000" required @bind="receiptQuantity" @bind:event="oninput" disabled="@(Locked||ReceiptProduct is null)" />
-                                            @if(ReceiptProduct is not null && ReceiptBaseQuantity is null)
-                                            {<small class="cg-receipt-warning" role="status">Introduce una cantidad positiva y una conversión válida (hasta seis decimales).</small>}
+                                            <input id="receipt-quantity" type="number" step="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" min="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" max="1000000000" required @bind="receiptQuantity" @bind:event="oninput" disabled="@(Locked||ReceiptProduct is null)" />
+                                            @if(ReceiptProduct is not null)
+                                            {<small class="@(ReceiptBaseQuantity is null?"cg-receipt-warning":null)" role="status">@StockQuantity.Hint(ReceiptProduct.UnitCode,FormatId.HasValue) @(ReceiptBaseQuantity is null?"Comprueba la cantidad y su equivalencia en la unidad base.":"")</small>}
                                         </div>
                                     </div>
                                 </section>
@@ -326,9 +326,11 @@
                                                             <MudIcon Icon="@Icons.Material.Filled.Remove" Size="Size.Small" /><span><strong>Salida</strong><small>Restar unidades</small></span>
                                                         </button>
                                                     </div>
-                                                    <label class="cg-lot-field">Cantidad (unidad base) <span class="cg-lot-required">Obligatoria</span>
-                                                        <input type="number" step="0.000001" min="0.000001" max="1000000000" placeholder="Ej. 5" @bind="adjustmentQuantity" @bind:event="oninput" disabled="@(Locked||!adjustmentIncrease.HasValue)" />
+                                                    <label class="cg-lot-field">Cantidad (@UnitLabel(el.UnitCode)) <span class="cg-lot-required">Obligatoria</span>
+                                                        <input type="number" step="@StockQuantity.Step(el.UnitCode)" min="@StockQuantity.Step(el.UnitCode)" max="1000000000" placeholder="Ej. 5" @bind="adjustmentQuantity" @bind:event="oninput" disabled="@(Locked||!adjustmentIncrease.HasValue)" />
                                                     </label>
+                                                    <small class="cg-lot-help">@StockQuantity.Hint(el.UnitCode)</small>
+                                                    @if(!StockQuantity.Exact(el.OnHand,el.UnitCode)){<small class="cg-lot-help cg-receipt-warning">La existencia histórica contiene fracciones incompatibles con esta unidad. No se modificarán ni redondearán automáticamente.</small>}
                                                     @if(adjustmentIncrease==false)
                                                     {<small class="cg-lot-help">Máximo de salida según el stock físico actual y las reservas: @Q(el.OnHand-el.Reserved). No equivale al stock disponible para venta.</small>}
                                                     <label class="cg-lot-field">Motivo del ajuste <span class="cg-lot-required">Obligatorio</span>
@@ -406,11 +408,11 @@
                             <label>Cliente<select @bind="partyId" disabled="@Locked"><option value="@Guid.Empty">Seleccionar</option>@foreach(var p in options.Parties){<option value="@p.Id">@p.Name</option>}</select></label>
                             <label>Producto<select @bind="SelectedProduct" disabled="@Locked"><option value="@Guid.Empty">Seleccionar</option>@foreach(var p in options.Products){<option value="@p.Id">@p.Name (@UnitLabel(p.UnitCode))</option>}</select></label>
                             @PresentationField()
-                            <label>Cantidad<input type="number" min="0.000001" step="0.000001" @bind="quantity" disabled="@Locked" /></label>
+                            <label>Cantidad<input type="number" min="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" step="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" max="1000000000" @bind="quantity" @bind:event="oninput" disabled="@(Locked||ReceiptProduct is null)" /><small>@StockQuantity.Hint(ReceiptProduct?.UnitCode,FormatId.HasValue)</small>@if(ReceiptProduct is not null&&!OrderQuantityValid){<small class="cg-receipt-warning">Comprueba la cantidad y la equivalencia.</small>}</label>
                             <label>Descuento %<input type="number" min="0" max="100" step="0.01" @bind="discount" disabled="@Locked" /></label>
                             <label>Recargo equivalencia %<input type="number" min="0" max="100" step="0.01" @bind="surcharge" disabled="@Locked" /></label>
                         </div>
-                        <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||productId==Guid.Empty||quantity<=0||draftLines.Count>=100)" OnClick="AddLine">Añadir línea</MudButton>
+                        <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||!OrderQuantityValid||draftLines.Count>=100)" OnClick="AddLine">Añadir línea</MudButton>
                         @if(draftLines.Count>0)
                         {
                             <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Precio orientativo" Text="Precio estimado antes de confirmar el pedido; no incluye necesariamente todos los ajustes e impuestos." />
@@ -444,7 +446,7 @@
                         @foreach(var l in Visible(detail.Lines,orderLineGrid))
                         {
                             <tr @key="l.Id"><td data-label="Producto">@l.ProductName<div class="cg-team-muted">@(l.PresentationName??UnitLabel(l.UnitCode)) · @Euros(l.Price)</div></td><td data-label="Pedido">@Q(l.Quantity)</td><td data-label="Entregado">@Q(l.Delivered)</td><td data-label="Lotes">@string.Join(" · ",detail.Allocations.Where(a=>a.LineId==l.Id).Select(a=>$"{LotLabel(a.LotCode)} · {DateLabel(a.ExpiresOn)}: {Q(a.Reserved)}"))</td><td data-label="Entregar">
-                                @if(CanDeliver && detail.Order.Status is "PREPARED" or "PARTIAL"){<input type="number" aria-label="Cantidad a entregar" step="0.000001" min="0" max="@(l.Quantity-l.Delivered)" value="@deliverQuantities.GetValueOrDefault(l.Id).ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="@(e=>SetDelivery(l.Id,e.Value?.ToString()))" disabled="@Locked" />}
+                                @if(CanDeliver && detail.Order.Status is "PREPARED" or "PARTIAL"){<input type="number" aria-label="Cantidad a entregar" step="@StockQuantity.Step(l.UnitCode,l.PresentationName is not null)" min="0" max="@((l.Quantity-l.Delivered).ToString(System.Globalization.CultureInfo.InvariantCulture))" value="@(deliverQuantities.GetValueOrDefault(l.Id)?.ToString(System.Globalization.CultureInfo.InvariantCulture))" @oninput="@(e=>SetDelivery(l.Id,e.Value?.ToString()))" disabled="@Locked" /><small>@StockQuantity.Hint(l.UnitCode,l.PresentationName is not null)</small>@if(!DeliveryQuantityValid(l)){<small class="cg-receipt-warning">Cantidad no válida o superior a la pendiente.</small>}}
                             </td></tr>
                         }
                     </tbody></table></div>
@@ -453,7 +455,7 @@
                     {<p class="cg-team-muted">La confirmación incluye las cantidades de todas las páginas del pedido.</p>}
                     <div class="cg-team-actions">
                         @if(CanManage&&detail.Order.Status=="RESERVED"){<MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Locked" OnClick="Prepare">Confirmar preparación</MudButton>}
-                        @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Locked" OnClick="Deliver">Confirmar entrega y albarán</MudButton>}
+                        @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(Locked||!DeliveryReady)" OnClick="Deliver">Confirmar entrega y albarán</MudButton>}
                         @if(CanManage&&detail.Order.Status is "RESERVED" or "PREPARED" or "PARTIAL"){<MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@Locked" OnClick="@(()=>confirmCancel=true)">Cancelar lo pendiente</MudButton>}
                     </div>
                     @if(confirmCancel){<div class="cg-team-confirm"><div><h3>Cancelar reservas pendientes</h3><p>Las entregas ya confirmadas se conservan.</p></div><MudButton Color="Color.Error" Variant="Variant.Filled" Disabled="@Locked" OnClick="CancelOrder">Confirmar cancelación</MudButton><MudButton Disabled="@Locked" OnClick="@(()=>confirmCancel=false)">Volver</MudButton></div>}
@@ -540,7 +542,8 @@
     private SupplierLookupOption? ReceiptSupplier;
     private decimal? receiptQuantity=1;
     private Guid partyId,productId,presentationId;
-    private decimal quantity=1,discount,surcharge,payment;
+    private decimal? quantity=1;
+    private decimal discount,surcharge,payment;
     private decimal? adjustmentQuantity;
     private bool? adjustmentIncrease;
     private DateTime? expiry;
@@ -572,7 +575,7 @@
     private sealed record Draft(Guid Id,OrderLineInput Input,string Name,decimal Price);
     private sealed record Pending(string Path,object Payload,string Message);
     private readonly List<Draft> draftLines=[];
-    private readonly Dictionary<Guid,decimal> deliverQuantities=[];
+    private readonly Dictionary<Guid,decimal?> deliverQuantities=[];
     private Pending? pending;
     private bool SameIdentity=>!disposed&&userId!=Guid.Empty&&tenantId!=Guid.Empty&&Session.User?.Id==userId&&Session.Tenant?.Id==tenantId&&!Session.IsPlatformSession&&!Session.IsBillingOnly;
     private string Permission=>Area switch {"inventory"=>"inventory.read","orders"=>"orders.read","documents"=>"delivery_notes.read","reports"=>"reports.read",_=>""};
@@ -592,17 +595,14 @@
     private Guid SelectedProduct { get=>productId;set {if(productId==value)return;productId=value;presentationId=Guid.Empty;if(Area=="inventory"){lotCode="";expiry=null;}} }
     private OperationProduct? ReceiptProduct=>options?.Products.FirstOrDefault(x=>x.Id==productId);
     private OperationPresentation? ReceiptPresentation=>options?.Presentations.FirstOrDefault(x=>x.Id==presentationId&&x.ProductId==productId);
-    private decimal? ReceiptBaseQuantity=>ReceiptProduct is null||(presentationId!=Guid.Empty&&ReceiptPresentation is null)?null:ReceiptQuantityPreview.Calculate(receiptQuantity,ReceiptPresentation?.Factor??1m);
+    private decimal? ReceiptBaseQuantity=>ReceiptProduct is null||(presentationId!=Guid.Empty&&ReceiptPresentation is null)?null:ReceiptQuantityPreview.Calculate(receiptQuantity,ReceiptProduct.UnitCode,ReceiptPresentation?.Factor??1m,FormatId.HasValue);
+    private bool OrderQuantityValid=>ReceiptProduct is not null&&(!FormatId.HasValue||ReceiptPresentation is not null)&&StockQuantity.Convert(quantity,ReceiptProduct.UnitCode,ReceiptPresentation?.Factor??1m,FormatId.HasValue).HasValue;
     private bool ReceiptExpiryInvalid=>expiry.HasValue&&expiry.Value.Date<=BusinessTime.Today;
     private string ReceiptEarliestExpiry=>BusinessTime.Today.AddDays(1).ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
     private bool ReceiptReady=>CanReceive&&ReceiptSupplier is not null&&ReceiptProduct is not null&&ReceiptBaseQuantity.HasValue&&!ReceiptMetadataMissing&&!ReceiptExpiryInvalid;
     private string ReceiptStatus=>ReceiptSupplier is null?"Selecciona el proveedor.":ReceiptProduct is null?"Selecciona el producto.":ReceiptBaseQuantity is null?"Revisa la cantidad y la presentación.":ReceiptMetadataMissing?"Completa los datos de lote o caducidad obligatorios.":ReceiptExpiryInvalid?"Revisa la fecha de caducidad.":"Entrada lista para confirmar.";
     private bool ReceiptMetadataMissing=>(ReceiptProduct?.RequiresLot==true&&string.IsNullOrWhiteSpace(lotCode))||(ReceiptProduct?.RequiresExpiry==true&&!expiry.HasValue);
-    private static string UnitLabel(string? code)=>code switch
-    {
-        "unit"=>"Unidad","box"=>"Caja","pack"=>"Paquete","kg"=>"Kilogramo","l"=>"Litro","m"=>"Metro",
-        null or ""=>"Sin unidad definida",_=>"Unidad no reconocida"
-    };
+    private static string UnitLabel(string? code)=>StockQuantity.Label(code);
     private static string LotLabel(string code)=>string.IsNullOrEmpty(code)?"Sin código de lote":code;
     private static string DateLabel(DateTime? date)=>date?.ToString("dd/MM/yyyy")??"Sin caducidad registrada";
     private static string Q(decimal v)=>v.ToString("0.######");
@@ -877,9 +877,9 @@
     private Task BlockLot()=>!Locked&&CanManage&&editLot is { } l&&LotManagementPreview.CanChangeBlock(l)&&LotManagementPreview.ValidReason(blockReason)?Submit("inventory/lots/state",new BlockLotInput(Guid.NewGuid(),l.Id,!l.Blocked,blockReason),l.Blocked?"Lote desbloqueado.":"Lote bloqueado."):Task.CompletedTask;
     private void AddLine()
     {
-        if(Locked||options?.Products.FirstOrDefault(x=>x.Id==productId) is not { } p||quantity<=0||draftLines.Count>=100)return;
+        if(Locked||!OrderQuantityValid||quantity is not decimal amount||options?.Products.FirstOrDefault(x=>x.Id==productId) is not { } p||draftLines.Count>=100)return;
         var format=options.Presentations.FirstOrDefault(x=>x.Id==presentationId&&x.ProductId==productId);
-        draftLines.Add(new(Guid.NewGuid(),new OrderLineInput(p.Id,format?.Id,quantity,discount,surcharge),p.Name+(format is null?"":" · "+format.Name),format?.Price??p.Price));
+        draftLines.Add(new(Guid.NewGuid(),new OrderLineInput(p.Id,format?.Id,amount,discount,surcharge),p.Name+(format is null?"":" · "+format.Name),format?.Price??p.Price));
         quantity=1;discount=surcharge=0;
     }
     private void RemoveDraft(Draft line){draftLines.Remove(line);draftGrid.Offset=Math.Min(draftGrid.Offset,LastOffset(draftLines.Count,draftGrid.Size));}
@@ -893,8 +893,10 @@
     private async Task OpenOrder(Guid id){if(Locked)return;busy=true;try{await LoadOrderCore(id);}catch{order=null;error="No se pudo consultar el pedido.";}finally{busy=false;}}
     private Task Prepare()=>order is { } d?Submit($"orders/{d.Order.Id}/prepare",new OrderActionInput(Guid.NewGuid()),"Pedido preparado."):Task.CompletedTask;
     private Task CancelOrder()=>order is { } d?Submit($"orders/{d.Order.Id}/cancel",new OrderActionInput(Guid.NewGuid()),"Reservas pendientes canceladas."):Task.CompletedTask;
-    private void SetDelivery(Guid id,string? value){deliverQuantities[id]=decimal.TryParse(value,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var parsed)?parsed:0;}
-    private Task Deliver()=>order is { } d?Submit($"orders/{d.Order.Id}/deliver",new DeliverInput(Guid.NewGuid(),deliverQuantities.Where(x=>x.Value>0).Select(x=>new DeliverLineInput(x.Key,x.Value)).ToArray()),"Entrega y albarán confirmados. Consulta Albaranes."):Task.CompletedTask;
+    private void SetDelivery(Guid id,string? value){deliverQuantities[id]=decimal.TryParse(value,System.Globalization.NumberStyles.AllowLeadingSign|System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var parsed)?parsed:null;}
+    private bool DeliveryQuantityValid(OrderLine line)=>deliverQuantities.GetValueOrDefault(line.Id) is decimal q&&(q==0||(q<=line.Quantity-line.Delivered&&StockQuantity.Convert(q,line.UnitCode,line.Factor,line.PresentationName is not null).HasValue));
+    private bool DeliveryReady=>order is { } d&&d.Lines.All(DeliveryQuantityValid)&&deliverQuantities.Values.Any(x=>x>0);
+    private Task Deliver()=>!Locked&&DeliveryReady&&order is { } d?Submit($"orders/{d.Order.Id}/deliver",new DeliverInput(Guid.NewGuid(),deliverQuantities.Where(x=>x.Value>0).Select(x=>new DeliverLineInput(x.Key,x.Value!.Value)).ToArray()),"Entrega y albarán confirmados. Consulta Albaranes."):Task.CompletedTask;
     private async Task LoadDocumentCore(Guid id)
     {
         var loaded=await Get<DocumentDetails>($"documents/{id}");
