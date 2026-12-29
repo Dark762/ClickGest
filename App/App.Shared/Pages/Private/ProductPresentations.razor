@@ -1,4 +1,5 @@
 @page "/catalog/products/{ProductId:guid}/presentations"
+@using App.Shared.Components
 @layout WorkspaceLayout
 @attribute [Authorize]
 @implements IDisposable
@@ -48,12 +49,13 @@
                 @if(d.Presentations.Length==0){<div class="cg-catalog-empty"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /><strong>Sin presentaciones</strong><span>El producto conserva su unidad y precio base.</span></div>}
                 else {
                     <div class="cg-catalog-table"><table><thead><tr><th>Presentación</th><th>Equivalencia</th><th>Precio sin impuestos</th><th>Código de barras</th><th>Estado</th>@if(CanManage){<th>Acciones</th>}</tr></thead><tbody>
-                        @foreach(var item in d.Presentations)
+                        @foreach(var item in d.Presentations.Skip(presentationOffset).Take(presentationSize))
                         {
                             <tr @key="item.Id"><td><strong>@item.Name</strong><small>@UnitLabel(item.UnitCode)</small></td><td>@item.BaseQuantity.ToString("0.######") @UnitLabel(d.BaseUnit)</td><td>@item.Price.ToString("N2") €</td><td>@(item.Barcode??"—")</td><td><span class="cg-catalog-status @(item.IsActive && d.ProductActive?"enabled":"")">@(item.IsActive?(d.ProductActive?"Activa":"Producto archivado"):"Archivada")</span></td>
                             @if(CanManage){<td><button class="cg-catalog-secondary" type="button" @onclick="() => Edit(item)" disabled="@busy">Editar</button></td>}</tr>
                         }
                     </tbody></table></div>
+                    <GridPaginator Label="Paginación de presentaciones" Total="@d.Presentations.Length" Offset="@presentationOffset" PageSize="@presentationSize" Disabled="@busy" PageChanged="@(n => presentationOffset = n)" PageSizeChanged="@(n => { presentationSize = n; presentationOffset = 0; })" />
                 }
             </section>
         }
@@ -61,6 +63,7 @@
     }
 </main>
 @code {
+    private int presentationOffset, presentationSize=25;
     [Parameter] public Guid ProductId {get;set;}
     private sealed record PresentationRow(Guid Id,string Name,string UnitCode,decimal BaseQuantity,decimal Price,string? Barcode,bool IsActive,long Version);
     private sealed record PresentationPage(Guid ProductId,string ProductName,string? BaseUnit,bool ProductActive,PresentationRow[] Presentations);
@@ -86,7 +89,7 @@
     private bool SameIdentity=>!disposed && userId!=Guid.Empty && tenantId!=Guid.Empty && userId==Session.User?.Id && tenantId==Session.Tenant?.Id;
     private string Path=>$"api/tenant/catalog/products/{ProductId}/presentations";
     protected override void OnInitialized(){userId=Session.User?.Id??Guid.Empty;tenantId=Session.Tenant?.Id??Guid.Empty;Session.AuthenticationStateChanged+=SessionChanged;}
-    protected override Task OnParametersSetAsync()=>Reload();
+    protected override Task OnParametersSetAsync(){presentationOffset=0;return Reload();}
     private void SessionChanged(Task<AuthenticationState> stateChange)=>_ = InvokeAsync(()=>{if(!SameIdentity||!CanRead){data=null;Cancel();}else if(!CanManage)Cancel();StateHasChanged();});
     private void Cancel(){editing=false;editingId=null;name=barcode="";price=0;quantity=1;version=0;}
     private void New(){Cancel();name="";unit="box";active=true;editing=true;}
@@ -95,7 +98,7 @@
     {
         if(busy||!SameIdentity||!CanRead)return;
         busy=true;data=null;Cancel();error=null;var requested=ProductId;
-        try{using var response=await Session.SendAsync(HttpMethod.Get,Path,expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);response.EnsureSuccessStatusCode();var loaded=await response.Content.ReadFromJsonAsync<PresentationPage>();if(SameIdentity&&CanRead&&requested==ProductId)data=loaded;}
+        try{using var response=await Session.SendAsync(HttpMethod.Get,Path,expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);response.EnsureSuccessStatusCode();var loaded=await response.Content.ReadFromJsonAsync<PresentationPage>();if(SameIdentity&&CanRead&&requested==ProductId){data=loaded;presentationOffset=0;}}
         catch{if(SameIdentity)error="No se pudo consultar el producto y sus presentaciones.";}
         finally{busy=false;}
     }

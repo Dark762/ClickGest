@@ -1,4 +1,5 @@
 @page "/parties/{Kind}"
+@using App.Shared.Components
 @layout WorkspaceLayout
 @attribute [Authorize]
 @implements IDisposable
@@ -53,7 +54,7 @@
                             <tr @key="row.Id"><td><strong>@row.Name</strong><small>@row.Address</small></td><td>@(row.DocumentTypeId??"") @(row.TaxId??"—")</td><td>@(row.ContactName??"")<small>@row.Email</small><small>@row.Phone</small></td><td><span class="cg-catalog-status @(row.IsActive?"enabled":"")">@(row.IsActive?"Activo":"Archivado")</span></td>@if(CanManage){<td><button type="button" class="cg-catalog-secondary" disabled="@busy" @onclick="()=>Edit(row)">Editar</button></td>}</tr>
                         }
                     </tbody></table></div>
-                    <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-secondary" disabled="@(busy||offset==0)" @onclick="Previous">Anterior</button><span>@(offset+1)–@(offset+d.Rows.Length) de @d.Total</span><button type="button" class="cg-catalog-secondary" disabled="@(busy||offset+d.Rows.Length>=d.Total)" @onclick="Next">Siguiente</button></div>
+                    <GridPaginator Label="Paginación del directorio" Total="@d.Total" Offset="@offset" PageSize="@pageSize" Disabled="@busy" PageChanged="GoPage" PageSizeChanged="ResizePage" />
                 }
             </section>
         }
@@ -77,7 +78,7 @@
     }
     private Guid? editingId;
     private long version,requestVersion;
-    private int offset;
+    private int offset,pageSize=25;
     private string name="",documentType="",taxId="",contact="",email="",phone="",address="",search="",state="all";
     private string Title=>Kind=="clients"?"Clientes comerciales":"Proveedores";
     private string Path=>$"api/tenant/parties/{Kind}";
@@ -91,14 +92,14 @@
     private void New(){Cancel();editing=true;}
     private void Edit(PartyRow r){Cancel();editingId=r.Id;name=r.Name;documentType=r.DocumentTypeId??"";taxId=r.TaxId??"";contact=r.ContactName??"";email=r.Email??"";phone=r.Phone??"";address=r.Address??"";active=r.IsActive;version=r.Version;editing=true;}
     private Task Search(){offset=0;return Reload();}
-    private Task Previous(){offset=Math.Max(0,offset-25);return Reload();}
-    private Task Next(){offset+=25;return Reload();}
+    private Task GoPage(int next){offset=next;return Reload();}
+    private Task ResizePage(int size){pageSize=size;offset=0;return Reload();}
     private async Task Reload()
     {
         var request=++requestVersion;data=null;Cancel();error=null;
         if(!SameIdentity||!CanRead){busy=false;return;}
         busy=true;
-        try{using var response=await Session.SendAsync(HttpMethod.Get,$"{Path}?search={Uri.EscapeDataString(search)}&state={state}&offset={offset}&limit=25",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);response.EnsureSuccessStatusCode();var loaded=await response.Content.ReadFromJsonAsync<PartyPage>();if(request==requestVersion&&SameIdentity&&CanRead)data=loaded;}
+        try{using var response=await Session.SendAsync(HttpMethod.Get,$"{Path}?search={Uri.EscapeDataString(search)}&state={state}&offset={offset}&limit={pageSize}",expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);response.EnsureSuccessStatusCode();var loaded=await response.Content.ReadFromJsonAsync<PartyPage>();if(request==requestVersion&&SameIdentity&&CanRead){if(loaded is not null && offset>0 && offset>=loaded.Total){offset=loaded.Total==0?0:(loaded.Total-1)/pageSize*pageSize;await Reload();}else data=loaded;}}
         catch{if(request==requestVersion&&SameIdentity)error="No se pudo consultar el directorio.";}
         finally{if(request==requestVersion)busy=false;}
     }

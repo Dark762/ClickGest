@@ -91,10 +91,15 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
             """,new { Id=id, Actor=actor, PlanId=planId },tx);
         tx.Commit();return n==1;
     }
-    public async Task<IReadOnlyList<BillingRequest>> GetPlanRequestsAsync(Guid actor)
+    public async Task<IReadOnlyList<BillingRequest>> GetPlanRequestsAsync(Guid actor) => (await GetPlanRequestsPageAsync(actor,0,100)).Rows;
+    public async Task<AdminPage<BillingRequest>> GetPlanRequestsPageAsync(Guid actor,int offset,int limit)
     {
         using var c=await factory.CreateConnectionAsync();
-        return (await c.QueryAsync<BillingRequest>(BillingRequests+" WHERE q.status='PENDING' AND EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor) ORDER BY q.created_at LIMIT 100",new { Actor=actor })).ToList();
+        const string filter=" WHERE q.status='PENDING' AND EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor)";
+        var args=new {Actor=actor,Offset=offset,Limit=limit};
+        var total=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.subscription_change_requests q"+filter,args);
+        var rows=(await c.QueryAsync<BillingRequest>(BillingRequests+filter+" ORDER BY q.created_at,q.id LIMIT @Limit OFFSET @Offset",args)).ToList();
+        return new(rows,total,total);
     }
     private const string CapacityCheck = """
         SELECT EXISTS(SELECT 1 FROM Management.subscription_plans p WHERE p.id=@PlanId
@@ -168,19 +173,25 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
     private static DateTimeOffset? UtcOffset(DateTime? value) =>
         value is { } date ? new DateTimeOffset(DateTime.SpecifyKind(date, DateTimeKind.Utc)) : null;
 
-    public async Task<IReadOnlyList<CustomerAdminDto>> GetCustomersAsync(Guid actor, int offset)
+    public async Task<IReadOnlyList<CustomerAdminDto>> GetCustomersAsync(Guid actor, int offset) => (await GetCustomersPageAsync(actor,Math.Max(0,offset),100,"","all","all")).Rows;
+    public async Task<AdminPage<CustomerAdminDto>> GetCustomersPageAsync(Guid actor,int offset,int limit,string search,string access,string status)
     {
-        using var c = await factory.CreateConnectionAsync();
-        var rows = await c.QueryAsync<CustomerAdminRow>("""
-            SELECT id AS Id, full_name AS FullName, contact_email AS ContactEmail, plan_id AS PlanId,
-                   status_id AS StatusId, is_active AS IsActive, subscription_end_date AS SubscriptionEndDate,
-                   trial_end_date AS TrialEndDate
+        using var c=await factory.CreateConnectionAsync();
+        const string filter = """
             FROM Management.customers
             WHERE EXISTS(SELECT 1 FROM Security.platform_admins WHERE user_id=@Actor)
-            ORDER BY id LIMIT 100 OFFSET @Offset
-            """, new { Actor = actor, Offset = Math.Max(0, offset) });
-        return rows.Select(row => new CustomerAdminDto(row.Id, row.FullName, row.ContactEmail, row.PlanId,
-            row.StatusId, row.IsActive, UtcOffset(row.SubscriptionEndDate), UtcOffset(row.TrialEndDate))).ToList();
+              AND (@Search='' OR strpos(lower(coalesce(full_name,'')),lower(@Search))>0 OR strpos(lower(coalesce(contact_email,'')),lower(@Search))>0)
+              AND (@Access='all' OR (@Access='active' AND is_active) OR (@Access='suspended' AND NOT is_active))
+              AND (@Status='all' OR status_id=@Status)
+            """;
+        var args=new {Actor=actor,Offset=offset,Limit=limit,Search=search.Trim(),Access=access,Status=status};
+        var total=await c.ExecuteScalarAsync<int>("SELECT count(*)::int "+filter,args);
+        var rows = await c.QueryAsync<CustomerAdminRow>("""
+            SELECT id AS Id,full_name AS FullName,contact_email AS ContactEmail,plan_id AS PlanId,
+                   status_id AS StatusId,is_active AS IsActive,subscription_end_date AS SubscriptionEndDate,trial_end_date AS TrialEndDate
+            """+" "+filter+" ORDER BY id LIMIT @Limit OFFSET @Offset",args);
+        return new(rows.Select(row => new CustomerAdminDto(row.Id,row.FullName,row.ContactEmail,row.PlanId,
+            row.StatusId,row.IsActive,UtcOffset(row.SubscriptionEndDate),UtcOffset(row.TrialEndDate))).ToList(),total,total);
     }
     // Public catalog only: no customer data, negotiated terms or platform administration.
     public async Task<IReadOnlyList<BillingPlan>> GetPublicPlansAsync()
@@ -234,40 +245,51 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         tx.Commit(); return true;
     }
     private sealed record MemberRow(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName, bool IsBillingHolder, bool IsEligibleForOwnership, string AdditionalRolesJson);
-    public async Task<IReadOnlyList<MemberDto>> GetMembersAsync(Guid tenantId)
+    public async Task<IReadOnlyList<MemberDto>> GetMembersAsync(Guid tenantId) => (await GetMembersPageAsync(tenantId,0,100,"")).Rows;
+    public async Task<AdminPage<MemberDto>> GetMembersPageAsync(Guid tenantId,int offset,int limit,string search)
     {
         using var c = await factory.CreateConnectionAsync();
-        return (await c.QueryAsync<MemberRow>("""
+        const string filter = """
+             FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id
+             JOIN Management.tenants t ON t.id=tu.tenant_id JOIN Management.customers c ON c.id=t.customer_id
+             LEFT JOIN Security.roles r ON r.id=tu.role_id AND r.tenant_id=tu.tenant_id
+             WHERE tu.tenant_id=@TenantId AND (@Search='' OR strpos(lower(coalesce(u.full_name,'')),lower(@Search))>0
+                OR strpos(lower(u.email),lower(@Search))>0 OR strpos(lower(coalesce(r.name,'')),lower(@Search))>0
+                OR strpos(lower(CASE r.name WHEN 'Owner' THEN 'Propietario' WHEN 'CG:Administrator' THEN 'Administrador' WHEN 'CG:Reader' THEN 'Lector' WHEN 'CG:Employee' THEN 'Empleado' ELSE coalesce(r.name,'') END),lower(@Search))>0)
+             """;
+        var args = new {TenantId=tenantId, Search=search.Trim(), Offset=offset, Limit=limit};
+        var total=await c.ExecuteScalarAsync<int>("SELECT count(*)::int "+filter,args);
+        var overall=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.tenant_users WHERE tenant_id=@TenantId",args);
+        var rows=(await c.QueryAsync<MemberRow>("""
             SELECT u.id AS UserId,u.email,u.full_name,tu.role_id,r.name AS RoleName,
                    COALESCE(c.billing_user_id=u.id,false) AS IsBillingHolder,
                    COALESCE(u.is_active AND u.email_verified_at IS NOT NULL AND r.is_active AND r.name<>'Owner',false) AS IsEligibleForOwnership,
                    array_to_json(ARRAY(SELECT a.role_id FROM Security.tenant_user_additional_roles a
                        WHERE a.tenant_id=tu.tenant_id AND a.user_id=tu.user_id ORDER BY a.role_id))::text AS AdditionalRolesJson
-            FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id
-            JOIN Management.tenants t ON t.id=tu.tenant_id JOIN Management.customers c ON c.id=t.customer_id
-            LEFT JOIN Security.roles r ON r.id=tu.role_id AND r.tenant_id=tu.tenant_id
-            WHERE tu.tenant_id=@TenantId ORDER BY u.email LIMIT 100
-            """, new { TenantId = tenantId })).Select(m => new MemberDto(m.UserId,m.Email,m.FullName,m.RoleId,m.RoleName,
+            """+" "+filter+" ORDER BY u.email,u.id LIMIT @Limit OFFSET @Offset",args)).Select(m => new MemberDto(m.UserId,m.Email,m.FullName,m.RoleId,m.RoleName,
                 m.IsBillingHolder,m.IsEligibleForOwnership,JsonSerializer.Deserialize<Guid[]>(m.AdditionalRolesJson) ?? [])).ToList();
+        return new(rows,total,overall);
     }
     // Npgsql exposes timestamptz as UTC DateTime by default. Keep the public
     // DateTimeOffset DTO independent from Dapper's constructor materialization.
     private sealed record InvitationRow(Guid Id, string Email, Guid? RoleId, string Status, DateTime ExpiresAt);
 
-    public async Task<IReadOnlyList<InvitationDto>> GetInvitationsAsync(Guid tenantId)
+    public async Task<IReadOnlyList<InvitationDto>> GetInvitationsAsync(Guid tenantId) => (await GetInvitationsPageAsync(tenantId,0,100)).Rows;
+    public async Task<AdminPage<InvitationDto>> GetInvitationsPageAsync(Guid tenantId,int offset,int limit)
     {
         using var c = await factory.CreateConnectionAsync();
+        var args=new {TenantId=tenantId,Offset=offset,Limit=limit};
+        var total=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.user_invitations WHERE tenant_id=@TenantId",args);
+        var pending=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.user_invitations WHERE tenant_id=@TenantId AND status_id='PENDING' AND expires_at>now()",args);
         var rows = await c.QueryAsync<InvitationRow>("""
             SELECT id AS Id, email AS Email, role_id AS RoleId,
                    CASE WHEN status_id='PENDING' AND expires_at<=now() THEN 'EXPIRED' ELSE status_id END AS Status,
                    expires_at AS ExpiresAt
             FROM Security.user_invitations
-            WHERE tenant_id=@TenantId
-            ORDER BY created_at DESC LIMIT 100
-            """, new { TenantId = tenantId });
-
-        return rows.Select(row => new InvitationDto(row.Id, row.Email, row.RoleId, row.Status,
-            new DateTimeOffset(DateTime.SpecifyKind(row.ExpiresAt, DateTimeKind.Utc)))).ToList();
+            WHERE tenant_id=@TenantId ORDER BY created_at DESC,id LIMIT @Limit OFFSET @Offset
+            """, args);
+        return new(rows.Select(row => new InvitationDto(row.Id,row.Email,row.RoleId,row.Status,
+            new DateTimeOffset(DateTime.SpecifyKind(row.ExpiresAt,DateTimeKind.Utc)))).ToList(),total,pending);
     }
     // Materialize scalar columns with Dapper; PostgreSQL arrays can be exposed
     // with provider-specific CLR types and fail positional record construction.

@@ -1,4 +1,5 @@
 @page "/parties/{Kind}/transfer"
+@using App.Shared.Components
 @layout WorkspaceLayout
 @attribute [Authorize]
 @implements IDisposable
@@ -34,8 +35,9 @@
                     <div class="cg-catalog-heading"><h2>Previsualización: @p.Rows.Length filas</h2></div>
                     @foreach(var message in p.Errors){<MudAlert Severity="Severity.Warning">@message</MudAlert>}
                     <div class="cg-catalog-table"><table><thead><tr><th>Fila</th><th>Nombre</th><th>Documento</th><th>Correo</th><th>Resultado</th></tr></thead><tbody>
-                        @foreach(var row in p.Rows){<tr><td>@row.Row</td><td><strong>@row.Input?.Name</strong></td><td>@row.Input?.DocumentTypeId @row.Input?.TaxId</td><td>@row.Input?.Email</td><td>@(row.Errors.Length==0?"Válida":string.Join(" · ",row.Errors))</td></tr>}
+                        @foreach(var row in p.Rows.Skip(importOffset).Take(importSize)){<tr><td>@row.Row</td><td><strong>@row.Input?.Name</strong></td><td>@row.Input?.DocumentTypeId @row.Input?.TaxId</td><td>@row.Input?.Email</td><td>@(row.Errors.Length==0?"Válida":string.Join(" · ",row.Errors))</td></tr>}
                     </tbody></table></div>
+                    <GridPaginator Label="Paginación de revisión de fichas" Total="@p.Rows.Length" Offset="@importOffset" PageSize="@importSize" Disabled="@busy" PageChanged="@(n => importOffset = n)" PageSizeChanged="@(n => { importSize = n; importOffset = 0; })" />
                     <div class="cg-catalog-editor-actions"><button class="cg-catalog-primary" type="button" disabled="@(busy||!p.CanConfirm)" @onclick="Confirm">Confirmar alta de @p.Rows.Length fichas</button></div>
                 </section>
             }
@@ -43,6 +45,7 @@
     }
 </main>
 @code {
+    private int importOffset, importSize=25;
     private const string Template="sep=;\r\nNombre;TipoDocumento;Documento;Contacto;Correo;Telefono;Direccion;Activo\r\n";
     [Parameter] public string Kind {get;set;}="";
     private string? loadedKind;
@@ -67,7 +70,7 @@
     protected override void OnInitialized(){userId=Session.User?.Id??Guid.Empty;tenantId=Session.Tenant?.Id??Guid.Empty;Session.AuthenticationStateChanged+=SessionChanged;}
     private void SessionChanged(Task<AuthenticationState> stateChange)=>_ = InvokeAsync(()=>{if(!SameIdentity||!CanRead){Clear();}else if(!CanManage)Clear();StateHasChanged();});
     private static string DataUrl(string value)=>"data:text/csv;charset=utf-8;base64,"+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("\uFEFF"+value));
-    private void Invalidate(){preview=null;confirmationId=Guid.Empty;notice=error=null;}
+    private void Invalidate(){importOffset=0;preview=null;confirmationId=Guid.Empty;notice=error=null;}
     private void Clear(){csv="";Invalidate();}
     private async Task LoadTemplate()
     {
@@ -132,7 +135,7 @@
             var result=await response.Content.ReadFromJsonAsync<ImportResult>();
             if(!SameIdentity||!CanManage||requestedKind!=Kind)return;
             if(response.IsSuccessStatusCode&&result is not null){Clear();notice=$"{result.Created} fichas registradas.";}
-            else if(result is not null){preview=result.Preview;error="No se registró ninguna ficha. Revisa las incidencias.";}
+            else if(result is not null){preview=result.Preview;importOffset=0;error="No se registró ninguna ficha. Revisa las incidencias.";}
             else error="No se pudo confirmar. Reintenta con la misma confirmación.";
         }catch{if(SameIdentity)error="No se pudo confirmar el resultado. Reintenta con el mismo archivo y confirmación; no se duplicará la operación.";}
         finally{busy=false;}

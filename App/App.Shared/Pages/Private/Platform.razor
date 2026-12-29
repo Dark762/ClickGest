@@ -1,4 +1,5 @@
 @page "/admin/platform"
+@using App.Shared.Components
 @layout WorkspaceLayout
 @attribute [Authorize(Policy = PlatformAccessRequirement.PolicyName)]
 @inject AuthSession Session
@@ -67,6 +68,7 @@
                     <MudButton Color="Color.Error" Disabled="@(busy||loading||stale)" OnClick="@(()=>ChooseRequest(q,false))">Rechazar</MudButton>
                 </div><MudDivider />
             }
+            <GridPaginator Label="Paginación de solicitudes de suscripción" Total="@requestTotal" Offset="@requestOffset" PageSize="@requestSize" Disabled="@(busy || loading || stale)" PageChanged="GoRequests" PageSizeChanged="ResizeRequests" />
             @if(resolving is { } pending)
             {
                 <MudAlert Severity="Severity.Warning" Class="mt-3">@(approving ? $"Confirma que has comprobado el pago de {pending.CustomerName} y selecciona la fecha de vencimiento." : $"Confirma el rechazo de la solicitud de {pending.CustomerName}.")</MudAlert>
@@ -115,7 +117,7 @@
             <div class="cg-platform-toolbar">
                 <label class="cg-team-search">
                     <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
-                    <input type="search" aria-label="Buscar clientes en la página" placeholder="Buscar por nombre o correo" @bind="search" @bind:event="oninput" />
+                    <input type="search" aria-label="Buscar clientes" maxlength="200" placeholder="Buscar por nombre o correo" @bind="search" @bind:event="oninput" />
                 </label>
                 <label class="cg-platform-filter"><span>Acceso</span>
                     <select @bind="accessFilter" aria-label="Filtrar por acceso">
@@ -132,7 +134,8 @@
                     </select>
                 </label>
             </div>
-            <p class="cg-platform-page-note">@FilteredCustomers.Length de @customers.Length clientes mostrados en esta página.</p>
+            <div class="cg-team-actions"><MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy || loading)" OnClick="ApplyFilters">Buscar</MudButton><MudButton Color="Color.Primary" Disabled="@(busy || loading)" OnClick="ClearFilters">Limpiar filtros</MudButton></div>
+            <p class="cg-platform-page-note">@customerTotal clientes encontrados.</p>
 
             @if (editing is not null)
             {
@@ -182,13 +185,13 @@
                 </div>
             }
 
-            @if (FilteredCustomers.Length == 0)
+            @if (customers.Length == 0)
             {
                 <div class="cg-team-empty">
                     <MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" />
                     <h3>@(customers.Length == 0 ? "No hay clientes en esta página" : "No se encontraron clientes")</h3>
                     <p>@(customers.Length == 0 ? "Los clientes registrados aparecerán aquí." : "Prueba con otros filtros o cambia el término de búsqueda.")</p>
-                    @if (customers.Length > 0) { <MudButton Color="Color.Primary" OnClick="ClearFilters">Limpiar filtros</MudButton> }
+                    @if (appliedSearch.Length > 0 || appliedAccess != "all" || appliedStatus != "all") { <MudButton Color="Color.Primary" OnClick="ClearFilters">Limpiar filtros</MudButton> }
                 </div>
             }
             else
@@ -197,7 +200,7 @@
                     <table class="cg-team-table cg-platform-table" role="table">
                         <thead><tr><th scope="col">Cliente SaaS</th><th scope="col">Plan</th><th scope="col">Suscripción</th><th scope="col">Acceso</th><th scope="col">Acciones</th></tr></thead>
                         <tbody>
-                            @foreach (var customer in FilteredCustomers)
+                            @foreach (var customer in customers)
                             {
                                 <tr @key="customer.Id">
                                     <td data-label="Cliente">
@@ -218,13 +221,7 @@
                     </table>
                 </div>
             }
-            <footer class="cg-platform-pagination">
-                <span>Página @(offset / PageSize + 1) · hasta @PageSize clientes</span>
-                <div class="cg-team-actions">
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ArrowBack" Disabled="@(offset == 0 || busy || loading)" OnClick="Previous">Anterior</MudButton>
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward" Disabled="@(customers.Length < PageSize || busy || loading || stale)" OnClick="Next">Siguiente</MudButton>
-                </div>
-            </footer>
+            <GridPaginator Label="Paginación de clientes de plataforma" Total="@customerTotal" Offset="@offset" PageSize="@PageSize" Disabled="@(busy || loading || stale)" PageChanged="GoCustomers" PageSizeChanged="ResizeCustomers" />
         </section>
     }
 </main>
@@ -248,7 +245,10 @@
         DateTimeOffset? SubscriptionEndDate, DateTimeOffset? TrialEndDate);
     private sealed record Plan(string Id, string Name, int? MaxUsers, int? MaxTenants, decimal MonthlyPrice);
     private static readonly string[] Statuses = ["trialing", "active", "past_due", "unpaid", "canceled"];
-    private const int PageSize = 100;
+    private int PageSize = 25;
+    private sealed record AdminPage<T>(T[] Rows,int Total,int Overall);
+    private int customerTotal,requestOffset,requestSize=25,requestTotal;
+    private string appliedSearch="",appliedAccess="all",appliedStatus="all";
     private sealed record PlanRequest(Guid Id,string TargetPlanId,string Status,decimal MonthlyPrice,DateTime CreatedAt,Guid CustomerId,string CustomerName,string? FromPlanId);
     private sealed record Resolution(bool NotificationSent);
     private PlanRequest[] requests=[];
@@ -284,10 +284,7 @@
     private bool ValidSubscription => editing is not null && plans.Any(p => p.Id == plan) && Statuses.Contains(status)
         && (status != "trialing" || end.HasValue);
 
-    private Customer[] FilteredCustomers => customers.Where(c =>
-        (string.IsNullOrWhiteSpace(search) || (c.FullName ?? "").Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) || (c.ContactEmail ?? "").Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)) &&
-        (accessFilter == "all" || (accessFilter == "active" ? c.IsActive : !c.IsActive)) &&
-        (statusFilter == "all" || c.StatusId == statusFilter)).ToArray();
+
 
     protected override async Task OnInitializedAsync() => await Load(0);
 
@@ -304,7 +301,13 @@
     };
     private static DateTimeOffset? CurrentExpiry(Customer c) => c.StatusId == "trialing" ? c.TrialEndDate : c.SubscriptionEndDate;
     private static string ExpiryLabel(DateTimeOffset? value) => value is { } date ? date.UtcDateTime.ToString("dd/MM/yyyy HH:mm") + " UTC" : "Sin fecha";
-    private void ClearFilters() { search = ""; accessFilter = statusFilter = "all"; }
+    private Task ClearFilters() { search = ""; accessFilter = statusFilter = "all"; return ApplyFilters(); }
+    private Task ApplyFilters(){appliedSearch=search.Trim();appliedAccess=accessFilter;appliedStatus=statusFilter;return GoCustomers(0);}
+    private Task GoCustomers(int next){CloseEditor();return Load(next);}
+    private Task ResizeCustomers(int size){PageSize=size;return GoCustomers(0);}
+    private Task GoRequests(int next){requestOffset=next;resolving=null;return Load(offset);}
+    private Task ResizeRequests(int size){requestSize=size;return GoRequests(0);}
+    private static int FitOffset(int offset,int size,int total)=>total==0?0:Math.Min(offset,(total-1)/size*size);
 
     private async Task Load(int requestedOffset)
     {
@@ -313,11 +316,17 @@
         error = null;
         try
         {
-            var nextCustomers = await Session.GetAsync<Customer[]>($"api/platform/customers?offset={requestedOffset}");
+            var query=$"&limit={PageSize}&search={Uri.EscapeDataString(appliedSearch)}&access={appliedAccess}&status={appliedStatus}";
+            var nextCustomers = await Session.GetAsync<AdminPage<Customer>>($"api/platform/customers/page?offset={requestedOffset}"+query);
+            var fitted=FitOffset(requestedOffset,PageSize,nextCustomers.Total);
+            if(fitted!=requestedOffset){requestedOffset=fitted;nextCustomers=await Session.GetAsync<AdminPage<Customer>>($"api/platform/customers/page?offset={requestedOffset}"+query);}
             var nextPlans = await Session.GetAsync<Plan[]>("api/platform/plans");
-            requests = await Session.GetAsync<PlanRequest[]>("api/platform/subscription-requests");
+            var nextRequests=await Session.GetAsync<AdminPage<PlanRequest>>($"api/platform/subscription-requests/page?offset={requestOffset}&limit={requestSize}");
+            var fittedRequests=FitOffset(requestOffset,requestSize,nextRequests.Total);
+            if(fittedRequests!=requestOffset){requestOffset=fittedRequests;nextRequests=await Session.GetAsync<AdminPage<PlanRequest>>($"api/platform/subscription-requests/page?offset={requestOffset}&limit={requestSize}");}
+            requests=nextRequests.Rows;requestTotal=nextRequests.Total;
             metrics=await Session.GetAsync<Metrics>("api/platform/metrics");
-            customers = nextCustomers;
+            customers = nextCustomers.Rows;customerTotal=nextCustomers.Total;
             plans = nextPlans;
             offset = requestedOffset;
             loaded = true;
@@ -349,20 +358,6 @@
         notice = null;
         CloseEditor();
         await Load(offset);
-    }
-    private async Task Previous()
-    {
-        if (busy || loading || offset == 0) return;
-        notice = null;
-        CloseEditor();
-        await Load(Math.Max(0, offset - PageSize));
-    }
-    private async Task Next()
-    {
-        if (busy || loading || stale || customers.Length < PageSize) return;
-        notice = null;
-        CloseEditor();
-        await Load(offset + PageSize);
     }
     private void CloseEditor()
     {

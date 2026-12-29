@@ -1,5 +1,6 @@
 namespace ClickGest.Application.Features.Administration;
 
+public sealed record AdminPage<T>(IReadOnlyList<T> Rows, int Total, int Overall);
 public sealed record MemberDto(Guid UserId, string Email, string FullName, Guid? RoleId, string? RoleName, bool IsBillingHolder, bool IsEligibleForOwnership, Guid[]? AdditionalRoleIds = null);
 public sealed record InvitationDto(Guid Id, string Email, Guid? RoleId, string Status, DateTimeOffset ExpiresAt);
 public enum InvitationIssue { None, Invalid, SubscriptionUnavailable, CapacityReached, AlreadyMember, AlreadyPending }
@@ -54,16 +55,20 @@ public interface IAdministrationStore
     Task<BillingOverview?> GetBillingAsync(Guid tenantId, Guid actor);
     Task<bool> RequestPlanAsync(Guid tenantId, Guid actor, string planId);
     Task<IReadOnlyList<BillingRequest>> GetPlanRequestsAsync(Guid actor);
+    Task<AdminPage<BillingRequest>> GetPlanRequestsPageAsync(Guid actor, int offset, int limit);
     Task<BillingResolution?> ResolvePlanAsync(Guid actor, Guid id, ResolvePlanChange request);
     Task<PlatformMetrics?> GetPlatformMetricsAsync(Guid actor);
     Task<bool> IsPlatformAdminAsync(Guid userId);
     Task<IReadOnlyList<CustomerAdminDto>> GetCustomersAsync(Guid actor, int offset);
+    Task<AdminPage<CustomerAdminDto>> GetCustomersPageAsync(Guid actor, int offset, int limit, string search, string access, string status);
     Task<IReadOnlyList<PlanDto>> GetPlansAsync(Guid actor);
     Task<IReadOnlyList<BillingPlan>> GetPublicPlansAsync();
     Task<bool> SetSubscriptionAsync(Guid actor, Guid customerId, SetSubscriptionRequest request);
     Task<bool> SetCustomerStatusAsync(Guid actor, Guid customerId, bool active);
     Task<IReadOnlyList<MemberDto>> GetMembersAsync(Guid tenantId);
+    Task<AdminPage<MemberDto>> GetMembersPageAsync(Guid tenantId, int offset, int limit, string search);
     Task<IReadOnlyList<InvitationDto>> GetInvitationsAsync(Guid tenantId);
+    Task<AdminPage<InvitationDto>> GetInvitationsPageAsync(Guid tenantId, int offset, int limit);
     Task<RoleCatalogDto> GetRoleCatalogAsync(Guid tenantId, bool includeMemberCounts = false);
     Task<bool> UpdateRoleAsync(Guid tenantId, Guid actor, Guid roleId, CreateRoleRequest request);
     Task<Guid?> CreateRoleAsync(Guid tenantId, Guid actor, CreateRoleRequest request);

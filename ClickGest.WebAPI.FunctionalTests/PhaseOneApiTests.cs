@@ -343,6 +343,14 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
             Assert.True(access.Headers.CacheControl?.NoStore == true);
         }
         Assert.Equal(HttpStatusCode.OK, (await platform.GetAsync("/api/platform/customers")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await owner.GetAsync("/api/platform/customers/page")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await platform.GetAsync("/api/tenant/admin/members/page")).StatusCode);
+        using(var page=await platform.GetFromJsonAsync<System.Text.Json.JsonDocument>("/api/platform/customers/page?limit=1&search="+Uri.EscapeDataString(email)))
+        {
+            Assert.NotNull(page);
+            Assert.Equal(1,page.RootElement.GetProperty("total").GetInt32());
+            Assert.Equal(email,page.RootElement.GetProperty("rows")[0].GetProperty("contactEmail").GetString());
+        }
         Assert.Equal(HttpStatusCode.Forbidden, (await platform.GetAsync("/api/tenant/admin/members")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await platform.GetAsync("/api/tenant/roles")).StatusCode);
         // The admin can explicitly choose ERP mode, but is then subject to tenant subscription.
@@ -661,6 +669,15 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.NotNull(invitations);
         var item = Assert.Single(invitations, x => x.Email == "viewer@example.com");
         Assert.Equal(roleId, item.RoleId);
+        using(var page=await client.GetFromJsonAsync<System.Text.Json.JsonDocument>("/api/tenant/admin/invitations/page?limit=1"))
+        {
+            Assert.NotNull(page);
+            Assert.Equal(1,page.RootElement.GetProperty("rows").GetArrayLength());
+            Assert.True(page.RootElement.GetProperty("total").GetInt32()>=1);
+            Assert.True(page.RootElement.GetProperty("overall").GetInt32()>=1);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest,(await client.GetAsync("/api/tenant/admin/invitations/page?limit=101")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync("/api/platform/customers/page")).StatusCode);
         Assert.Equal(sent.Id, item.Id);
         using var duplicate = await client.PostAsJsonAsync("/api/tenant/admin/invitations", new { Email = " VIEWER@example.com ", RoleId = employee.Id });
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
@@ -689,6 +706,19 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Contains("invitation_already_member", await existingMember.Content.ReadAsStringAsync());
         Assert.Equal(code.Code, mail.Messages["viewer@example.com"].Code);
         Assert.Equal(roleId, viewer.Tenant!.RoleId);
+        using(var page=await client.GetFromJsonAsync<System.Text.Json.JsonDocument>("/api/tenant/admin/members/page?search=viewer%40example.com&limit=1"))
+        {
+            Assert.NotNull(page);
+            Assert.Equal(1,page.RootElement.GetProperty("total").GetInt32());
+            Assert.Equal("viewer@example.com",page.RootElement.GetProperty("rows")[0].GetProperty("email").GetString());
+            Assert.True(page.RootElement.GetProperty("overall").GetInt32()>=2);
+        }
+        using(var page=await client.GetFromJsonAsync<System.Text.Json.JsonDocument>("/api/tenant/admin/members/page?offset=1&search=viewer%40example.com&limit=1"))
+        {
+            Assert.NotNull(page);
+            Assert.Empty(page.RootElement.GetProperty("rows").EnumerateArray());
+            Assert.Equal(1,page.RootElement.GetProperty("total").GetInt32());
+        }
         Assert.Single((await client.GetFromJsonAsync<ListedInvitation[]>("/api/tenant/admin/invitations"))!, i => i.Email == "viewer@example.com");
         using var limited = factory.CreateClient(); Authenticate(limited, viewer);
         var counted=await limited.GetFromJsonAsync<RoleCatalog>("/api/tenant/admin/role-catalog");
