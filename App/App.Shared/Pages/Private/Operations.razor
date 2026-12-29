@@ -671,17 +671,21 @@
             }
             else{<MudAlert Severity="Severity.Info">Los indicadores comerciales requieren permisos de informes, albaranes y cobros.</MudAlert>}
         }
-        @if(CanRead&&Session.Has("delivery_notes.read")&&document is { } doc&&(Area=="orders"||Area=="documents"))
-        {
-            @if(documentMode=="payment"&&CanCollect&&collection is { } status)
+        <FeedbackDialog Message="@feedback" Busy="@busy" OnDismiss="DismissFeedback"
+                        ActionLabel="@(pending is not null?"Reintentar confirmación":null)" OnAction="Retry">
+            @if(lastDelivered&&!busy&&feedback?.Severity==Severity.Success&&Session.Has("delivery_notes.read"))
             {
-                <CommercialPaymentDialog @key="doc.Document.Id" Document="@doc.Document" Status="@status" Busy="@Locked" OnConfirm="Collect" OnClose="ClosePayment" />
+                <a class="cg-feedback-link" href="/operations/documents">Consultar albaranes</a>
             }
-            else
-            {
-                <MudDialog Visible="true" VisibleChanged="DocumentDialogVisibilityChanged" Options="@(documentMode=="complete"?CompletionDialogOptions:OrderDialogOptions)">
-                    <TitleContent><div class="cg-order-dialog-title"><MudIcon Icon="@(documentMode=="complete"?Icons.Material.Filled.CheckCircle:Icons.Material.Filled.ReceiptLong)" Color="@(documentMode=="complete"?Color.Success:Color.Primary)" /><div><h2>@(documentMode=="complete"?"¡Operación completada!":Reference(doc.Document))</h2><small>@(doc.Document.Series=="VTA"?"Registro interno de venta · No fiscal":"Albarán de entrega · No fiscal")</small></div></div></TitleContent>
+        </FeedbackDialog>
+    }
+</main>
+@* Keep both inline dialogs mounted. MudDialog closes its provider reference when Visible transitions to false. *@
+<MudDialog Visible="@DocumentDialogVisible" Options="@(documentMode=="complete"?CompletionDialogOptions:OrderDialogOptions)">
+                    <TitleContent>@if(CanOpenDocument&&document is { } doc){<div class="cg-order-dialog-title"><MudIcon Icon="@(documentMode=="complete"?Icons.Material.Filled.CheckCircle:Icons.Material.Filled.ReceiptLong)" Color="@(documentMode=="complete"?Color.Success:Color.Primary)" /><div><h2>@(documentMode=="complete"?"¡Operación completada!":Reference(doc.Document))</h2><small>@(doc.Document.Series=="VTA"?"Registro interno de venta · No fiscal":"Albarán de entrega · No fiscal")</small></div></div>}</TitleContent>
                     <DialogContent>
+                        @if(CanOpenDocument&&document is { } doc)
+                        {
                         <div class="cg-team cg-operations cg-order-dialog-body cg-document-dialog">
                             @if(busy){<MudProgressLinear Indeterminate="true" />}
                             @if(pending is not null&&feedback is null&&!busy){<MudAlert Severity="Severity.Warning">Hay una operación pendiente de confirmación.</MudAlert><MudButton Color="Color.Primary" OnClick="ShowPendingFeedback">Ver operación pendiente</MudButton>}
@@ -744,27 +748,18 @@
                                 }
                             }
                         </div>
+                    }
                     </DialogContent>
-                    <DialogActions><div class="cg-order-dialog-actions"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@Locked" OnClick="RefreshDocument">Actualizar</MudButton><div class="cg-order-dialog-primary">
+                    <DialogActions>@if(CanOpenDocument&&document is { } doc){<div class="cg-order-dialog-actions"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@Locked" OnClick="RefreshDocument">Actualizar</MudButton><div class="cg-order-dialog-primary">
                         @if(documentMode!="complete")
                         {
                             <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Disabled="@Locked" OnClick="@(()=>DownloadPdf(doc.Document))">PDF</MudButton>
                             @if(CanCollect&&collection is { Returned:false,Pending:>0 }){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.AccountBalanceWallet" Disabled="@Locked" OnClick="BeginPayment">Registrar cobro</MudButton>}
                         }
                         <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Locked" OnClick="CloseDocument">@(documentMode=="complete"&&CanViewCollections&&collection is { Returned:false,Pending:>0 }?"Cobrar más tarde":"Cerrar")</MudButton>
-                    </div></div></DialogActions>
+                    </div></div>}</DialogActions>
                 </MudDialog>
-            }
-        }
-        <FeedbackDialog Message="@feedback" Busy="@busy" OnDismiss="DismissFeedback"
-                        ActionLabel="@(pending is not null?"Reintentar confirmación":null)" OnAction="Retry">
-            @if(lastDelivered&&!busy&&feedback?.Severity==Severity.Success&&Session.Has("delivery_notes.read"))
-            {
-                <a class="cg-feedback-link" href="/operations/documents">Consultar albaranes</a>
-            }
-        </FeedbackDialog>
-    }
-</main>
+<CommercialPaymentDialog Visible="@PaymentDialogVisible" Document="@(CanOpenDocument&&CanCollect?document?.Document:null)" Status="@(CanOpenDocument&&CanCollect?collection:null)" Busy="@Locked" OnConfirm="Collect" OnClose="ClosePayment" />
 <ConfirmationDialog @ref="confirmDialog" />
 
 @code {
@@ -836,6 +831,7 @@
     private DocumentDetails? document;
     private CollectionStatus? collection;
     private string documentMode="detail",documentTab="summary",paymentReturnMode="detail";
+    private bool paymentFromList;
     private static readonly DialogOptions CompletionDialogOptions=new(){FullWidth=true,MaxWidth=MaxWidth.Small,BackdropClick=false,CloseOnEscapeKey=false};
     private ReportSummary? summary;
     private SalesDashboard? dashboard;
@@ -1248,7 +1244,7 @@
             confirmed=true;pending=null;
             var delivered=Area=="orders"&&(operation.Path.EndsWith("/deliver",StringComparison.Ordinal)||operation.Path.EndsWith("/direct-sale",StringComparison.Ordinal));
             var collected=operation.Path.EndsWith("/collections",StringComparison.Ordinal);
-            if(collected){collection=null;documentMode=paymentReturnMode;documentTab="payments";}
+            if(collected){collection=null;documentMode=paymentReturnMode;paymentFromList=false;documentTab="payments";}
             if(delivered){lastDelivered=true;orderDialogOpen=false;order=null;deliverQuantities.Clear();}
             if(operation.Payload is SaveOrderDraftInput saved){draftId=saved.DraftId;draftVersion=saved.Version+1;draftDirty=draftConflict=false;savedDrafts=null;return;}
             feedback=new(Severity.Success,"Operación realizada",operation.Message);
@@ -1531,6 +1527,8 @@
     private static string CollectionLabel(bool returned,decimal remaining,decimal collected)=>returned?"Devuelto":remaining<=0?(collected>0?"Cobrado":"Sin saldo pendiente"):collected>0?"Parcial":"Pendiente";
     private static string CollectionTone(bool returned,decimal remaining,decimal collected)=>returned?"cg-team-pill-pending":remaining<=0?"cg-team-pill-good":"cg-team-pill-pending";
     private bool CanOpenDocument=>CanRead&&Session.Has("delivery_notes.read")&&Area is "documents" or "orders";
+    private bool PaymentDialogVisible=>CanOpenDocument&&CanCollect&&document is not null&&collection is not null&&documentMode=="payment";
+    private bool DocumentDialogVisible=>CanOpenDocument&&document is not null&&!PaymentDialogVisible;
     private RenderFragment DocumentTab(string key,string label,string icon)=>@<button type="button" class="cg-team-tab @(documentTab==key?"cg-team-tab-active":"")" aria-pressed="@(documentTab==key)" disabled="@Locked" @onclick="()=>documentTab=key"><MudIcon Icon="@icon" Size="Size.Small" /> @label</button>;
     private async Task LoadDocumentCore(Guid id)
     {
@@ -1561,7 +1559,7 @@
         {
             await LoadDocumentCore(id);
             if(CanOpenDocument&&document?.Document.Id==id&&payNow)
-            {documentTab="payments";if(CanCollect&&collection is { Returned:false,Pending:>0 }){paymentReturnMode="detail";documentMode="payment";}}
+            {documentTab="payments";if(CanCollect&&collection is { Returned:false,Pending:>0 }){paymentReturnMode="detail";paymentFromList=true;documentMode="payment";}}
         }
         catch{if(CanOpenDocument){feedback=new(Severity.Error,"No se pudo consultar el albarán","Comprueba la conexión e inténtalo de nuevo.");}}
         finally{busy=false;}
@@ -1574,12 +1572,11 @@
         catch{if(CanOpenDocument)feedback=new(Severity.Error,"No se pudo actualizar el albarán","Comprueba la conexión e inténtalo de nuevo.");}
         finally{busy=false;}
     }
-    private void ResetDocument(){document=null;collection=null;documentMode=paymentReturnMode="detail";documentTab="summary";paymentGrid.Reset();documentLineGrid.Reset();}
+    private void ResetDocument(){document=null;collection=null;documentMode=paymentReturnMode="detail";paymentFromList=false;documentTab="summary";paymentGrid.Reset();documentLineGrid.Reset();}
     private void CloseDocument(){if(Locked)return;ResetDocument();}
-    private Task DocumentDialogVisibilityChanged(bool visible){if(!visible&&documentMode!="payment")CloseDocument();return Task.CompletedTask;}
     private void ShowDocumentDetail(){if(!Locked){documentMode="detail";documentTab="summary";}}
-    private void BeginPayment(){if(!Locked&&CanCollect&&document is not null&&collection is { Returned:false,Pending:>0 }){paymentReturnMode=documentMode;documentMode="payment";}}
-    private void ClosePayment(){if(!Locked){documentMode=paymentReturnMode;if(documentMode=="detail")documentTab="payments";}}
+    private void BeginPayment(){if(!Locked&&CanCollect&&document is not null&&collection is { Returned:false,Pending:>0 }){paymentReturnMode=documentMode;paymentFromList=false;documentMode="payment";}}
+    private void ClosePayment(){if(Locked||!PaymentDialogVisible)return;if(paymentFromList){ResetDocument();return;}documentMode=paymentReturnMode;paymentFromList=false;}
     private Task Return()=>!Locked&&Area=="documents"&&CanDeliver&&document is { } d?Submit($"documents/{d.Document.Id}/return",new OrderActionInput(Guid.NewGuid()),"Devolución registrada."):Task.CompletedTask;
     private Task Collect(CollectionInput input)=>!Locked&&CanCollect&&documentMode=="payment"&&document is { } d&&collection is { Returned:false } status&&input.Amount>0&&input.Amount<=status.Pending&&decimal.Round(input.Amount,2)==input.Amount
         ?Submit($"documents/{d.Document.Id}/collections",input,"Cobro registrado."):Task.CompletedTask;
