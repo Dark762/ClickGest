@@ -126,3 +126,8 @@ Referencia: [especificación maestra](../../CLICKGEST_PROMPT_MAESTRO.md). Cada c
 - [ ] Venta directa: fallo por stock insuficiente mantiene borrador; operación exitosa descuenta FEFO una vez, emite albarán no fiscal y registra un cobro completo; reintento idempotente y permisos cruzados.
 - [ ] Alertas: generar falta de stock, caducidad próxima y vencida; verificar tras dos ciclos que no se duplican; resolver por recepción/cambio de estado; comprobar permisos y tenant. No se contabiliza email como implementado.
 - [ ] Piloto Web/MAUI, evaluación de tienda anónima, fiscalidad y límites de conexión antes de declarar los bloques cerrados.
+
+### Cierre técnico 2.6–2.7 (0032)
+- [ ] Mostrador sin cliente: exigir referencia fiscal externa, comprobar serie VTA, stock, cobro, repetición idempotente y aislamiento; no emitir factura ni inventar NIF.
+- [ ] Mínimo por producto (0 desactiva mínimo), caducidad configurable 1–365 días y alertas resueltas cuando cambia la condición. Correo optativo, un aviso diario por responsable autorizado, reintentos y recuperación tras reinicio; comprobar SMTP en Mailpit.
+- [ ] Verificación manual Web/MAUI, piloto de asesoría y pruebas de conexión pendientes; no declarar offline operativo integral ni devoluciones parciales/reembolsos completados.

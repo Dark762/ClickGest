@@ -45,7 +45,7 @@ public static class CommercialFiles
         {
             page=new StringBuilder();pages.Add(page);
             Fill(36,750,523,57,"0.91 0.92 0.98");
-            Text(47,785,d.OriginalId.HasValue?"DEVOLUCIÓN COMERCIAL":"ALBARÁN DE ENTREGA",18,true);
+            Text(47,785,d.OriginalId.HasValue?"DEVOLUCIÓN COMERCIAL":d.Series=="VTA"?"REGISTRO INTERNO DE VENTA":"ALBARÁN DE ENTREGA",18,true);
             Text(47,767,"DOCUMENTO COMERCIAL NO FISCAL",10,true);
             if(logo is not null)
             {
@@ -80,7 +80,13 @@ public static class CommercialFiles
         NewPage();
         if(d.OriginalId.HasValue){Text(36,y,$"Documento de origen: {d.OriginalId}");y-=17;}
         Party("EMISOR",d.IssuerName,d.IssuerTaxId,d.IssuerAddress);
-        Party("RECEPTOR",d.ReceiverName,d.ReceiverTaxId,d.ReceiverAddress);
+        if(d.ExternalDocumentReference is { } external)
+        {
+            Ensure(25);Text(36,y,"DOCUMENTO FISCAL EXTERNO",10,true);y-=15;
+            foreach(var value in Wrap(external,94)){Ensure(14);Text(36,y,value);y-=13;}
+        }
+        if(d.Series=="VTA"){Ensure(25);Text(36,y,"Consumidor final no identificado",10);y-=20;}
+        else Party("RECEPTOR",d.ReceiverName,d.ReceiverTaxId,d.ReceiverAddress);
         Ensure(45);TableHeader();
         foreach(var l in details.Lines)
         {
@@ -147,13 +153,13 @@ public static class CommercialFiles
         var lineGroups=report.Lines.ToLookup(l=>l.DocumentId);
         var rates=report.Lines.Select(l=>l.Line.TaxRate).Concat(new decimal[]{0,4,10,21}).Distinct().Order().ToArray();
         var headers=new List<object[]>();
-        headers.Add(new object[]{"Tenant","Serie","Número","Referencia","Fecha UTC","NIF Cliente","Razón social"}.Concat(rates.SelectMany(r=>new object[]{$"Base IVA {Number(r)}%",$"Cuota IVA {Number(r)}%"})).Concat(new object[]{"Base imponible","Cuota IVA","Recargo equivalencia","Total","Estado de cobro","Cobrado","Pendiente","Medios de pago","Pedido origen","Documento origen","Fecha España (Europe/Madrid)"}).ToArray());
+        headers.Add(new object[]{"Tenant","Serie","Número","Referencia","Fecha UTC","NIF Cliente","Razón social"}.Concat(rates.SelectMany(r=>new object[]{$"Base IVA {Number(r)}%",$"Cuota IVA {Number(r)}%"})).Concat(new object[]{"Base imponible","Cuota IVA","Recargo equivalencia","Total","Estado de cobro","Cobrado","Pendiente","Medios de pago","Pedido origen","Documento origen","Fecha España (Europe/Madrid)","Referencia fiscal externa"}).ToArray());
         foreach(var d in report.Documents)
         {
             var p=pay[d.Id];var lines=lineGroups[d.Id];
             headers.Add(new object[]{tenant.ToString(),d.Series,d.Number,Ref(d),d.IssuedAt.ToString("yyyy-MM-dd HH:mm",Inv),d.ReceiverTaxId,d.ReceiverName}
               .Concat(rates.SelectMany(r=>new object[]{lines.Where(l=>l.Line.TaxRate==r).Sum(l=>l.Line.Net),lines.Where(l=>l.Line.TaxRate==r).Sum(l=>l.Line.Tax)}))
-              .Concat(new object[]{d.Net,d.Tax,d.Surcharge,d.Total,p.Returned?"Devuelto":p.Pending==0?"Cobrado":p.Collected>0?"Parcial":"Pendiente",p.Collected,p.Pending,p.Methods,d.OrderId.ToString(),d.OriginalId?.ToString()??"",BusinessTime.Format(d.IssuedAt,"yyyy-MM-dd HH:mm zzz")}).ToArray());
+              .Concat(new object[]{d.Net,d.Tax,d.Surcharge,d.Total,p.Returned?"Devuelto":p.Pending==0?"Cobrado":p.Collected>0?"Parcial":"Pendiente",p.Collected,p.Pending,p.Methods,d.OrderId.ToString(),d.OriginalId?.ToString()??"",BusinessTime.Format(d.IssuedAt,"yyyy-MM-dd HH:mm zzz"),d.ExternalDocumentReference??""}).ToArray());
         }
         var detail=new List<object[]>{new object[]{"Referencia","Fecha UTC","NIF Cliente","SKU","Descripción","Categoría","Cantidad","Unidad","Presentación","Cantidad base","Precio unitario","Descuento %","Base línea","IVA %","Cuota IVA","RE %","Cuota RE","Total línea","Lotes","Fecha España (Europe/Madrid)"}};
         foreach(var row in report.Lines)

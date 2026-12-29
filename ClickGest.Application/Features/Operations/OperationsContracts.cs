@@ -1,6 +1,6 @@
 namespace ClickGest.Application.Features.Operations;
 
-public sealed record StockProduct(Guid Id,string Name,string? Sku,string? UnitCode,bool IsActive,bool RequiresLot,bool RequiresExpiry,decimal OnHand,decimal Reserved,decimal Available);
+public sealed record StockProduct(Guid Id,string Name,string? Sku,string? UnitCode,bool IsActive,bool RequiresLot,bool RequiresExpiry,decimal OnHand,decimal Reserved,decimal Available,decimal MinimumAvailable=0);
 public sealed record StockLot(Guid Id,Guid ProductId,string ProductName,string LotCode,DateTime? ExpiresOn,bool Blocked,decimal OnHand,decimal Reserved,decimal Available,bool ControlComplete,bool IsExpired,bool IsExpiring,bool ProductActive,string? UnitCode=null);
 public sealed record StockMovement(Guid Id,string ProductName,string LotCode,string Kind,decimal Quantity,string Reason,DateTime CreatedAt,DateTime? ExpiresOn=null);
 public sealed record OperationOption(Guid Id,string Name);
@@ -10,7 +10,7 @@ public sealed record OperationOptions(OperationProduct[] Products,OperationPrese
 public sealed record PagedRows<T>(T[] Rows,int Total);
 public sealed record StockPage(string Warehouse,StockProduct[] Rows,int Total);
 public sealed record InventoryPage(string Warehouse,StockProduct[] Products,StockLot[] Lots,StockMovement[] Movements,int Total);
-public sealed record StockSettingsInput(Guid OperationId,Guid ProductId,bool RequiresLot,bool RequiresExpiry);
+public sealed record StockSettingsInput(Guid OperationId,Guid ProductId,bool RequiresLot,bool RequiresExpiry,decimal? MinimumAvailable=null);
 public sealed record ReceiveInput(Guid OperationId,Guid ProductId,Guid? PresentationId,Guid SupplierId,decimal Quantity,string? LotCode,DateOnly? ExpiresOn,string? Reference);
 public sealed record ReceiptLineInput(Guid ProductId,Guid? PresentationId,decimal Quantity,string? LotCode,DateOnly? ExpiresOn);
 public sealed record ReceiptInput(Guid OperationId,Guid ReceiptId,int Version,Guid? SupplierId,string? Reference,ReceiptLineInput[] Lines,bool AllowRepeatedReference=false);
@@ -21,7 +21,7 @@ public sealed record AdjustInput(Guid OperationId,Guid LotId,decimal Quantity,st
 public sealed record BlockLotInput(Guid OperationId,Guid LotId,bool Blocked,string? Reason);
 public sealed record OrderLineInput(Guid ProductId,Guid? PresentationId,decimal Quantity,decimal Discount=0,decimal SurchargeRate=0);
 public sealed record SaveOrderDraftInput(Guid OperationId,Guid DraftId,int Version,Guid? ClientId,OrderLineInput[] Lines);
-public sealed record DirectSaleInput(Guid OperationId,int Version,string Method,string? Reference);
+public sealed record DirectSaleInput(Guid OperationId,int Version,string Method,string? Reference,bool Anonymous=false);
 public sealed record OrderDraftActionInput(Guid OperationId,int Version);
 public sealed record OrderDraftLine(OrderLineInput Input,string Name,string UnitCode,decimal Factor,decimal Price);
 public sealed record OrderDraftRow(Guid Id,string? ClientName,int LineCount,int Version,DateTime UpdatedAt);
@@ -39,7 +39,7 @@ public sealed record OrderDeliveryReadiness(string[] CompanyMissing,string[] Cli
 }
 public sealed record OrderDetails(OrderRow Order,OrderLine[] Lines,OrderAllocation[] Allocations,OrderDeliveryReadiness? DeliveryReadiness=null);
 public sealed record OrderPage(OrderRow[] Rows,int Total);
-public sealed record DocumentRow(Guid Id,Guid OrderId,Guid? OriginalId,string Series,int Year,int Number,DateTime IssuedAt,string IssuerName,string IssuerTaxId,string IssuerAddress,string ReceiverName,string ReceiverTaxId,string ReceiverAddress,decimal Net,decimal Tax,decimal Surcharge,decimal Total);
+public sealed record DocumentRow(Guid Id,Guid OrderId,Guid? OriginalId,string Series,int Year,int Number,DateTime IssuedAt,string IssuerName,string IssuerTaxId,string IssuerAddress,string ReceiverName,string ReceiverTaxId,string ReceiverAddress,decimal Net,decimal Tax,decimal Surcharge,decimal Total,string? ExternalDocumentReference=null);
 public sealed record DocumentLine(Guid Id,Guid OrderLineId,string ProductName,string? Sku,string? CategoryName,string UnitCode,string? PresentationName,decimal Quantity,decimal BaseQuantity,decimal Price,decimal Discount,decimal TaxRate,decimal SurchargeRate,decimal Net,decimal Tax,decimal Surcharge,decimal Total);
 public sealed record DocumentLot(Guid DocumentLineId,Guid LotId,string LotCode,DateTime? ExpiresOn,decimal BaseQuantity);
 public sealed record DocumentDetails(DocumentRow Document,DocumentLine[] Lines,DocumentLot[] Lots);
@@ -47,6 +47,8 @@ public sealed record DocumentPage(DocumentRow[] Rows,int Total);
 public sealed record CollectionInput(Guid OperationId,decimal Amount,string Method,string? Reference);
 public sealed record CollectionRow(Guid Id,decimal Amount,string Method,string? Reference,DateTime CollectedAt);
 public sealed record CollectionStatus(Guid DocumentId,decimal Total,decimal Collected,decimal Pending,bool Returned,CollectionRow[] Payments,int TotalPayments);
+public sealed record AlertPreferences(int ExpiryDays,bool EmailEnabled);
+public sealed record SaveAlertPreferences(Guid OperationId,int ExpiryDays,bool EmailEnabled);
 public sealed record InventoryAlert(Guid SubjectId,string Kind,string ProductName,DateTime? Expiry,DateTime LastSeen);
 public sealed record SalesPoint(DateTime Period,decimal Net,decimal Total,decimal Collected,int Deliveries);
 public sealed record SalesRanking(string Name,decimal Net);
@@ -91,8 +93,21 @@ public interface IOperationsStore
  Task<DocumentLogo?> Logo(Guid tenant,Guid? documentId=null);
  Task<OperationResult> SetLogo(Guid tenant,Guid actor,LogoInput input);
  Task RefreshInventoryAlerts(CancellationToken cancellationToken);
+ Task<AlertPreferences> AlertPreferences(Guid tenant);
+ Task<OperationResult> SetAlertPreferences(Guid tenant,Guid actor,SaveAlertPreferences input);
+ Task<AlertMailClaim?> ClaimAlertMail(CancellationToken cancellationToken);
+ Task<AlertMailRecipient?> AlertMailRecipient( Guid id,Guid claimId,CancellationToken cancellationToken);
+ Task FinishAlertMail(Guid id,Guid claimId,bool sent,bool cancelled,CancellationToken cancellationToken);
  Task<PagedRows<InventoryAlert>> Alerts(Guid tenant,int offset,int size);
  Task<SalesDashboard> Dashboard(Guid tenant,DateOnly from,DateOnly to);
  Task<OperationResult> DirectSale(Guid tenant,Guid actor,Guid id,DirectSaleInput input);
  Task<ReportData?> Report(Guid tenant,DateOnly from,DateOnly to,string status);
+}
+
+public sealed record AlertMailClaim(Guid Id,Guid ClaimId);
+public sealed record AlertMailRecipient(string Email,string CompanyName);
+public interface IInventoryAlertMail
+{
+ bool IsConfigured {get;}
+ Task SendAsync(string email,string companyName,CancellationToken cancellationToken);
 }

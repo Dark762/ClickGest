@@ -21,7 +21,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             THEN {RESERVABLE} ELSE 0 END AS Available,
           ((NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)) AS ControlComplete,
           coalesce(l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date,false) AS IsExpired,
-          coalesce(l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date AND l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+30,false) AS IsExpiring,coalesce(p.is_active,false) AS ProductActive,p.unit_code AS UnitCode
+          coalesce(l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date AND l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+coalesce((SELECT expiry_days FROM Management.inventory_alert_preferences WHERE tenant_id=l.tenant_id),30),false) AS IsExpiring,coalesce(p.is_active,false) AS ProductActive,p.unit_code AS UnitCode
         """.Replace("{RESERVABLE}",ReservableSql);
     private const string LotSource = """
          FROM Management.stock_lots l JOIN Management.products p ON p.id=l.product_id AND p.tenant_id=l.tenant_id
@@ -31,11 +31,11 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         SELECT p.id AS Id,p.name AS Name,p.sku AS Sku,p.unit_code AS UnitCode,coalesce(p.is_active,false) AS IsActive,
           coalesce(s.requires_lot,false) AS RequiresLot,coalesce(s.requires_expiry,false) AS RequiresExpiry,
           coalesce(sum(l.on_hand),0) AS OnHand,coalesce(sum(l.reserved),0) AS Reserved,
-          coalesce(sum({RESERVABLE}) FILTER(WHERE coalesce(p.is_active,false) AND NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date) AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)),0) AS Available
+          coalesce(sum({RESERVABLE}) FILTER(WHERE coalesce(p.is_active,false) AND NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date) AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)),0) AS Available,coalesce(s.minimum_available,0) AS MinimumAvailable
         FROM Management.products p LEFT JOIN Management.inventory_settings s ON s.tenant_id=p.tenant_id AND s.product_id=p.id
         LEFT JOIN Management.stock_lots l ON l.tenant_id=p.tenant_id AND l.product_id=p.id
         """.Replace("{RESERVABLE}",ReservableSql);
-    private const string ProductGroup = " GROUP BY p.id,p.name,p.sku,p.unit_code,p.is_active,s.requires_lot,s.requires_expiry";
+    private const string ProductGroup = " GROUP BY p.id,p.name,p.sku,p.unit_code,p.is_active,s.requires_lot,s.requires_expiry,s.minimum_available";
     private const string OrderLineFields = """
         SELECT id AS Id,product_id AS ProductId,product_name AS ProductName,sku AS Sku,category_name AS CategoryName,
           unit_code AS UnitCode,presentation_name AS PresentationName,factor AS Factor,quantity AS Quantity,delivered AS Delivered,
@@ -46,7 +46,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         SELECT id AS Id,order_id AS OrderId,original_id AS OriginalId,series AS Series,year AS Year,number AS Number,
           issued_at AS IssuedAt,issuer_name AS IssuerName,issuer_tax_id AS IssuerTaxId,issuer_address AS IssuerAddress,
           receiver_name AS ReceiverName,receiver_tax_id AS ReceiverTaxId,receiver_address AS ReceiverAddress,
-          net AS Net,tax AS Tax,surcharge AS Surcharge,total AS Total FROM Management.commercial_documents
+          net AS Net,tax AS Tax,surcharge AS Surcharge,total AS Total,external_document_reference AS ExternalDocumentReference FROM Management.commercial_documents
         """;
     private const string DocLineFields = """
         SELECT id AS Id,order_line_id AS OrderLineId,product_name AS ProductName,sku AS Sku,category_name AS CategoryName,
@@ -59,8 +59,8 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         FROM Management.commercial_document_lots
         """;
     private const string OrderFields = """
-        SELECT o.id AS Id,b.full_name AS ClientName,o.status AS Status,o.created_at AS CreatedAt
-        FROM Management.commercial_orders o JOIN Management.business_clients b ON b.id=o.client_id AND b.tenant_id=o.tenant_id
+        SELECT o.id AS Id,coalesce(b.full_name,'Consumidor final no identificado') AS ClientName,o.status AS Status,o.created_at AS CreatedAt
+        FROM Management.commercial_orders o LEFT JOIN Management.business_clients b ON b.id=o.client_id AND b.tenant_id=o.tenant_id
         """;
     private sealed record CollectionTotals(decimal Collected,int TotalPayments);
     private sealed record Receipt(Guid ActorId,string Action,string PayloadHash,Guid ResultId);
@@ -68,7 +68,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
     private sealed record Format(Guid Id,string Name,decimal Factor,decimal Price);
     private sealed record Lot(Guid Id,string LotCode,DateTime? ExpiresOn,decimal OnHand,decimal Reserved,bool Blocked);
     private sealed record Allocation(Guid LotId,decimal Reserved,string LotCode,DateTime? ExpiresOn,bool Blocked);
-    private sealed record Names(string? IssuerName,string? IssuerTaxId,string? IssuerAddress,string? ReceiverName,string? ReceiverTaxId,string? ReceiverAddress);
+    private sealed record Names(string? IssuerName,string? IssuerTaxId,string? IssuerAddress,string? ReceiverName,string? ReceiverTaxId,string? ReceiverAddress,bool Anonymous=false,string? ExternalDocumentReference=null);
     private sealed record DocumentDraft(DocumentLine Line,DocumentLot[] Lots);
     private static OperationResult Bad(string message,int status=400)=>new(null,message,status);
     private static OperationResult Ok(Guid id)=>new(id,null);
@@ -213,15 +213,16 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
     public Task<OperationResult> Configure(Guid tenant,Guid actor,StockSettingsInput input)=>Write(tenant,actor,input.OperationId,"InventorySettings",input,InventoryPermissions,async(c,tx)=>{
         var item=await FindItem(c,tx,tenant,input.ProductId);
         if(item is null)return Bad("Producto no disponible.",404);
+        if(input.MinimumAvailable is decimal minimum&&(minimum<0||minimum>StockQuantity.Maximum||(minimum!=0&&!StockQuantity.Exact(minimum,item.UnitCode))))return Bad("El stock mínimo debe respetar la unidad base del producto.");
         if(await c.ExecuteScalarAsync<bool>("""
             SELECT EXISTS(SELECT 1 FROM Management.stock_lots WHERE tenant_id=@TenantId AND product_id=@ProductId AND on_hand>0
                 AND ((@RequiresLot AND lot_code='') OR (@RequiresExpiry AND expires_on IS NULL)))
             """,new {TenantId=tenant,input.ProductId,input.RequiresLot,input.RequiresExpiry},tx))return Bad("Regulariza las existencias sin lote o caducidad antes de activar el control.",409);
         await c.ExecuteAsync("""
-            INSERT INTO Management.inventory_settings(tenant_id,product_id,requires_lot,requires_expiry)
-            VALUES(@TenantId,@ProductId,@RequiresLot,@RequiresExpiry)
-            ON CONFLICT(tenant_id,product_id) DO UPDATE SET requires_lot=excluded.requires_lot,requires_expiry=excluded.requires_expiry
-            """,new {TenantId=tenant,input.ProductId,input.RequiresLot,input.RequiresExpiry},tx);
+            INSERT INTO Management.inventory_settings(tenant_id,product_id,requires_lot,requires_expiry,minimum_available)
+            VALUES(@TenantId,@ProductId,@RequiresLot,@RequiresExpiry,coalesce(@MinimumAvailable,0))
+            ON CONFLICT(tenant_id,product_id) DO UPDATE SET requires_lot=excluded.requires_lot,requires_expiry=excluded.requires_expiry,minimum_available=coalesce(@MinimumAvailable,Management.inventory_settings.minimum_available)
+            """,new {TenantId=tenant,input.ProductId,input.RequiresLot,input.RequiresExpiry,input.MinimumAvailable},tx);
         return Ok(input.ProductId);
     });
     private static readonly string[] ReceiptPermissions=["inventory.read","inventory.manage","suppliers.read","catalog.read"];
@@ -458,9 +459,10 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             if(input.Method is not ("CASH" or "CARD" or "TRANSFER" or "OTHER")||!Optional(input.Reference,150))return Bad("Medio de cobro o referencia no válidos.");
             var draft=await FindDraft(c,tx,tenant,actor,id);
             if(draft is null||draft.Version!=input.Version)return Bad("Borrador no disponible o modificado.",409);
-            if(draft.ClientId is not Guid client)return Bad("Selecciona un cliente con datos comerciales completos.");
+            if(input.Anonymous?(draft.ClientId.HasValue||!Text(input.Reference,150)):!draft.ClientId.HasValue)return Bad("Selecciona un cliente o confirma venta anónima con referencia del documento fiscal externo.");
+            var client=draft.ClientId??Guid.Empty;
             var lines=JsonSerializer.Deserialize<OrderDraftLine[]>(draft.Lines)??[];
-            var reserved=await ReserveOrder(c,tx,tenant,new CreateOrderInput(input.OperationId,client,lines.Select(x=>x.Input).ToArray()));
+            var reserved=await ReserveOrder(c,tx,tenant,new CreateOrderInput(input.OperationId,client,lines.Select(x=>x.Input).ToArray()),input.Anonymous?input.Reference!.Trim():null);
             if(reserved.Id is not Guid orderId||reserved.Error is not null)return reserved;
             await SetOrderState(c,tx,tenant,orderId,"PREPARED");
             var orderLines=(await c.QueryAsync<OrderLine>(OrderLineFields+" WHERE tenant_id=@TenantId AND order_id=@Id",new {TenantId=tenant,Id=orderId},tx)).ToArray();
@@ -476,15 +478,15 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             return Ok(documentId);
         });
     public Task<OperationResult> CreateOrder(Guid tenant,Guid actor,CreateOrderInput input)=>Write(tenant,actor,input.OperationId,"OrderReserve",input,DraftPermissions,(c,tx)=>ReserveOrder(c,tx,tenant,input));
-    private static async Task<OperationResult> ReserveOrder(IDbConnection c,IDbTransaction tx,Guid tenant,CreateOrderInput input)
+    private static async Task<OperationResult> ReserveOrder(IDbConnection c,IDbTransaction tx,Guid tenant,CreateOrderInput input,string? anonymousReference=null)
     {
         if(input.Lines is null||input.Lines.Length is <1 or >100)return Bad("Añade entre 1 y 100 líneas.");
-        if(!await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.business_clients WHERE tenant_id=@TenantId AND id=@ClientId AND is_active)",new {TenantId=tenant,input.ClientId},tx))return Bad("Cliente no disponible.");
+        if(anonymousReference is null&&!await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.business_clients WHERE tenant_id=@TenantId AND id=@ClientId AND is_active)",new {TenantId=tenant,input.ClientId},tx))return Bad("Cliente no disponible.");
         var id=Guid.NewGuid();
-        await c.ExecuteAsync("INSERT INTO Management.commercial_orders(id,tenant_id,client_id,status) VALUES(@Id,@TenantId,@ClientId,'RESERVED')",new {Id=id,TenantId=tenant,input.ClientId},tx);
+        await c.ExecuteAsync("INSERT INTO Management.commercial_orders(id,tenant_id,client_id,status,external_document_reference) VALUES(@Id,@TenantId,@ClientId,'RESERVED',@Reference)",new {Id=id,TenantId=tenant,ClientId=anonymousReference is null?(Guid?)input.ClientId:null,Reference=anonymousReference},tx);
         foreach(var line in input.Lines)
         {
-            if(line is null||!Quantity(line.Quantity)||!Percent(line.Discount)||!Percent(line.SurchargeRate))return Bad("Cantidad, descuento o recargo no válidos.");
+            if(line is null||!Quantity(line.Quantity)||!Percent(line.Discount)||!Percent(line.SurchargeRate)||(anonymousReference is not null&&line.SurchargeRate!=0))return Bad("Cantidad, descuento o recargo no válidos. La venta anónima no admite recargo de equivalencia.");
             var item=await FindItem(c,tx,tenant,line.ProductId);
             if(item is null||!item.IsActive||string.IsNullOrWhiteSpace(item.UnitCode)||item.TaxRate is not decimal tax||!Percent(tax))return Bad("Producto sin unidad o impuesto válido.");
             decimal factor=1,price=item.Price;string? presentation=null;var unit=item.UnitCode;
@@ -541,19 +543,20 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
     private static Task<Names?> PartyNames(IDbConnection c,IDbTransaction? tx,Guid tenant,Guid order)=>c.QuerySingleOrDefaultAsync<Names>("""
         SELECT coalesce(nullif(btrim(t.legal_name),''),t.commercial_name) AS IssuerName,t.tax_id AS IssuerTaxId,
          CASE WHEN nullif(btrim(t.address),'') IS NOT NULL THEN concat_ws(' ',btrim(t.address),nullif(btrim(t.postal_code),'')) END AS IssuerAddress,
-         b.full_name AS ReceiverName,b.tax_id AS ReceiverTaxId,b.address AS ReceiverAddress
+         coalesce(b.full_name,'Consumidor final no identificado') AS ReceiverName,coalesce(b.tax_id,'') AS ReceiverTaxId,coalesce(b.address,'') AS ReceiverAddress,
+         o.client_id IS NULL AS Anonymous,o.external_document_reference AS ExternalDocumentReference
         FROM Management.commercial_orders o JOIN Management.tenants t ON t.id=o.tenant_id
-        JOIN Management.business_clients b ON b.id=o.client_id AND b.tenant_id=o.tenant_id
+        LEFT JOIN Management.business_clients b ON b.id=o.client_id AND b.tenant_id=o.tenant_id
         WHERE o.tenant_id=@TenantId AND o.id=@OrderId
         """,new {TenantId=tenant,OrderId=order},tx);
     private static OrderDeliveryReadiness DeliveryReadiness(Names? names)
     {
         static string[] Missing(string? name,string? taxId,string? address)=>new[]{(!Text(name,150)?"Nombre o razón social":null),(!Text(taxId,20)?"Identificación fiscal":null),(!Text(address,400)?"Dirección":null)}.OfType<string>().ToArray();
-        return new(Missing(names?.IssuerName,names?.IssuerTaxId,names?.IssuerAddress),Missing(names?.ReceiverName,names?.ReceiverTaxId,names?.ReceiverAddress));
+        return new(Missing(names?.IssuerName,names?.IssuerTaxId,names?.IssuerAddress),names?.Anonymous==true&&Text(names.ExternalDocumentReference,150)?[]:Missing(names?.ReceiverName,names?.ReceiverTaxId,names?.ReceiverAddress));
     }
     private static async Task<Guid> InsertDocument(IDbConnection c,IDbTransaction tx,Guid tenant,Guid order,Guid? original,Names names,DocumentDraft[] drafts)
     {
-        var series=original.HasValue?"DEV":"ALB";
+        var series=original.HasValue?"DEV":names.Anonymous?"VTA":"ALB";
         var year=(await BusinessDate(c,tx)).Year;
         var number=await c.ExecuteScalarAsync<int>("""
             INSERT INTO Management.commercial_document_series(tenant_id,series,year,last_number) VALUES(@TenantId,@Series,@Year,1)
@@ -563,12 +566,12 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         var id=Guid.NewGuid();
         var net=drafts.Sum(d=>d.Line.Net);var tax=drafts.Sum(d=>d.Line.Tax);var surcharge=drafts.Sum(d=>d.Line.Surcharge);
         await c.ExecuteAsync("""
-            INSERT INTO Management.commercial_documents(id,tenant_id,order_id,original_id,series,year,number,issuer_name,issuer_tax_id,issuer_address,receiver_name,receiver_tax_id,receiver_address,net,tax,surcharge,total,logo_bytes,logo_width,logo_height)
+            INSERT INTO Management.commercial_documents(id,tenant_id,order_id,original_id,series,year,number,issuer_name,issuer_tax_id,issuer_address,receiver_name,receiver_tax_id,receiver_address,net,tax,surcharge,total,logo_bytes,logo_width,logo_height,external_document_reference)
             VALUES(@Id,@TenantId,@OrderId,@Original,@Series,@Year,@Number,@IssuerName,@IssuerTaxId,@IssuerAddress,@ReceiverName,@ReceiverTaxId,@ReceiverAddress,@Net,@Tax,@Surcharge,@Total,
               (SELECT logo_bytes FROM Management.commercial_branding WHERE tenant_id=@TenantId),
               (SELECT logo_width FROM Management.commercial_branding WHERE tenant_id=@TenantId),
-              (SELECT logo_height FROM Management.commercial_branding WHERE tenant_id=@TenantId))
-            """,new {Id=id,TenantId=tenant,OrderId=order,Original=original,Series=series,Year=year,Number=number,names.IssuerName,names.IssuerTaxId,names.IssuerAddress,names.ReceiverName,names.ReceiverTaxId,names.ReceiverAddress,Net=net,Tax=tax,Surcharge=surcharge,Total=net+tax+surcharge},tx);
+              (SELECT logo_height FROM Management.commercial_branding WHERE tenant_id=@TenantId),@ExternalDocumentReference)
+            """,new {Id=id,TenantId=tenant,OrderId=order,Original=original,Series=series,Year=year,Number=number,names.IssuerName,names.IssuerTaxId,names.IssuerAddress,names.ReceiverName,names.ReceiverTaxId,names.ReceiverAddress,names.ExternalDocumentReference,Net=net,Tax=tax,Surcharge=surcharge,Total=net+tax+surcharge},tx);
         foreach(var draft in drafts)
         {
             var l=draft.Line;
@@ -695,7 +698,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             drafts.Add(new(line with {Id=lid,Quantity=-line.Quantity,BaseQuantity=-line.BaseQuantity,Net=-line.Net,Tax=-line.Tax,Surcharge=-line.Surcharge,Total=-line.Total},lots));
         }
         var d=original.Document;
-        var names=new Names(d.IssuerName,d.IssuerTaxId,d.IssuerAddress,d.ReceiverName,d.ReceiverTaxId,d.ReceiverAddress);
+        var names=new Names(d.IssuerName,d.IssuerTaxId,d.IssuerAddress,d.ReceiverName,d.ReceiverTaxId,d.ReceiverAddress,d.Series=="VTA",d.ExternalDocumentReference);
         return Ok(await InsertDocument(c,tx,tenant,d.OrderId,id,names,drafts.ToArray()));
     });
     public async Task<ReportSummary> Summary(Guid tenant)
@@ -703,7 +706,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         using var c=await factory.CreateConnectionAsync();
         return await c.QuerySingleAsync<ReportSummary>("""
             SELECT (SELECT count(*)::int FROM Management.commercial_orders WHERE tenant_id=@TenantId AND status IN ('RESERVED','PREPARED','PARTIAL')) AS PendingOrders,
-             (SELECT count(*)::int FROM Management.stock_lots WHERE tenant_id=@TenantId AND on_hand>0 AND expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date AND expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+30) AS ExpiringLots,
+             (SELECT count(*)::int FROM Management.stock_lots WHERE tenant_id=@TenantId AND on_hand>0 AND expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date AND expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+coalesce((SELECT expiry_days FROM Management.inventory_alert_preferences WHERE tenant_id=@TenantId),30)) AS ExpiringLots,
              coalesce((SELECT sum(total) FROM Management.commercial_documents WHERE tenant_id=@TenantId),0) AS DeliveredTotal,
              coalesce((SELECT sum(amount) FROM Management.commercial_collections WHERE tenant_id=@TenantId),0) AS Collected,
              coalesce((SELECT sum(total) FROM Management.commercial_documents WHERE tenant_id=@TenantId),0)-coalesce((SELECT sum(amount) FROM Management.commercial_collections WHERE tenant_id=@TenantId),0) AS Pending
@@ -721,28 +724,88 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
               WHERE t.is_subscription_active AND c.is_active AND
               ((c.status_id='trialing' AND c.trial_end_date>now()) OR (c.status_id IN ('active','past_due') AND (c.subscription_end_date IS NULL OR c.subscription_end_date>now())))
             ), balances AS (
-              SELECT p.tenant_id,p.id,p.name,
+              SELECT p.tenant_id,p.id,p.name,coalesce(s.minimum_available,0) AS minimum_available,
               coalesce(sum({RESERVABLE}) FILTER (WHERE NOT l.blocked AND (l.expires_on IS NULL OR l.expires_on>(now() AT TIME ZONE 'Europe/Madrid')::date)
               AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'') AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL)),0) AS available
               FROM Management.products p JOIN active_tenants t ON t.id=p.tenant_id
               LEFT JOIN Management.inventory_settings s ON s.tenant_id=p.tenant_id AND s.product_id=p.id
               LEFT JOIN Management.stock_lots l ON l.tenant_id=p.tenant_id AND l.product_id=p.id
-              WHERE p.is_active GROUP BY p.tenant_id,p.id,p.name
+              WHERE p.is_active GROUP BY p.tenant_id,p.id,p.name,s.minimum_available
             ), alerts AS (
-              SELECT tenant_id,id AS subject_id,'ZERO_STOCK' AS kind,name AS product_name,NULL::date AS expiry FROM balances WHERE available<=0
+              SELECT tenant_id,id AS subject_id,CASE WHEN available<=0 THEN 'ZERO_STOCK' ELSE 'LOW_STOCK' END AS kind,name AS product_name,NULL::date AS expiry FROM balances WHERE available<=minimum_available
               UNION ALL
               SELECT l.tenant_id,l.id,CASE WHEN l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date THEN 'EXPIRED' ELSE 'EXPIRING' END,p.name,l.expires_on
               FROM Management.stock_lots l JOIN active_tenants t ON t.id=l.tenant_id
               JOIN Management.products p ON p.id=l.product_id AND p.tenant_id=l.tenant_id
-              WHERE p.is_active AND l.on_hand>0 AND l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+30
+              LEFT JOIN Management.inventory_alert_preferences ap ON ap.tenant_id=l.tenant_id
+              WHERE p.is_active AND l.on_hand>0 AND l.expires_on<=(now() AT TIME ZONE 'Europe/Madrid')::date+coalesce(ap.expiry_days,30)
             )
             INSERT INTO Management.inventory_alerts(tenant_id,subject_id,kind,product_name,expiry,scan_id)
             SELECT tenant_id,subject_id,kind,product_name,expiry,@Run FROM alerts
             ON CONFLICT(tenant_id,subject_id,kind) DO UPDATE SET scan_id=EXCLUDED.scan_id,product_name=EXCLUDED.product_name,expiry=EXCLUDED.expiry,last_seen=now();
             DELETE FROM Management.inventory_alerts WHERE scan_id<>@Run;
+            INSERT INTO Management.inventory_alert_mail(tenant_id,user_id,mail_day)
+            SELECT r.tenant_id,r.user_id,(now() AT TIME ZONE 'Europe/Madrid')::date FROM Management.inventory_alert_recipients r
+            WHERE EXISTS(SELECT 1 FROM Management.inventory_alerts a WHERE a.tenant_id=r.tenant_id)
+            ON CONFLICT(tenant_id,user_id,mail_day) DO NOTHING;
             """.Replace("{RESERVABLE}",ReservableSql);
         await c.ExecuteAsync(new CommandDefinition(sql,new {Run=run},tx,commandTimeout:60,cancellationToken:cancellationToken));
         tx.Commit();
+    }
+    public async Task<AlertPreferences> AlertPreferences(Guid tenant)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return await c.QuerySingleOrDefaultAsync<AlertPreferences>("SELECT expiry_days AS ExpiryDays,email_enabled AS EmailEnabled FROM Management.inventory_alert_preferences WHERE tenant_id=@TenantId",new {TenantId=tenant})??new(30,false);
+    }
+    public Task<OperationResult> SetAlertPreferences(Guid tenant,Guid actor,SaveAlertPreferences input)
+        =>Write(tenant,actor,input.OperationId,"AlertPreferences",input,["inventory.read","tenant.manage"],async(c,tx)=>{
+            if(input.ExpiryDays is <1 or >365)return Bad("Indica entre 1 y 365 días.");
+            await c.ExecuteAsync("""
+                INSERT INTO Management.inventory_alert_preferences(tenant_id,expiry_days,email_enabled) VALUES(@TenantId,@ExpiryDays,@EmailEnabled)
+                ON CONFLICT(tenant_id) DO UPDATE SET expiry_days=EXCLUDED.expiry_days,email_enabled=EXCLUDED.email_enabled
+                """,new {TenantId=tenant,input.ExpiryDays,input.EmailEnabled},tx);
+            return Ok(tenant);
+        });
+    public async Task<AlertMailClaim?> ClaimAlertMail(CancellationToken cancellationToken)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction();
+        await c.ExecuteAsync(new CommandDefinition("""
+            UPDATE Management.inventory_alert_mail SET status='CANCELLED',completed_at=now(),claim_id=NULL,lease_until=NULL
+            WHERE status='PENDING' AND mail_day<(now() AT TIME ZONE 'Europe/Madrid')::date AND (lease_until IS NULL OR lease_until<now());
+            UPDATE Management.inventory_alert_mail SET status='FAILED',completed_at=now(),claim_id=NULL,lease_until=NULL
+            WHERE status='PENDING' AND attempts>=5 AND (lease_until IS NULL OR lease_until<now());
+            """,transaction:tx,cancellationToken:cancellationToken));
+        var claim=await c.QuerySingleOrDefaultAsync<AlertMailClaim>(new CommandDefinition("""
+            WITH candidate AS (
+              SELECT id FROM Management.inventory_alert_mail WHERE status='PENDING' AND attempts<5
+              AND mail_day=(now() AT TIME ZONE 'Europe/Madrid')::date
+              AND next_attempt<=now() AND (lease_until IS NULL OR lease_until<now())
+              ORDER BY next_attempt,id LIMIT 1 FOR UPDATE SKIP LOCKED
+            )
+            UPDATE Management.inventory_alert_mail m SET claim_id=@Claim,lease_until=now()+interval '5 minutes',attempts=attempts+1
+            FROM candidate WHERE m.id=candidate.id RETURNING m.id AS Id,m.claim_id AS ClaimId
+            """,new {Claim=Guid.NewGuid()},tx,cancellationToken:cancellationToken));
+        tx.Commit();return claim;
+    }
+    public async Task<AlertMailRecipient?> AlertMailRecipient(Guid id,Guid claimId,CancellationToken cancellationToken)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        return await c.QuerySingleOrDefaultAsync<AlertMailRecipient>(new CommandDefinition("""
+            SELECT r.email AS Email,r.commercial_name AS CompanyName FROM Management.inventory_alert_mail m
+            JOIN Management.inventory_alert_recipients r ON r.tenant_id=m.tenant_id AND r.user_id=m.user_id
+            WHERE m.id=@Id AND m.claim_id=@ClaimId AND m.status='PENDING' AND m.lease_until>now()
+            AND EXISTS(SELECT 1 FROM Management.inventory_alerts a WHERE a.tenant_id=m.tenant_id)
+            """,new {Id=id,ClaimId=claimId},cancellationToken:cancellationToken));
+    }
+    public async Task FinishAlertMail(Guid id,Guid claimId,bool sent,bool cancelled,CancellationToken cancellationToken)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        await c.ExecuteAsync(new CommandDefinition("""
+            UPDATE Management.inventory_alert_mail SET status=CASE WHEN @Sent THEN 'SENT' WHEN @Cancelled THEN 'CANCELLED' WHEN attempts>=5 THEN 'FAILED' ELSE 'PENDING' END,
+            completed_at=CASE WHEN @Sent OR @Cancelled OR attempts>=5 THEN now() END,
+            next_attempt=now()+make_interval(mins=>attempts*5),claim_id=NULL,lease_until=NULL
+            WHERE id=@Id AND claim_id=@ClaimId AND status='PENDING'
+            """,new {Id=id,ClaimId=claimId,Sent=sent,Cancelled=cancelled},cancellationToken:cancellationToken));
     }
     public async Task<PagedRows<InventoryAlert>> Alerts(Guid tenant,int offset,int size)
     {
@@ -750,7 +813,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         var a=new {TenantId=tenant,Offset=offset,Size=size};
         var rows=(await c.QueryAsync<InventoryAlert>("""
             SELECT subject_id AS SubjectId,kind AS Kind,product_name AS ProductName,expiry::timestamp AS Expiry,last_seen AS LastSeen
-            FROM Management.inventory_alerts WHERE tenant_id=@TenantId ORDER BY CASE kind WHEN 'EXPIRED' THEN 0 WHEN 'ZERO_STOCK' THEN 1 ELSE 2 END,product_name,subject_id LIMIT @Size OFFSET @Offset
+            FROM Management.inventory_alerts WHERE tenant_id=@TenantId ORDER BY CASE kind WHEN 'EXPIRED' THEN 0 WHEN 'ZERO_STOCK' THEN 1 WHEN 'LOW_STOCK' THEN 2 ELSE 3 END,product_name,subject_id LIMIT @Size OFFSET @Offset
             """,a,tx)).ToArray();
         var total=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.inventory_alerts WHERE tenant_id=@TenantId",a,tx);
         tx.Commit();return new(rows,total);

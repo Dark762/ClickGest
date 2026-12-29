@@ -44,14 +44,26 @@
             @if(inventoryTab=="alerts"&&inventoryAlerts is { } alerts)
             {
                 <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>Alertas de inventario</h2><p>El servicio revisa el almacén aproximadamente cada cinco minutos. Verifica las existencias antes de operar.</p></div></div>
+                    <div class="cg-team-panel-head"><div><h2>Alertas de inventario</h2><p>El servicio revisa el almacén periódicamente. Verifica las existencias antes de operar.</p></div></div>
+                    @if(alertPrefs is not null)
+                    {
+                        <div class="cg-receipt-block">
+                            <h3>Preferencias de alertas</h3>
+                            <div class="cg-operations-fields">
+                                <label>Avisar antes de caducidad (días)<input type="number" min="1" max="365" step="1" @bind="alertDays" disabled="@(Locked||!CanAlertSettings)" /></label>
+                                <label class="cg-ops-check"><input type="checkbox" @bind="alertEmail" disabled="@(Locked||!CanAlertSettings)" /><span><strong>Resumen diario por correo</strong><small>Propietario y administradores con correo verificado y permiso de inventario. Requiere SMTP configurado.</small></span></label>
+                            </div>
+                            <p class="cg-team-muted">Configura el mínimo de cada producto desde Existencias → Configurar. Cero avisa cuando no hay stock disponible.</p>
+                            @if(CanAlertSettings){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" Disabled="@(Locked||alertDays<1||alertDays>365)" OnClick="SaveAlertSettings">Guardar preferencias</MudButton>}
+                        </div>
+                    }
                     @if(alerts.Total==0){<p>No hay alertas registradas en la última consulta. Si acabas de iniciar el servicio, espera a la primera revisión.</p>}
                     else
                     {
                         <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Situación</th><th>Caducidad</th><th>Última revisión</th><th>Acción</th></tr></thead><tbody>
                         @foreach(var alert in alerts.Rows)
                         {
-                            <tr><td>@alert.ProductName</td><td><span class="cg-team-pill @(alert.Kind=="EXPIRING"?"cg-team-pill-ended":"cg-team-pill-danger")">@(alert.Kind switch {"ZERO_STOCK"=>"Sin stock disponible","EXPIRED"=>"Lote caducado",_=>"Caduca en 30 días o menos"})</span></td><td>@(alert.Expiry?.ToString("dd/MM/yyyy")??"—")</td><td>@BusinessTime.Format(alert.LastSeen)</td><td><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Locked" OnClick="@(()=>SelectInventoryTab(alert.Kind=="ZERO_STOCK"?"products":"lots"))">Consultar</MudButton></td></tr>
+                            <tr><td>@alert.ProductName</td><td><span class="cg-team-pill @(alert.Kind=="EXPIRING"?"cg-team-pill-ended":"cg-team-pill-danger")">@(alert.Kind switch {"ZERO_STOCK"=>"Sin stock disponible","LOW_STOCK"=>"Stock mínimo alcanzado","EXPIRED"=>"Lote caducado",_=>"Próximo a caducar"})</span></td><td>@(alert.Expiry?.ToString("dd/MM/yyyy")??"—")</td><td>@BusinessTime.Format(alert.LastSeen)</td><td><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Locked" OnClick="@(()=>SelectInventoryTab((alert.Kind is "ZERO_STOCK" or "LOW_STOCK")?"products":"lots"))">Consultar</MudButton></td></tr>
                         }
                         </tbody></table></div>
                         @Pagination(alertGrid,alerts.Total)
@@ -230,6 +242,7 @@
                                             <div class="cg-stock-editor-options">
                                                 <label class="cg-ops-check"><input type="checkbox" @bind="requireLot" disabled="@Locked" /> <span><strong>Identificar lote</strong><small>Solicitar el número de lote en las entradas.</small></span></label>
                                                 <label class="cg-ops-check"><input type="checkbox" @bind="requireExpiry" disabled="@Locked" /> <span><strong>Exigir caducidad</strong><small>Solicitar la fecha de caducidad en las entradas, con o sin código de lote.</small></span></label>
+                                                <label>Stock mínimo (@UnitLabel(p.UnitCode))<input type="number" min="0" max="1000000000" step="@StockQuantity.Step(p.UnitCode)" @bind="minimumAvailable" disabled="@Locked" /><small>Al llegar a este mínimo de stock disponible se genera una alerta.</small></label>
                                             </div>
                                             <div class="cg-stock-editor-actions">
                                                 <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="@(()=>settingsProduct=null)">Cancelar</MudButton>
@@ -378,7 +391,7 @@
                                 <section class="cg-receipt-block">
                                     <div class="cg-receipt-heading"><span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.Person" /></span><h3>Cliente</h3></div>
                                     <div class="cg-receipt-field">
-                                        <label id="order-client-label" for="order-client">Cliente del pedido <span class="cg-receipt-required">*</span></label>
+                                        <label id="order-client-label" for="order-client">Cliente del pedido (opcional para venta de mostrador)</label>
                                         <ReceiptSupplierPicker ForClients="true" Value="@OrderClient" ValueChanged="SetOrderClient" Search="SearchOrderClients" Disabled="@Locked" />
                                     </div>
                                 </section>
@@ -441,12 +454,13 @@
                                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!OrderReady)" OnClick="CreateOrder">Confirmar pedido y reservar</MudButton></div>
                                     @if(CanDeliver&&CanCollect)
                                     {
-                                        <div class="cg-team-panel" style="margin-top:16px"><h3>Venta directa a cliente registrado</h3><p>Entrega y registra el cobro completo en una sola operación, sin pasos de preparación. El albarán no sustituye la factura o ticket fiscal.</p>
-                                            <div class="cg-operations-fields"><label>Medio de cobro<select @bind="directMethod" disabled="@Locked"><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label><label>Referencia del cobro o factura externa (opcional)<input maxlength="150" @bind="directReference" disabled="@Locked" /></label></div>
-                                            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!OrderReady)" OnClick="DirectSale">Registrar venta y cobro</MudButton>
+                                        <div class="cg-team-panel" style="margin-top:16px"><h3>Venta directa / mostrador</h3><p>Entrega y registra el cobro completo en una sola operación. No emite factura ni ticket fiscal.</p>
+                                            @if(OrderClient is null){<label class="cg-ops-check"><input type="checkbox" @bind="directAnonymous" disabled="@Locked" /><span><strong>Venta a consumidor final sin identificar</strong><small>Emite el documento fiscal en tu sistema externo y registra su referencia aquí. No se crea un cliente ficticio.</small></span></label>}
+                                            <div class="cg-operations-fields"><label>Medio de cobro<select @bind="directMethod" disabled="@Locked"><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label><label>@(OrderClient is null?"Referencia fiscal externa obligatoria":"Referencia de cobro (opcional)")<input maxlength="150" @bind="directReference" @bind:event="oninput" disabled="@Locked" /></label></div>
+                                            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!DirectReady)" OnClick="DirectSale">Registrar venta y cobro</MudButton>
                                         </div>
                                     }
-                                    <small>@(OrderClient is null?"Selecciona el cliente del pedido.":draftLines.Count==0?"Añade al menos un producto.":"Al confirmar se reservan las cantidades del pedido.")</small>
+                                    <small>@(OrderClient is null?"Selecciona un cliente para reservar, o confirma una venta de mostrador.":draftLines.Count==0?"Añade al menos un producto.":"Al confirmar se reservan las cantidades del pedido.")</small>
                                 </div>
                             </section>
                         </div>
@@ -545,8 +559,8 @@
             @if(document is { } doc)
             {
                 <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>@Reference(doc.Document)</h2><p>Albarán de entrega / Documento comercial no fiscal</p></div><MudButton Disabled="@Locked" OnClick="CloseDocument">Cerrar</MudButton></div>
-                    <div class="cg-operations-fields"><div><strong>Emisor</strong><p>@doc.Document.IssuerName · @doc.Document.IssuerTaxId</p><p>@doc.Document.IssuerAddress</p></div><div><strong>Receptor</strong><p>@doc.Document.ReceiverName · @doc.Document.ReceiverTaxId</p><p>@doc.Document.ReceiverAddress</p></div></div>
+                    <div class="cg-team-panel-head"><div><h2>@Reference(doc.Document)</h2><p>@(doc.Document.Series=="VTA"?"Registro interno de venta / Documento comercial no fiscal":"Albarán de entrega / Documento comercial no fiscal")</p></div><MudButton Disabled="@Locked" OnClick="CloseDocument">Cerrar</MudButton></div>
+                    <div class="cg-operations-fields"><div><strong>Emisor</strong><p>@doc.Document.IssuerName · @doc.Document.IssuerTaxId</p><p>@doc.Document.IssuerAddress</p></div><div><strong>Receptor</strong><p>@doc.Document.ReceiverName @doc.Document.ReceiverTaxId</p><p>@doc.Document.ReceiverAddress</p>@if(doc.Document.ExternalDocumentReference is { } ext){<p>Documento fiscal externo: @ext</p>}</div></div>
                     <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Base" Text="Importe comercial antes de impuestos, una vez aplicado el descuento." />
                         <ContextHelp Label="IVA / RE" Text="Cuota de IVA y cuota del recargo de equivalencia, si corresponde." /></div>
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Cantidad</th><th>Lotes</th><th aria-label="Base"><ContextHelp Label="Base" Text="Importe comercial antes de impuestos, una vez aplicado el descuento." /></th><th aria-label="IVA / RE"><ContextHelp Label="IVA / RE" Text="Cuota de IVA y cuota del recargo de equivalencia, si corresponde." /></th><th>Total</th></tr></thead><tbody>
@@ -691,6 +705,12 @@
         public void Reset(){Offset=0;Search=AppliedSearch="";}
     }
     private PagedRows<InventoryAlert>? inventoryAlerts;
+    private AlertPreferences? alertPrefs;
+    private int alertDays=30;
+    private bool alertEmail,directAnonymous;
+    private decimal minimumAvailable;
+    private bool CanAlertSettings=>CanRead&&Session.Has("tenant.manage");
+    private Task SaveAlertSettings()=>CanAlertSettings&&!Locked?Submit("inventory/alert-preferences",new SaveAlertPreferences(Guid.NewGuid(),alertDays,alertEmail),"Preferencias guardadas. Se aplicarán en la próxima revisión."):Task.CompletedTask;
     private readonly GridState alertGrid=new(),stockGrid=new(),lotGrid=new(),movementGrid=new(),orderGrid=new(),documentGrid=new(),paymentGrid=new(),savedDraftGrid=new(),receiptHistoryGrid=new();
     private readonly GridState draftGrid=new(true),orderLineGrid=new(true),documentLineGrid=new(true),receiptLineGrid=new(true),receiptDetailGrid=new(true);
     private GridState[] AllGrids=>[alertGrid,stockGrid,lotGrid,movementGrid,orderGrid,documentGrid,paymentGrid,draftGrid,orderLineGrid,documentLineGrid,savedDraftGrid,receiptHistoryGrid,receiptLineGrid,receiptDetailGrid];
@@ -712,7 +732,8 @@
         var width=(max==0?0:Math.Abs(value)/max*100).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);
         return $"height:8px;margin-top:8px;border-radius:4px;width:{width}%;background:{(value<0?"#c2410c":payment?"#0f766e":"#5143d4")}";
     }
-    private Task DirectSale()=>!Locked&&OrderReady&&CanDeliver&&CanCollect?Submit($"order-drafts/{draftId}/direct-sale",new DirectSaleInput(Guid.NewGuid(),draftVersion,directMethod,directReference),"Venta comercial y cobro registrados. Emite la factura correspondiente en tu sistema fiscal."):Task.CompletedTask;
+    private bool DirectReady=>CanCreateOrder&&CanDeliver&&CanCollect&&draftLines.Count is >0 and <=100&&draftVersion>0&&!draftDirty&&(OrderClient is not null||directAnonymous&&!string.IsNullOrWhiteSpace(directReference)&&draftLines.All(l=>l.Input.SurchargeRate==0));
+    private Task DirectSale()=>!Locked&&DirectReady?Submit($"order-drafts/{draftId}/direct-sale",new DirectSaleInput(Guid.NewGuid(),draftVersion,directMethod,directReference,OrderClient is null&&directAnonymous),"Venta comercial y cobro registrados. Emite la factura correspondiente en tu sistema fiscal."):Task.CompletedTask;
     private sealed record Draft(Guid Id,OrderLineInput Input,string Name,decimal Price,string UnitCode,decimal Factor);
     private PagedRows<OrderDraftRow>? savedDrafts;
     private Guid draftId;
@@ -722,6 +743,7 @@
     private decimal DraftQuantity(Guid id)=>draftLines.Where(l=>l.Input.ProductId==id).Sum(l=>l.Input.Quantity*l.Factor);
     private void ResetDraft()
     {
+        directAnonymous=false;directReference="";
         draftId=Guid.Empty;draftVersion=0;draftDirty=draftConflict=false;draftLines.Clear();draftStock.Clear();draftGrid.Reset();
         OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;
     }
@@ -806,7 +828,7 @@
         }
         StateHasChanged();
     });
-    private void ClearView(){ResetReceiptEditor();receiptPage=null;receiptDetail=null;receiptTab="list";feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;inventoryAlerts=null;lots=null;movements=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;dashboard=null;directReference="";settingsProduct=null;editLot=null;ResetDraft();savedDrafts=null;deliverQuantities.Clear();productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;}
+    private void ClearView(){ResetReceiptEditor();receiptPage=null;receiptDetail=null;receiptTab="list";feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;inventoryAlerts=null;alertPrefs=null;lots=null;movements=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;dashboard=null;directReference="";directAnonymous=false;settingsProduct=null;editLot=null;ResetDraft();savedDrafts=null;deliverQuantities.Clear();productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -857,7 +879,8 @@
                     break;
                 case "alerts":
                     var loadedAlerts=await FetchPage<PagedRows<InventoryAlert>>(alertGrid,"inventory/alerts",x=>x.Total);
-                    if(CanRead&&Area==area&&inventoryTab=="alerts")inventoryAlerts=loadedAlerts;
+                    var prefs=await Get<AlertPreferences>("inventory/alert-preferences");
+                    if(CanRead&&Area==area&&inventoryTab=="alerts"){inventoryAlerts=loadedAlerts;alertPrefs=prefs;alertDays=prefs.ExpiryDays;alertEmail=prefs.EmailEnabled;}
                     break;
                 case "movements":
                     var loadedMovements=await FetchPage<PagedRows<StockMovement>>(movementGrid,"inventory/movements",x=>x.Total);
@@ -966,7 +989,7 @@
     private async Task SetOrderClient(SupplierLookupOption? value)
     {
         if(Locked||!CanCreateOrder||OrderClient?.Id==value?.Id)return;
-        OrderClient=value;draftDirty=true;await SaveDraftCore();
+        OrderClient=value;directAnonymous=false;directReference="";draftDirty=true;await SaveDraftCore();
     }
     private async Task<PagedRows<SupplierLookupOption>> SearchOrderClients(string search,int offset,int size)
     {
@@ -1001,7 +1024,8 @@
         "inventory/receipt-documents/save" => new("Guardar borrador","Se guardará la recepción sin modificar el almacén.","Guardar y salir"),
         "inventory/receipt-documents/confirm" => new("Confirmar recepción",$"Se incorporarán al almacén las {receiptLines.Count} líneas. Esta operación es definitiva.","Confirmar recepción"),
         _ when path.StartsWith("inventory/receipt-documents/")&&path.EndsWith("/delete") => new("Eliminar borrador","Se eliminará esta recepción sin modificar el almacén.","Eliminar",true),
-        "inventory/settings" => new("Guardar control de existencias", "Se actualizarán los requisitos de lote y caducidad del producto.", "Guardar"),
+        "inventory/settings" => new("Guardar control de existencias", "Se actualizarán los requisitos de lote, caducidad y stock mínimo del producto.", "Guardar"),
+        "inventory/alert-preferences" => new("Guardar preferencias de alertas","Se aplicarán en la siguiente revisión de inventario.","Guardar"),
         "inventory/adjustments" => new("Ajustar existencias", "Se modificará la cantidad física del lote y quedará constancia del motivo.", "Aplicar ajuste", true),
         "inventory/lots/state" => editLot?.Blocked == true
             ? new("Desbloquear lote", "Permitirá nuevas reservas si el lote cumple los demás requisitos de disponibilidad.", "Desbloquear")
@@ -1009,7 +1033,7 @@
         "order-drafts/save" => new("Guardar borrador y salir","Se guardarán las líneas y el cliente sin reservar existencias. Volverás al listado de borradores.","Guardar y salir"),
         _ when path.StartsWith("order-drafts/")&&path.EndsWith("/delete") => new("Eliminar borrador","Se eliminará este borrador. No se modificará el almacén.","Eliminar",true),
         _ when path.StartsWith("order-drafts/")&&path.EndsWith("/confirm") => new("Confirmar pedido",$"Se verificará el stock actual y se reservarán las existencias de {draftLines.Count} líneas. Si falta stock, el borrador se conserva.","Confirmar pedido"),
-        _ when path.EndsWith("/direct-sale") => new("Registrar venta directa","Se descontará el stock, se emitirá el albarán comercial y se registrará el cobro completo. No se emitirá una factura fiscal. Confirma solo si has recibido el importe.","Confirmar venta y cobro"),
+        _ when path.EndsWith("/direct-sale") => new("Registrar venta directa","Se descontará el stock, se generará el documento comercial y se registrará el cobro completo. No se emitirá una factura fiscal. Confirma solo si has recibido el importe.","Confirmar venta y cobro"),
         "orders" => new("Confirmar pedido", $"Se registrará el pedido con {draftLines.Count} líneas y se reservarán las existencias disponibles.", "Confirmar pedido"),
         _ when path.EndsWith("/prepare", StringComparison.Ordinal) => new("Confirmar preparación", "El pedido quedará preparado para la entrega.", "Confirmar preparación"),
         _ when path.EndsWith("/cancel", StringComparison.Ordinal) => new("Cancelar reservas pendientes", "Se liberarán las cantidades no entregadas. Las entregas confirmadas se conservan.", "Cancelar pendientes", true),
@@ -1047,7 +1071,7 @@
             feedback=new(Severity.Success,"Operación realizada",operation.Message);
             var oldOrder=order?.Order.Id;var oldDoc=document?.Document.Id;
             if(operation.Path=="orders"||operation.Path.StartsWith("order-drafts/")&&(operation.Path.EndsWith("/confirm")||operation.Path.EndsWith("/direct-sale"))){ResetDraft();savedDrafts=null;orderGrid.Reset();orderTab="list";}
-            if(Area=="orders"&&(operation.Path.EndsWith("/deliver",StringComparison.Ordinal)||operation.Path.EndsWith("/direct-sale"))){lastDelivered=true;directReference="";}
+            if(Area=="orders"&&(operation.Path.EndsWith("/deliver",StringComparison.Ordinal)||operation.Path.EndsWith("/direct-sale"))){lastDelivered=true;directReference="";directAnonymous=false;}
             if(operation.Path is "inventory/receipt-documents/save" or "inventory/receipt-documents/confirm")
             {ResetReceiptEditor();receiptTab="list";receiptHistoryGrid.Reset();receiptPage=null;}
             settingsProduct=null;editLot=null;payment=0;paymentReference="";
@@ -1189,8 +1213,8 @@
     }
     private void ReceiptDialogVisibilityChanged(bool visible){if(!visible)CloseReceiptDetail();}
     private void CloseReceiptDetail(){receiptDetail=null;receiptDetailGrid.Reset();}
-    private void EditSettings(StockProduct p){if(Locked||!CanManage)return;if(settingsProduct?.Id==p.Id){settingsProduct=null;return;}settingsProduct=p;requireLot=p.RequiresLot;requireExpiry=p.RequiresExpiry;}
-    private Task SaveSettings()=>settingsProduct is { } p?Submit("inventory/settings",new StockSettingsInput(Guid.NewGuid(),p.Id,requireLot,requireExpiry),"Configuración guardada."):Task.CompletedTask;
+    private void EditSettings(StockProduct p){if(Locked||!CanManage)return;if(settingsProduct?.Id==p.Id){settingsProduct=null;return;}settingsProduct=p;requireLot=p.RequiresLot;requireExpiry=p.RequiresExpiry;minimumAvailable=p.MinimumAvailable;}
+    private Task SaveSettings()=>settingsProduct is { } p?Submit("inventory/settings",new StockSettingsInput(Guid.NewGuid(),p.Id,requireLot,requireExpiry,minimumAvailable),"Configuración guardada."):Task.CompletedTask;
     private void EditLot(StockLot lot)
     {
         if(Locked||!CanManage)return;
