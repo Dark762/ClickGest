@@ -43,8 +43,8 @@
             @if (inventoryTab=="receipts" && CanReceive)
             {
                 <div class="cg-team-tabs cg-inventory-tabs" aria-label="Recepciones">
-                    <button type="button" class="cg-team-tab @(receiptTab=="list"?"cg-team-tab-active":"")" disabled="@Locked" @onclick="@(()=>SelectReceiptTab("list"))"><MudIcon Icon="@Icons.Material.Filled.History" Size="Size.Small" /> Historial y borradores</button>
-                    <button type="button" class="cg-team-tab @(receiptTab=="new"?"cg-team-tab-active":"")" disabled="@Locked" @onclick="@(()=>SelectReceiptTab("new"))"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> Nueva recepción</button>
+                    <button type="button" class="cg-team-tab @(receiptTab=="list"?"cg-team-tab-active":"")" aria-pressed="@(receiptTab=="list"?"true":"false")" disabled="@Locked" @onclick="@(()=>SelectReceiptTab("list"))"><MudIcon Icon="@Icons.Material.Filled.History" Size="Size.Small" /> Historial y borradores</button>
+                    <button type="button" class="cg-team-tab @(receiptTab=="new"?"cg-team-tab-active":"")" aria-pressed="@(receiptTab=="new"?"true":"false")" disabled="@Locked" @onclick="@(()=>SelectReceiptTab("new"))"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> Nueva recepción</button>
                 </div>
                 @if(receiptTab=="list"&&receiptPage is { } receipts)
                 {
@@ -75,7 +75,7 @@
                             <section class="cg-receipt-block">
                                 <div class="cg-receipt-heading"><span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.Business" /></span><h3>Datos de recepción</h3></div>
                                 <div class="cg-receipt-fields cg-receipt-origin">
-                                    <div class="cg-receipt-field"><label>Proveedor <span class="cg-receipt-required">*</span></label><ReceiptSupplierPicker Value="@ReceiptSupplier" ValueChanged="SetReceiptSupplier" Search="SearchReceiptSuppliers" Disabled="@Locked" /></div>
+                                    <div class="cg-receipt-field"><label id="receipt-supplier-label" for="receipt-supplier">Proveedor <span class="cg-receipt-required">*</span></label><ReceiptSupplierPicker Value="@ReceiptSupplier" ValueChanged="SetReceiptSupplier" Search="SearchReceiptSuppliers" Disabled="@Locked" /></div>
                                     <div class="cg-receipt-field"><label for="receipt-reference">Referencia del proveedor <span class="cg-receipt-optional">Opcional</span></label><input id="receipt-reference" maxlength="180" placeholder="Ej. ALB-00125" value="@reason" @oninput="SetReceiptReference" disabled="@Locked" /></div>
                                     <div class="cg-receipt-field"><label>Almacén</label><strong>Almacén principal</strong></div>
                                     <div class="cg-receipt-field"><label>Fecha de registro</label><strong>@(BusinessTime.Today.ToString("dd/MM/yyyy"))</strong><small>La fecha efectiva se registra al confirmar.</small></div>
@@ -85,7 +85,7 @@
                             </section>
                             <section class="cg-receipt-block">
                                 <div class="cg-receipt-heading"><span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span><h3>Añadir mercancía</h3></div>
-                                <div class="cg-receipt-field"><label>Producto <span class="cg-receipt-required">*</span></label><OperationProductPicker Value="@receiptProductSelection" ValueChanged="SetReceiptProduct" Search="SearchReceiptOptions" Disabled="@Locked" /></div>
+                                <div class="cg-receipt-field"><label id="receipt-product-label" for="receipt-product">Producto <span class="cg-receipt-required">*</span></label><OperationProductPicker ForReceipt="true" Value="@receiptProductSelection" ValueChanged="SetReceiptProduct" Search="SearchReceiptOptions" Disabled="@Locked" /></div>
                                 @if(ReceiptProduct is { } selected)
                                 {
                                     <div class="cg-commercial-entry-fields">
