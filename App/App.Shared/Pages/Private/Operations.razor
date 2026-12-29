@@ -453,7 +453,7 @@
                                 else
                                 {
                                     <div class="cg-team-table-wrap"><table class="cg-team-table cg-order-cart-table"><thead><tr><th>Producto / formato</th><th>Cantidad</th><th>Precio</th><th>Dto. / RE</th><th>Disponibilidad</th><th>Acción</th></tr></thead><tbody>
-                                        @foreach(var l in Visible(draftLines,draftGrid)){<tr @key="l.Id"><td data-label="Producto"><strong>@l.Name</strong></td><td data-label="Cantidad">@Q(l.Input.Quantity)</td><td data-label="Precio">@Euros(l.Price)</td><td data-label="Descuento / RE">@Q(l.Input.Discount)% / @Q(l.Input.SurchargeRate)%</td><td data-label="Disponibilidad">@if(draftStock.TryGetValue(l.Input.ProductId,out var available)){<span class="cg-team-pill @(available>=DraftQuantity(l.Input.ProductId)?"cg-team-pill-good":"cg-team-pill-pending")">@(available>=DraftQuantity(l.Input.ProductId)?"Disponible":$"Faltan {Q(DraftQuantity(l.Input.ProductId)-available)} {UnitLabel(l.UnitCode)}")</span>}else{<small>Sin verificar</small>}</td><td data-label="Acción"><MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveDraft(l))">Quitar</MudButton></td></tr>}
+                                        @foreach(var l in Visible(draftLines,draftGrid)){<tr @key="l.Id"><td data-label="Producto"><strong>@l.Name</strong></td><td data-label="Cantidad"><MudNumericField T="decimal" Value="@l.Input.Quantity" ValueChanged="@((decimal value)=>UpdateDraftQuantity(l,value))" Label="Cantidad" Variant="Variant.Outlined" Margin="Margin.Dense" Min="@(l.Input.PresentationId.HasValue||StockQuantity.Precision(l.UnitCode)==0?1m:0.001m)" Max="@StockQuantity.Maximum" Step="@(l.Input.PresentationId.HasValue||StockQuantity.Precision(l.UnitCode)==0?1m:0.001m)" Disabled="@Locked" /></td><td data-label="Precio">@Euros(l.Price)</td><td data-label="Descuento / RE">@Q(l.Input.Discount)% / @Q(l.Input.SurchargeRate)%</td><td data-label="Disponibilidad">@if(draftStock.TryGetValue(l.Input.ProductId,out var available)){<span class="cg-team-pill @(available>=DraftQuantity(l.Input.ProductId)?"cg-team-pill-good":"cg-team-pill-pending")">@(available>=DraftQuantity(l.Input.ProductId)?"Disponible":$"Faltan {Q(DraftQuantity(l.Input.ProductId)-available)} {UnitLabel(l.UnitCode)}")</span>}else{<small>Sin verificar</small>}</td><td data-label="Acción"><MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveDraft(l))">Quitar</MudButton></td></tr>}
                                     </tbody></table></div>
                                     @Pagination(draftGrid,draftLines.Count)
                                     <div class="cg-receipt-total"><span>Base estimada sin impuestos</span><strong>@Euros(DraftNet)</strong><small>Disponibilidad orientativa de la última consulta; se verifica de nuevo al confirmar.</small></div>
@@ -1083,6 +1083,18 @@
         var format=ReceiptPresentation;
         draftLines.Add(new(Guid.NewGuid(),new OrderLineInput(p.Id,format?.Id,amount,discount,surcharge),p.Name+(format is null?"":" · "+format.Name),format?.Price??p.Price,p.UnitCode,format?.Factor??1m));
         orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;draftDirty=true;await SaveDraftCore();
+    }
+    private async Task UpdateDraftQuantity(Draft line,decimal value)
+    {
+        if(Locked||!CanCreateOrder||line.Input.Quantity==value)return;
+        var index=draftLines.FindIndex(x=>x.Id==line.Id);
+        if(index<0)return;
+        if(!StockQuantity.Convert(value,line.UnitCode,line.Factor,line.Input.PresentationId.HasValue).HasValue)
+        {
+            feedback=new(Severity.Warning,"Cantidad no válida",StockQuantity.Hint(line.UnitCode,line.Input.PresentationId.HasValue));return;
+        }
+        draftLines[index]=line with {Input=line.Input with {Quantity=value}};
+        draftDirty=true;await SaveDraftCore();
     }
     private async Task RemoveDraft(Draft line)
     {
