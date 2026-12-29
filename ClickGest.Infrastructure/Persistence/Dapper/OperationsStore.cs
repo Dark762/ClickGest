@@ -189,13 +189,18 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         var a=new {TenantId=tenant,Search=search,Offset=offset};
         var products=(await c.QueryAsync<OperationProduct>("""
             SELECT p.id AS Id,p.name AS Name,p.unit_code AS UnitCode,p.base_price AS Price,p.tax_percentage AS TaxRate,
-                coalesce(s.requires_lot,false) AS RequiresLot,coalesce(s.requires_expiry,false) AS RequiresExpiry,p.sku AS Sku
+                coalesce(s.requires_lot,false) AS RequiresLot,coalesce(s.requires_expiry,false) AS RequiresExpiry,p.sku AS Sku,0::numeric AS OnHand,0::numeric AS Reserved,0::numeric AS Available
             FROM Management.products p LEFT JOIN Management.inventory_settings s ON s.tenant_id=p.tenant_id AND s.product_id=p.id
             WHERE p.tenant_id=@TenantId AND p.is_active AND p.unit_code IS NOT NULL AND (@Search='' OR strpos(lower(p.name),lower(@Search))>0 OR strpos(lower(coalesce(p.sku,'')),lower(@Search))>0)
             ORDER BY p.name,p.id LIMIT 101 OFFSET @Offset
             """,a)).ToArray();
         var hasMore=products.Length>100;
         if(hasMore)products=products[..100];
+        if(!suppliers&&products.Length>0)
+        {
+            var stock=(await StockByIds(c,tenant,products.Select(x=>x.Id).ToArray())).ToDictionary(x=>x.Id);
+            products=products.Select(p=>stock.TryGetValue(p.Id,out var balance)?p with {OnHand=balance.OnHand,Reserved=balance.Reserved,Available=balance.Available}:p).ToArray();
+        }
         var formats=(await c.QueryAsync<OperationPresentation>("""
             SELECT id AS Id,product_id AS ProductId,name AS Name,base_quantity AS Factor,price AS Price FROM Management.product_presentations
             WHERE tenant_id=@TenantId AND product_id=ANY(@Ids) AND is_active ORDER BY name,id
@@ -284,7 +289,80 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
         var names=await PartyNames(c,null,tenant,id);
         return new(order,lines,allocations,DeliveryReadiness(names));
     }
-    public Task<OperationResult> CreateOrder(Guid tenant,Guid actor,CreateOrderInput input)=>Write(tenant,actor,input.OperationId,"OrderReserve",input,["orders.read","orders.manage","clients.read","catalog.read"],async(c,tx)=>{
+    private static readonly string[] DraftPermissions=["orders.read","orders.manage","clients.read","catalog.read"];
+    private const string DraftFields="""
+        SELECT d.id AS Id,b.full_name AS ClientName,jsonb_array_length(d.lines) AS LineCount,d.version AS Version,d.updated_at AS UpdatedAt
+        FROM Management.commercial_order_drafts d LEFT JOIN Management.business_clients b ON b.tenant_id=d.tenant_id AND b.id=d.client_id
+        """;
+    private sealed record StoredDraft(Guid? ClientId,int Version,string Lines);
+    private static async Task<StockProduct[]> StockByIds(IDbConnection c,Guid tenant,Guid[] ids)
+        =>(await c.QueryAsync<StockProduct>(ProductFields+" WHERE p.tenant_id=@TenantId AND p.id=ANY(@Ids)"+ProductGroup,new {TenantId=tenant,Ids=ids})).ToArray();
+    public async Task<PagedRows<OrderDraftRow>> OrderDrafts(Guid tenant,Guid actor,int offset,int size)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        var a=new {TenantId=tenant,Actor=actor,Offset=offset,Size=size};
+        var rows=(await c.QueryAsync<OrderDraftRow>(DraftFields+" WHERE d.tenant_id=@TenantId AND d.actor_id=@Actor ORDER BY d.updated_at DESC,d.id LIMIT @Size OFFSET @Offset",a)).ToArray();
+        var total=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.commercial_order_drafts WHERE tenant_id=@TenantId AND actor_id=@Actor",a);
+        return new(rows,total);
+    }
+    private static Task<StoredDraft?> FindDraft(IDbConnection c,IDbTransaction? tx,Guid tenant,Guid actor,Guid id)
+        =>c.QuerySingleOrDefaultAsync<StoredDraft>("SELECT client_id AS ClientId,version AS Version,lines::text AS Lines FROM Management.commercial_order_drafts WHERE tenant_id=@TenantId AND actor_id=@Actor AND id=@Id",new {TenantId=tenant,Actor=actor,Id=id},tx);
+    public async Task<OrderDraftDetails?> OrderDraft(Guid tenant,Guid actor,Guid id)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);
+        var stored=await FindDraft(c,tx,tenant,actor,id);
+        if(stored is null)return null;
+        var row=await c.QuerySingleAsync<OrderDraftRow>(DraftFields+" WHERE d.tenant_id=@TenantId AND d.actor_id=@Actor AND d.id=@Id",new {TenantId=tenant,Actor=actor,Id=id},tx);
+        var lines=JsonSerializer.Deserialize<OrderDraftLine[]>(stored.Lines)??[];
+        var stock=(await c.QueryAsync<StockProduct>(ProductFields+" WHERE p.tenant_id=@TenantId AND p.id=ANY(@Ids)"+ProductGroup,new {TenantId=tenant,Ids=lines.Select(x=>x.Input.ProductId).Distinct().ToArray()},tx)).ToArray();
+        tx.Commit();return new(row,stored.ClientId,lines,stock);
+    }
+    public Task<OperationResult> SaveOrderDraft(Guid tenant,Guid actor,SaveOrderDraftInput input)
+        =>Write(tenant,actor,input.OperationId,"OrderDraftSave",input,DraftPermissions,async(c,tx)=>{
+            if(input.DraftId==Guid.Empty||input.Version<0||input.Lines is null||input.Lines.Length>100)return Bad("Borrador no válido.");
+            var existing=await FindDraft(c,tx,tenant,actor,input.DraftId);
+            if(existing is null&&input.Version!=0||existing is not null&&existing.Version!=input.Version)return Bad("El borrador ha cambiado. Vuelve a abrirlo antes de editar.",409);
+            if(input.ClientId.HasValue&&!await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.business_clients WHERE tenant_id=@TenantId AND id=@ClientId AND is_active)",new {TenantId=tenant,input.ClientId},tx))return Bad("Cliente no disponible.");
+            var lines=new List<OrderDraftLine>();
+            foreach(var line in input.Lines)
+            {
+                if(line is null||!Quantity(line.Quantity)||!Percent(line.Discount)||!Percent(line.SurchargeRate))return Bad("Cantidad, descuento o recargo no válidos.");
+                var item=await FindItem(c,tx,tenant,line.ProductId);
+                if(item is null||!item.IsActive||string.IsNullOrWhiteSpace(item.UnitCode))return Bad("Producto no disponible.");
+                decimal factor=1,price=item.Price;var name=item.Name;
+                if(line.PresentationId is Guid fid)
+                {
+                    var format=await FindFormat(c,tx,tenant,item.Id,fid);if(format is null)return Bad("Presentación no disponible.");
+                    factor=format.Factor;price=format.Price;name+=" · "+format.Name;
+                }
+                if(!StockQuantity.Convert(line.Quantity,item.UnitCode,factor,line.PresentationId.HasValue).HasValue)return Bad(StockQuantity.Hint(item.UnitCode,line.PresentationId.HasValue));
+                if(price<0||line.Quantity*price>999_999_999_999m)return Bad("Importe fuera de límites.");
+                lines.Add(new(line,name,item.UnitCode,factor,price));
+            }
+            var a=new {TenantId=tenant,Actor=actor,Id=input.DraftId,input.ClientId,input.Version,Lines=JsonSerializer.Serialize(lines)};
+            var changed=existing is null?
+                await c.ExecuteAsync("INSERT INTO Management.commercial_order_drafts(tenant_id,id,actor_id,client_id,version,lines) VALUES(@TenantId,@Id,@Actor,@ClientId,1,CAST(@Lines AS jsonb)) ON CONFLICT DO NOTHING",a,tx):
+                await c.ExecuteAsync("UPDATE Management.commercial_order_drafts SET client_id=@ClientId,lines=CAST(@Lines AS jsonb),version=version+1,updated_at=now() WHERE tenant_id=@TenantId AND actor_id=@Actor AND id=@Id AND version=@Version",a,tx);
+            return changed==1?Ok(input.DraftId):Bad("El borrador ha cambiado. Vuelve a abrirlo.",409);
+        });
+    public Task<OperationResult> DeleteOrderDraft(Guid tenant,Guid actor,Guid id,OrderDraftActionInput input)
+        =>Write(tenant,actor,input.OperationId,"OrderDraftDelete",new {id,input},DraftPermissions,async(c,tx)=>{
+            var changed=await c.ExecuteAsync("DELETE FROM Management.commercial_order_drafts WHERE tenant_id=@TenantId AND actor_id=@Actor AND id=@Id AND version=@Version",new {TenantId=tenant,Actor=actor,Id=id,input.Version},tx);
+            return changed==1?Ok(id):Bad("Borrador no disponible o modificado.",409);
+        });
+    public Task<OperationResult> ConfirmOrderDraft(Guid tenant,Guid actor,Guid id,OrderDraftActionInput input)
+        =>Write(tenant,actor,input.OperationId,"OrderDraftConfirm",new {id,input},DraftPermissions,async(c,tx)=>{
+            var draft=await FindDraft(c,tx,tenant,actor,id);
+            if(draft is null||draft.Version!=input.Version)return Bad("Borrador no disponible o modificado.",409);
+            if(draft.ClientId is not Guid client)return Bad("Selecciona un cliente.");
+            var lines=JsonSerializer.Deserialize<OrderDraftLine[]>(draft.Lines)??[];
+            var result=await ReserveOrder(c,tx,tenant,new CreateOrderInput(input.OperationId,client,lines.Select(x=>x.Input).ToArray()));
+            if(result.Error is null)await c.ExecuteAsync("DELETE FROM Management.commercial_order_drafts WHERE tenant_id=@TenantId AND actor_id=@Actor AND id=@Id",new {TenantId=tenant,Actor=actor,Id=id},tx);
+            return result;
+        });
+    public Task<OperationResult> CreateOrder(Guid tenant,Guid actor,CreateOrderInput input)=>Write(tenant,actor,input.OperationId,"OrderReserve",input,DraftPermissions,(c,tx)=>ReserveOrder(c,tx,tenant,input));
+    private static async Task<OperationResult> ReserveOrder(IDbConnection c,IDbTransaction tx,Guid tenant,CreateOrderInput input)
+    {
         if(input.Lines is null||input.Lines.Length is <1 or >100)return Bad("Añade entre 1 y 100 líneas.");
         if(!await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.business_clients WHERE tenant_id=@TenantId AND id=@ClientId AND is_active)",new {TenantId=tenant,input.ClientId},tx))return Bad("Cliente no disponible.");
         var id=Guid.NewGuid();
@@ -319,7 +397,7 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             if(qty!=0)return Bad("Existencias disponibles insuficientes para "+item.Name+".",409);
         }
         return Ok(id);
-    });
+    }
     private static Task<string?> OrderState(IDbConnection c,IDbTransaction tx,Guid tenant,Guid id)=>c.ExecuteScalarAsync<string?>("SELECT status FROM Management.commercial_orders WHERE tenant_id=@TenantId AND id=@Id",new {TenantId=tenant,Id=id},tx);
     private static Task SetOrderState(IDbConnection c,IDbTransaction tx,Guid tenant,Guid id,string state)=>c.ExecuteAsync("UPDATE Management.commercial_orders SET status=@State WHERE tenant_id=@TenantId AND id=@Id",new {TenantId=tenant,Id=id,State=state},tx);
     public Task<OperationResult> Prepare(Guid tenant,Guid actor,Guid id,OrderActionInput input)=>Write(tenant,actor,input.OperationId,"OrderPrepare",new {id,input},OrderPermissions,async(c,tx)=>{

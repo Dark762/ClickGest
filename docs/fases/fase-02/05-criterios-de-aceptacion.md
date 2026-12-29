@@ -107,3 +107,9 @@ Referencia: [especificación maestra](../../CLICKGEST_PROMPT_MAESTRO.md). Cada c
 - [ ] Confirmar que Cancelar no escribe ni descarta el formulario; Confirmar ejecuta una sola vez; una segunda solicitud concurrente se rechaza; cambiar sesión, empresa o ruta invalida la decisión pendiente.
 - [ ] Verificar que la confirmación de entrega aparece por encima del detalle del pedido, y que el mensaje de resultado se muestra después. Un reintento de operación incierta conserva su identificador de idempotencia sin confirmación duplicada.
 - [ ] Verificar teclado, lector de pantalla, tema claro/oscuro, tamaños móviles y escritorio; navegación, búsquedas, filtros, paginación, exportaciones y preferencias reversibles no requieren confirmación.
+
+## Pedidos: disponibilidad y borradores (0029)
+- [ ] Al seleccionar un producto se visualiza existencia física, reserva y disponibilidad real en unidad base, descontando las cantidades acumuladas en el pedido y convirtiendo presentaciones; avisar de insuficiencia sin impedir guardar el borrador.
+- [ ] Borradores privados por empresa y usuario, paginados, editables y eliminables con confirmación. Autoguardar el cliente y cada alta/baja o cambio de cantidad de línea; estado de guardado visible, reintento idempotente y conflictos de versión sin sobrescritura silenciosa. Los borradores no aparecen como pedidos confirmados ni afectan al inventario.
+- [ ] Confirmar por versión y en transacción: revalidar catálogo, cliente, cantidades, permisos y stock FEFO. Si falla, conservar borrador íntegro y no reservar; si tiene éxito, crear pedido y retirar borrador atómicamente. Verificar reintentos, borrado y aislamiento multiempresa.
+- [ ] Verificar recuperación tras navegar, F5 y reinicio estando conectado. Si se pierde conexión, conservar solo el último estado guardado en servidor; advertir sobre cambios pendientes en memoria. No declarar persistencia offline privada completa hasta validar el modelo de seguridad de A5.

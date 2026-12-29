@@ -5,7 +5,7 @@ public sealed record StockLot(Guid Id,Guid ProductId,string ProductName,string L
 public sealed record StockMovement(Guid Id,string ProductName,string LotCode,string Kind,decimal Quantity,string Reason,DateTime CreatedAt,DateTime? ExpiresOn=null);
 public sealed record OperationOption(Guid Id,string Name);
 public sealed record SupplierLookupOption(Guid Id,string Name,string? TaxId);
-public sealed record OperationProduct(Guid Id,string Name,string UnitCode,decimal Price,decimal? TaxRate,bool RequiresLot=false,bool RequiresExpiry=false,string? Sku=null);
+public sealed record OperationProduct(Guid Id,string Name,string UnitCode,decimal Price,decimal? TaxRate,bool RequiresLot=false,bool RequiresExpiry=false,string? Sku=null,decimal OnHand=0,decimal Reserved=0,decimal Available=0);
 public sealed record OperationPresentation(Guid Id,Guid ProductId,string Name,decimal Factor,decimal Price);
 public sealed record OperationOptions(OperationProduct[] Products,OperationPresentation[] Presentations,OperationOption[] Parties,bool HasMoreProducts=false);
 public sealed record OperationProductSelection(OperationProduct Product,OperationPresentation[] Presentations);
@@ -17,6 +17,11 @@ public sealed record ReceiveInput(Guid OperationId,Guid ProductId,Guid? Presenta
 public sealed record AdjustInput(Guid OperationId,Guid LotId,decimal Quantity,string? Reason);
 public sealed record BlockLotInput(Guid OperationId,Guid LotId,bool Blocked,string? Reason);
 public sealed record OrderLineInput(Guid ProductId,Guid? PresentationId,decimal Quantity,decimal Discount=0,decimal SurchargeRate=0);
+public sealed record SaveOrderDraftInput(Guid OperationId,Guid DraftId,int Version,Guid? ClientId,OrderLineInput[] Lines);
+public sealed record OrderDraftActionInput(Guid OperationId,int Version);
+public sealed record OrderDraftLine(OrderLineInput Input,string Name,string UnitCode,decimal Factor,decimal Price);
+public sealed record OrderDraftRow(Guid Id,string? ClientName,int LineCount,int Version,DateTime UpdatedAt);
+public sealed record OrderDraftDetails(OrderDraftRow Draft,Guid? ClientId,OrderDraftLine[] Lines,StockProduct[] Stock);
 public sealed record CreateOrderInput(Guid OperationId,Guid ClientId,OrderLineInput[] Lines);
 public sealed record OrderActionInput(Guid OperationId);
 public sealed record DeliverLineInput(Guid LineId,decimal Quantity);
