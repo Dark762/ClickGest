@@ -21,6 +21,12 @@ namespace ClickGest.Infrastructure
             // (User Secrets / environment variables) and wires telemetry and health checks.
             // NOTE: services.AddNpgsqlDataSource("clickgest") would bind to the Npgsql
             // package overload that treats the argument as a literal connection string.
+            // Administrative SQL sessions use Madrid by default, but application
+            // sessions stay in UTC (including pooled connections and interval arithmetic).
+            var connectionString = builder.Configuration.GetConnectionString("clickgest");
+            if (!string.IsNullOrWhiteSpace(connectionString))
+                builder.Configuration["ConnectionStrings:clickgest"] = PostgresSession.ForBackend(connectionString);
+
             builder.AddNpgsqlDataSource("clickgest");
 
             builder.Services.AddSingleton<IDbConnectionFactory>(sp =>

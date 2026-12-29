@@ -1,6 +1,7 @@
 ﻿using ClickGest.Shared.Abstractions;
 using Microsoft.Data.SqlClient;
 using Npgsql;
+using ClickGest.Infrastructure.Persistence.Context;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -15,8 +16,8 @@ namespace ClickGest.Infrastructure.Persistence.Dapper
         public DapperContext(string connectionString)
         {
 
-            _connectionString = connectionString
-                ?? throw new ArgumentNullException(nameof(connectionString));
+            _connectionString = PostgresSession.ForBackend(connectionString
+                ?? throw new ArgumentNullException(nameof(connectionString)));
         }
 
         public IDbConnection CreateConnection()

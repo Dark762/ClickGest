@@ -114,3 +114,24 @@ Migración incremental: crea almacenes, configuración de lote/caducidad, saldos
 ### 0026 — Controles independientes de código de lote y caducidad
 
 Retira únicamente el CHECK de 0025 que obligaba a activar el código de lote al exigir caducidad. Conserva todas las preferencias, saldos, movimientos, IDs de lote internos, claves compuestas y unicidad por tenant/producto/código/fecha. Una recepción sin código y con caducidad se agrupa por su fecha e identidad interna, y participa en FEFO. No crea códigos ficticios ni modifica históricos. Aplicar con `--cg-migrate` antes de iniciar la API actualizada, previa copia de seguridad; no alterar 0025.
+
+### 0027 — Zona horaria predeterminada de PostgreSQL
+
+Configura `Europe/Madrid` exclusivamente en la base ClickGest (no en todo el clúster), mediante `ALTER DATABASE` sobre el nombre de la base actual. Requiere que el usuario del migrador sea propietario de la base o tenga privilegios equivalentes. No altera tablas, instantes históricos ni fechas civiles. PostgreSQL aplica CET/CEST automáticamente. Una configuración explícita de usuario o cliente puede prevalecer sobre el valor predeterminado.
+
+La API, Dapper y el migrador fuerzan `Timezone=UTC` en la cadena de conexión técnica, sin modificar los secretos, para preservar la semántica de instantes, vencimientos y operaciones del backend. Los calendarios comerciales y la interfaz continúan utilizando `Europe/Madrid` de forma explícita. Los campos `timestamptz` conservan el instante; los campos `date` se mantienen sin conversión.
+
+Con backup previo y la API detenida, ejecutar:
+
+```bash
+dotnet run --project ClickGest.API -- --cg-migrate
+```
+
+Reiniciar la API y cerrar/reabrir la conexión de DBeaver, pgAdmin o psql (el ajuste solo afecta sesiones nuevas). Verificar desde una conexión administrativa sin zona explícita:
+
+```sql
+SHOW TimeZone;
+SELECT now() AS hora_madrid, now() AT TIME ZONE 'UTC' AS hora_utc;
+```
+
+El primer resultado debe ser `Europe/Madrid`; el backend seguirá devolviendo `UTC` en `SHOW TimeZone`. Si se requiere revertir el valor predeterminado, restaurar la configuración anterior mediante una nueva migración; no editar 0027 ni su checksum. No requiere reiniciar PostgreSQL.

@@ -13,6 +13,31 @@ namespace ClickGest.Infrastructure.IntegrationTests;
 public sealed class DatabaseIntegrityTests(IsolatedPostgres db) : IClassFixture<IsolatedPostgres>
 {
     [Fact]
+    public async Task MadridDatabaseDefaultPreservesUtcInstantsAndBackendSessions()
+    {
+        // No session timezone override: use the actual default of the migrated database.
+        await using var admin = new NpgsqlConnection(db.ConnectionString);
+        await admin.OpenAsync();
+        Assert.Equal("Europe/Madrid", await admin.ExecuteScalarAsync<string>("SHOW TimeZone"));
+        Assert.Equal(1, await admin.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.schema_migrations WHERE version='0027_database_timezone.sql'"));
+        Assert.Equal(13, await admin.ExecuteScalarAsync<int>("SELECT extract(hour FROM TIMESTAMPTZ '2026-01-15 12:00:00+00')::int"));
+        Assert.Equal(14, await admin.ExecuteScalarAsync<int>("SELECT extract(hour FROM TIMESTAMPTZ '2026-07-15 12:00:00+00')::int"));
+
+        var legacy = new DapperContext(db.ConnectionString);
+        using var sync = legacy.CreateConnection();
+        using var asyncConnection = await legacy.CreateConnectionAsync();
+        Assert.Equal("UTC", await sync.ExecuteScalarAsync<string>("SHOW TimeZone"));
+        Assert.Equal("UTC", await asyncConnection.ExecuteScalarAsync<string>("SHOW TimeZone"));
+
+        const string instantSql = "SELECT TIMESTAMPTZ '2026-07-15 12:00:00+00'";
+        var expected = new DateTime(2026, 7, 15, 12, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(expected, await admin.ExecuteScalarAsync<DateTime>(instantSql));
+        Assert.Equal(expected, await sync.ExecuteScalarAsync<DateTime>(instantSql));
+        Assert.Equal(expected, await asyncConnection.ExecuteScalarAsync<DateTime>(instantSql));
+        Assert.Equal(12, await sync.ExecuteScalarAsync<int>("SELECT extract(hour FROM TIMESTAMPTZ '2026-07-15 12:00:00+00')::int"));
+    }
+
+    [Fact]
     public async Task MigrationJournalIsIdempotentAndBootstrapRejectsExistingDatabase()
     {
         Assert.Equal(0, await ClickGest.Infrastructure.Persistence.PostgresMigrator.RunAsync(db.ConnectionString));
