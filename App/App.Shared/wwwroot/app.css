@@ -1555,3 +1555,39 @@ html, body { margin:0; background:var(--cg-bg); color:var(--cg-text); font-famil
 .cg-feedback-actions{display:flex;justify-content:flex-end;align-items:center;gap:10px;width:100%;flex-wrap:wrap}
 .cg-feedback-actions .mud-button{min-height:42px}
 @media(max-width:480px){.cg-feedback-actions{display:grid;grid-template-columns:minmax(0,1fr)}.cg-feedback-actions .mud-button{width:100%}.cg-feedback-icon{width:44px;height:44px}}
+
+/* Document builders: one full-width workspace, shared line grids and actions. */
+.cg-commercial-builder{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;min-width:0;align-items:start}
+.cg-commercial-builder .cg-order-entry{grid-template-columns:minmax(0,1fr);min-width:0}
+.cg-commercial-builder .cg-commercial-entry-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
+.cg-commercial-builder .cg-commercial-entry-fields input,.cg-commercial-builder .cg-commercial-entry-fields select{width:100%;min-height:44px;box-sizing:border-box}
+.cg-commercial-grid{container:order-summary / inline-size;min-width:0}
+.cg-commercial-search input{width:min(440px,100%);box-sizing:border-box;min-height:44px}
+.cg-commercial-footer,.cg-commercial-entry-actions,.cg-commercial-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px}
+.cg-commercial-row-actions{justify-content:flex-start}
+.cg-commercial-footer .mud-button,.cg-commercial-entry-actions .mud-button{min-height:44px;white-space:normal;text-transform:none}
+.cg-commercial-partial{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.cg-commercial-partial input[type=checkbox]{width:17px;height:17px;accent-color:var(--mud-palette-primary)}
+.cg-commercial-table .cg-commercial-percent{min-width:82px}
+.cg-commercial-grid .cg-commercial-table td input{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.cg-commercial-grid .cg-commercial-table td>input{min-height:39px;padding:8px;border:1px solid var(--cg-team-line);border-radius:8px;background:var(--cg-surface);color:var(--cg-text)}
+.cg-commercial-grid .cg-order-draft-status small{color:inherit;line-height:1.45}
+@container order-summary (min-width:861px){
+    .cg-commercial-grid .cg-order-cart-table-wrap{overflow:auto;max-height:min(65vh,680px)}
+    .cg-commercial-table thead th{position:sticky;top:0;z-index:2;background:var(--cg-team-soft)}
+    .cg-commercial-table td:first-child{min-width:130px}
+    .cg-commercial-table td[data-label="Lote"],.cg-commercial-table td[data-label="Caducidad"]{min-width:120px}
+}
+@container order-summary (max-width:860px){
+    .cg-commercial-grid .cg-order-cart-table-wrap{overflow:visible;border:0;max-height:none}
+    .cg-commercial-grid .cg-commercial-table,.cg-commercial-grid .cg-commercial-table tbody,.cg-commercial-grid .cg-commercial-table tr{display:block;width:100%}
+    .cg-commercial-grid .cg-commercial-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+    .cg-commercial-grid .cg-commercial-table tr{box-sizing:border-box;padding:12px;margin-bottom:10px;border:1px solid var(--cg-team-line);border-radius:12px}
+    .cg-commercial-grid .cg-commercial-table td{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;padding:8px 0;border-bottom:1px solid var(--cg-team-line)}
+    .cg-commercial-grid .cg-commercial-table td::before{content:attr(data-label);font-size:11px;font-weight:650;color:var(--cg-muted)}
+    .cg-commercial-grid .cg-commercial-table td:first-child::before{display:none}
+    .cg-commercial-grid .cg-commercial-table td:last-child{border-bottom:0}
+    .cg-commercial-grid .cg-commercial-table td .mud-input-control,.cg-commercial-grid .cg-commercial-table td>input{width:min(180px,100%);flex:0 1 180px;min-width:0;margin:0}
+}
+@media(max-width:1100px){.cg-commercial-builder .cg-commercial-entry-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.cg-commercial-builder .cg-commercial-entry-fields{grid-template-columns:minmax(0,1fr)}.cg-commercial-footer,.cg-commercial-entry-actions{display:grid;grid-template-columns:minmax(0,1fr);width:100%}.cg-commercial-footer .mud-button,.cg-commercial-entry-actions .mud-button{width:100%}}

@@ -37,3 +37,7 @@ Recepción, ajuste, reserva, preparación, entrega, devolución y cobro requiere
 
 ## Corte 0029 — Borrador persistido de pedido
 El servidor conserva borradores por tenant y usuario, sin reservas, con versión optimista y recibo idempotente. El cliente autoguarda cada cambio de cliente, cantidad o línea; muestra cambios pendientes cuando no logra guardar, permite reintentar la misma solicitud y advierte al salir. El último guardado se recupera al volver a conectar, incluso tras cambiar de pantalla/dispositivo. Los cambios posteriores no confirmados se mantienen solamente en memoria mientras se conserve el componente. Web Interactive Server no permite editar después de perder el circuito, y MAUI aún no dispone de outbox privada persistente con lease. No se almacena el contenido privado en cookies, localStorage ni service worker. La persistencia offline completa y pruebas por plataforma siguen pendientes.
+
+## Borradores de recepción
+
+Guardado explícito en servidor por usuario y empresa; no modifica existencias. Los cambios sin confirmar permanecen en memoria y se avisa al navegar; no se garantiza persistencia local offline de los datos privados. Reintento de la misma operación para respuesta incierta. Confirmación solo en servidor y en transacción completa. El historial y el detalle requieren conexión autorizada.

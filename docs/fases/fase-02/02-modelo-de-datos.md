@@ -50,3 +50,7 @@ Convierte tax_percentage de INT a numeric(12,2) sin pérdida de valores enteros 
 
 ## Migración 0018 — presentaciones
 Tabla product_presentations vinculada por FK compuesta (product_id,tenant_id); nombre único normalizado por producto, código de barras no vacío único por tenant, factor positivo numeric(18,6), precio neto numeric(18,2), versión y activo. Máximo operativo 100 formatos por producto. El producto archivado no habilita venta de sus formatos; la unidad base queda protegida si tiene presentaciones. Sin stock separado, sin modificación de filas existentes.
+
+## Recepciones documentales (0030)
+
+La tabla `Management.inventory_receipts` agrupa cabecera y líneas JSONB acotadas (máximo 100), con proveedor y nombre histórico, referencia, estado DRAFT/CONFIRMED, versión, autor, fecha de modificación y confirmación. Las líneas guardan producto, presentación, factor, cantidad, unidad base, lote, caducidad e identificador de lote confirmado. Borradores privados por empresa y autor; confirmados visibles a perfiles autorizados de la empresa e inmutables. La confirmación enlaza los movimientos de cada línea por `reference_id` igual al identificador de recepción. Se conserva el contrato anterior de recepción individual; sus movimientos históricos permanecen en Movimientos, sin agrupación retrospectiva. Las referencias repetidas del mismo proveedor solo se admiten explícitamente como entregas parciales; el bloqueo de tenant evita carreras.

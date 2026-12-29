@@ -224,34 +224,127 @@ public sealed class OperationsStore(IDbConnectionFactory factory) : IOperationsS
             """,new {TenantId=tenant,input.ProductId,input.RequiresLot,input.RequiresExpiry},tx);
         return Ok(input.ProductId);
     });
-    public Task<OperationResult> Receive(Guid tenant,Guid actor,ReceiveInput input)=>Write(tenant,actor,input.OperationId,"StockReceipt",input,["inventory.read","inventory.manage","suppliers.read","catalog.read"],async(c,tx)=>{
-        if(!Quantity(input.Quantity)||!Optional(input.LotCode,100)||!Optional(input.Reference,180))return Bad("Cantidad, lote o referencia no válidos.");
+    private static readonly string[] ReceiptPermissions=["inventory.read","inventory.manage","suppliers.read","catalog.read"];
+    private static Task<string?> SupplierName(IDbConnection c,IDbTransaction tx,Guid tenant,Guid supplier)
+        =>c.QuerySingleOrDefaultAsync<string>("SELECT company_name FROM Management.suppliers WHERE tenant_id=@TenantId AND id=@SupplierId AND is_active",new {TenantId=tenant,SupplierId=supplier},tx);
+    private static async Task<(ReceiptLine? Line,string? Error)> ValidateReceiptLine(IDbConnection c,IDbTransaction tx,Guid tenant,ReceiptLineInput input,DateOnly date)
+    {
+        if(input is null||!Quantity(input.Quantity)||!Optional(input.LotCode,100))return (null,"Cantidad o lote no válidos.");
         var item=await FindItem(c,tx,tenant,input.ProductId);
-        if(item is null||!item.IsActive||string.IsNullOrEmpty(item.UnitCode))return Bad("Producto activo con unidad necesaria.");
-        if(!await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.suppliers WHERE tenant_id=@TenantId AND id=@SupplierId AND is_active)",new {TenantId=tenant,input.SupplierId},tx))return Bad("Proveedor no disponible.");
+        if(item is null||!item.IsActive||string.IsNullOrEmpty(item.UnitCode))return (null,"Producto activo con unidad necesaria.");
         var code=input.LotCode?.Trim()??"";
-        if(item.RequiresLot&&code.Length==0)return Bad("Introduce el código de lote obligatorio del producto.");
-        if(item.RequiresExpiry&&!input.ExpiresOn.HasValue)return Bad("Introduce la fecha de caducidad obligatoria del producto.");
-        var date=await BusinessDate(c,tx);
-        if(input.ExpiresOn.HasValue&&input.ExpiresOn.Value<=DateOnly.FromDateTime(date))return Bad("No se admite recepción de mercancía caducada.");
-        decimal factor=1;
+        if(item.RequiresLot&&code.Length==0)return (null,"Introduce el código de lote obligatorio del producto.");
+        if(item.RequiresExpiry&&!input.ExpiresOn.HasValue)return (null,"Introduce la fecha de caducidad obligatoria del producto.");
+        if(input.ExpiresOn.HasValue&&input.ExpiresOn.Value<=date)return (null,"No se admite recepción de mercancía caducada.");
+        decimal factor=1;string? presentation=null;
         if(input.PresentationId is Guid fid)
         {
-            var format=await FindFormat(c,tx,tenant,item.Id,fid);if(format is null)return Bad("Presentación no disponible.");
-            factor=format.Factor;
+            var format=await FindFormat(c,tx,tenant,item.Id,fid);if(format is null)return (null,"Presentación no disponible.");
+            factor=format.Factor;presentation=format.Name;
         }
         var converted=StockQuantity.Convert(input.Quantity,item.UnitCode,factor,input.PresentationId.HasValue);
-        if(converted is not decimal qty)return Bad(StockQuantity.Hint(item.UnitCode,input.PresentationId.HasValue)+" La equivalencia también debe ser válida para la unidad base.");
-        var expires=input.ExpiresOn?.ToDateTime(TimeOnly.MinValue);
+        if(converted is not decimal qty)return (null,StockQuantity.Hint(item.UnitCode,input.PresentationId.HasValue)+" La equivalencia también debe ser válida para la unidad base.");
+        return (new ReceiptLine(input with {LotCode=code},item.Name,item.UnitCode,presentation,factor,qty),null);
+    }
+    private static async Task<Guid> ApplyReceiptLine(IDbConnection c,IDbTransaction tx,Guid tenant,Guid actor,Guid supplier,Guid referenceId,string? reference,ReceiptLine line)
+    {
         var lot=await c.ExecuteScalarAsync<Guid>("""
             INSERT INTO Management.stock_lots(tenant_id,product_id,lot_code,expires_on,on_hand)
             VALUES(@TenantId,@ProductId,@Code,CAST(@Expires AS date),@Qty)
             ON CONFLICT(tenant_id,product_id,lot_code,expires_on) DO UPDATE SET on_hand=stock_lots.on_hand+excluded.on_hand
             RETURNING id
-            """,new {TenantId=tenant,ProductId=item.Id,Code=code,Expires=expires,Qty=qty},tx);
-        await Move(c,tx,tenant,actor,lot,qty,"RECEIPT","Recepción"+(string.IsNullOrWhiteSpace(input.Reference)?"":": "+input.Reference.Trim()),input.SupplierId,input.OperationId);
-        return Ok(lot);
+            """,new {TenantId=tenant,line.Input.ProductId,Code=line.Input.LotCode??"",Expires=line.Input.ExpiresOn?.ToDateTime(TimeOnly.MinValue),Qty=line.BaseQuantity},tx);
+        await Move(c,tx,tenant,actor,lot,line.BaseQuantity,"RECEIPT","Recepción"+(string.IsNullOrWhiteSpace(reference)?"":": "+reference.Trim()),supplier,referenceId);
+        return lot;
+    }
+    // Endpoint histórico de una línea: conserva su contrato y el identificador de lote devuelto.
+    public Task<OperationResult> Receive(Guid tenant,Guid actor,ReceiveInput input)=>Write(tenant,actor,input.OperationId,"StockReceipt",input,ReceiptPermissions,async(c,tx)=>{
+        if(!Optional(input.Reference,180))return Bad("Referencia no válida.");
+        if(await SupplierName(c,tx,tenant,input.SupplierId) is null)return Bad("Proveedor no disponible.");
+        var (line,error)=await ValidateReceiptLine(c,tx,tenant,new ReceiptLineInput(input.ProductId,input.PresentationId,input.Quantity,input.LotCode,input.ExpiresOn),DateOnly.FromDateTime(await BusinessDate(c,tx)));
+        if(line is null)return Bad(error??"Línea no válida.");
+        return Ok(await ApplyReceiptLine(c,tx,tenant,actor,input.SupplierId,input.OperationId,input.Reference,line));
     });
+
+    private const string ReceiptFields="""
+        SELECT id AS Id,supplier_name AS SupplierName,reference AS Reference,status AS Status,
+            jsonb_array_length(lines) AS LineCount,version AS Version,updated_at AS UpdatedAt,confirmed_at AS ConfirmedAt
+        FROM Management.inventory_receipts
+        """;
+    private const string ReceiptVisibility=" WHERE tenant_id=@TenantId AND (status='CONFIRMED' OR actor_id=@Actor)";
+    private sealed record StoredReceipt(Guid? SupplierId,int Version,string Status,string Lines,bool AllowRepeatedReference);
+    public async Task<PagedRows<InventoryReceiptRow>> Receipts(Guid tenant,Guid actor,string search,int offset,int size)
+    {
+        using var c=await factory.CreateConnectionAsync();
+        var a=new {TenantId=tenant,Actor=actor,Search=search,Offset=offset,Size=size};
+        const string filter=ReceiptVisibility+" AND (@Search='' OR strpos(lower(coalesce(supplier_name,'')),lower(@Search))>0 OR strpos(lower(coalesce(reference,'')),lower(@Search))>0)";
+        var rows=(await c.QueryAsync<InventoryReceiptRow>(ReceiptFields+filter+" ORDER BY updated_at DESC,id LIMIT @Size OFFSET @Offset",a)).ToArray();
+        return new(rows,await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.inventory_receipts"+filter,a));
+    }
+    public async Task<InventoryReceiptDetails?> ReceiptDetails(Guid tenant,Guid actor,Guid id)
+    {
+        using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);
+        var a=new {TenantId=tenant,Actor=actor,Id=id};
+        var stored=await c.QuerySingleOrDefaultAsync<StoredReceipt>("SELECT supplier_id AS SupplierId,version AS Version,status AS Status,lines::text AS Lines,allow_repeated_reference AS AllowRepeatedReference FROM Management.inventory_receipts"+ReceiptVisibility+" AND id=@Id",a,tx);
+        if(stored is null)return null;
+        var row=await c.QuerySingleAsync<InventoryReceiptRow>(ReceiptFields+ReceiptVisibility+" AND id=@Id",a,tx);
+        tx.Commit();return new(row,stored.SupplierId,JsonSerializer.Deserialize<ReceiptLine[]>(stored.Lines)??[],stored.AllowRepeatedReference);
+    }
+    public Task<OperationResult> SaveReceipt(Guid tenant,Guid actor,ReceiptInput input,bool confirm)
+        =>Write(tenant,actor,input.OperationId,confirm?"ReceiptConfirm":"ReceiptDraftSave",input,ReceiptPermissions,async(c,tx)=>{
+            if(input.ReceiptId==Guid.Empty||input.Version<0||input.Lines is null||input.Lines.Length>100||!Optional(input.Reference,180))
+                return Bad("Recepción no válida; máximo 100 líneas y 180 caracteres de referencia.");
+            var key=new {TenantId=tenant,Actor=actor,Id=input.ReceiptId,input.Version};
+            var current=await c.QuerySingleOrDefaultAsync<StoredReceipt>("SELECT supplier_id AS SupplierId,version AS Version,status AS Status,lines::text AS Lines,allow_repeated_reference AS AllowRepeatedReference FROM Management.inventory_receipts WHERE tenant_id=@TenantId AND actor_id=@Actor AND id=@Id",key,tx);
+            if(current is null&&input.Version!=0||current is not null&&(current.Version!=input.Version||current.Status!="DRAFT"))
+                return Bad("La recepción ya se confirmó o cambió en otra sesión. Vuelve a abrirla.",409);
+            // Reject reuse of an identifier belonging to another user before any movements.
+            if(current is null&&await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.inventory_receipts WHERE tenant_id=@TenantId AND id=@Id)",key,tx))
+                return Bad("Recepción no disponible.",409);
+            if(confirm&&(input.SupplierId is null||input.Lines.Length==0))return Bad("Selecciona un proveedor y añade al menos un producto.");
+            string? supplierName=null;
+            if(input.SupplierId is Guid supplier)
+            {
+                supplierName=await SupplierName(c,tx,tenant,supplier);
+                if(supplierName is null)return Bad("Proveedor no disponible.");
+            }
+            var reference=string.IsNullOrWhiteSpace(input.Reference)?null:input.Reference.Trim();
+            if(confirm&&reference is not null&&!input.AllowRepeatedReference&&await c.ExecuteScalarAsync<bool>("""
+                SELECT EXISTS(SELECT 1 FROM Management.inventory_receipts WHERE tenant_id=@TenantId AND supplier_id=@SupplierId
+                    AND status='CONFIRMED' AND lower(btrim(reference))=lower(@Reference))
+                """,new {TenantId=tenant,input.SupplierId,Reference=reference},tx))
+                return Bad("Ya hay una recepción de este proveedor con esa referencia. Si es otra entrega parcial, marca la opción correspondiente.",409);
+            var lines=new List<ReceiptLine>();
+            var date=DateOnly.FromDateTime(await BusinessDate(c,tx));
+            for(var i=0;i<input.Lines.Length;i++)
+            {
+                var (line,error)=await ValidateReceiptLine(c,tx,tenant,input.Lines[i],date);
+                if(line is null)return Bad($"Línea {i+1}: {error}");
+                lines.Add(line);
+            }
+            // Validate every line before moving stock. The common Write transaction commits all or rolls back all.
+            if(confirm&&input.SupplierId is Guid supplierId)
+                for(var i=0;i<lines.Count;i++)
+                    lines[i]=lines[i] with {LotId=await ApplyReceiptLine(c,tx,tenant,actor,supplierId,input.ReceiptId,reference,lines[i])};
+            var a=new {key.TenantId,key.Actor,key.Id,key.Version,input.SupplierId,SupplierName=supplierName,Reference=reference,Lines=JsonSerializer.Serialize(lines),Status=confirm?"CONFIRMED":"DRAFT",Confirm=confirm,input.AllowRepeatedReference};
+            var changed=current is null?
+                await c.ExecuteAsync("""
+                    INSERT INTO Management.inventory_receipts(tenant_id,id,actor_id,supplier_id,supplier_name,reference,status,version,lines,allow_repeated_reference,confirmed_at)
+                    VALUES(@TenantId,@Id,@Actor,@SupplierId,@SupplierName,@Reference,@Status,1,CAST(@Lines AS jsonb),@AllowRepeatedReference,CASE WHEN @Confirm THEN now() END)
+                    ON CONFLICT DO NOTHING
+                    """,a,tx):
+                await c.ExecuteAsync("""
+                    UPDATE Management.inventory_receipts SET supplier_id=@SupplierId,supplier_name=@SupplierName,reference=@Reference,status=@Status,
+                    version=version+1,lines=CAST(@Lines AS jsonb),allow_repeated_reference=@AllowRepeatedReference,updated_at=now(),confirmed_at=CASE WHEN @Confirm THEN now() END
+                    WHERE tenant_id=@TenantId AND actor_id=@Actor AND id=@Id AND version=@Version AND status='DRAFT'
+                    """,a,tx);
+            return changed==1?Ok(input.ReceiptId):Bad("La recepción ha cambiado. Vuelve a abrirla.",409);
+        });
+    public Task<OperationResult> DeleteReceipt(Guid tenant,Guid actor,Guid id,OrderDraftActionInput input)
+        =>Write(tenant,actor,input.OperationId,"ReceiptDraftDelete",new {id,input},ReceiptPermissions,async(c,tx)=>{
+            var changed=await c.ExecuteAsync("DELETE FROM Management.inventory_receipts WHERE tenant_id=@TenantId AND actor_id=@Actor AND id=@Id AND status='DRAFT' AND version=@Version",new {TenantId=tenant,Actor=actor,Id=id,input.Version},tx);
+            return changed==1?Ok(id):Bad("Borrador no disponible o modificado.",409);
+        });
     public Task<OperationResult> Adjust(Guid tenant,Guid actor,AdjustInput input)=>Write(tenant,actor,input.OperationId,"StockAdjustment",input,InventoryPermissions,async(c,tx)=>{
         if(input.Quantity < -StockQuantity.Maximum||input.Quantity>StockQuantity.Maximum||input.Quantity==0||!Text(input.Reason,250))return Bad("Introduce una cantidad distinta de cero y un motivo.");
         var unit=await c.QuerySingleOrDefaultAsync<string?>("SELECT p.unit_code FROM Management.stock_lots l JOIN Management.products p ON p.tenant_id=l.tenant_id AND p.id=l.product_id WHERE l.tenant_id=@TenantId AND l.id=@LotId",new {TenantId=tenant,input.LotId},tx);
