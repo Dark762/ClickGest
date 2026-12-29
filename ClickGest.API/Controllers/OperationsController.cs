@@ -86,6 +86,8 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
     public async Task<IActionResult> Deliver(Guid id,DeliverInput input)=>Result(await store.Deliver(tenant.TenantId,tenant.UserId,id,input));
     [HttpGet("documents"),Authorize(Policy=PermissionCodes.DeliveryNotesRead)]
     public async Task<IActionResult> Documents(int offset=0,int pageSize=50)=>!ValidPage(offset)||!ValidSize(pageSize)?BadRequest():Ok(await store.Documents(tenant.TenantId,offset,pageSize));
+    [HttpGet("documents/with-collections"),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead)]
+    public async Task<IActionResult> DocumentsWithCollections(int offset=0,int pageSize=50)=>!ValidPage(offset)||!ValidSize(pageSize)?BadRequest():Ok(await store.Documents(tenant.TenantId,offset,pageSize,true));
     [HttpGet("documents/{id:guid}"),Authorize(Policy=PermissionCodes.DeliveryNotesRead)]
     public async Task<IActionResult> Document(Guid id)=>await store.Document(tenant.TenantId,id) is { } result?Ok(result):NotFound();
     [HttpPost("documents/{id:guid}/return"),Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.DeliveryNotesManage)]
