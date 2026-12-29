@@ -3,11 +3,11 @@ using ClickGest.Application.Features.Operations;
 namespace ClickGest.API.Workers;
 
 // MVP: hosted worker, durable deduplicated current alerts, one scan across API replicas.
-public sealed class InventoryAlertWorker(IServiceScopeFactory scopes,ILogger<InventoryAlertWorker> logger) : BackgroundService
+public sealed class InventoryAlertWorker(IServiceScopeFactory scopes,IConfiguration configuration,ILogger<InventoryAlertWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer=new PeriodicTimer(TimeSpan.FromMinutes(5));
+        using var timer=new PeriodicTimer(TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Operations:InventoryAlertIntervalSeconds",300),30,86400)));
         do
         {
             try

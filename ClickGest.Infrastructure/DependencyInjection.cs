@@ -52,6 +52,7 @@ namespace ClickGest.Infrastructure
             builder.Services.AddScoped<ClickGest.Application.Features.Accounts.IMyAccountStore, MyAccountStore>();
             builder.Services.AddScoped<ClickGest.Application.Features.Accounts.IProgressiveRegistration, ProgressiveRegistration>();
             builder.Services.AddSingleton<ClickGest.Application.Features.Accounts.IAccountTokenDelivery, SmtpAccountTokenDelivery>();
+            builder.Services.AddSingleton<ClickGest.Application.Features.Operations.IInventoryAlertMail,SmtpInventoryAlertMail>();
 
             // Authentication primitives. The signing key is never versioned: it comes
             // from User Secrets or an environment variable. ValidateOnStart fails fast

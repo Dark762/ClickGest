@@ -45,6 +45,8 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Environment.SetEnvironmentVariable("ConnectionStrings__clickgest", db.ConnectionString);
         Environment.SetEnvironmentVariable("Authentication__Jwt__SigningKey", Convert.ToHexString(RandomNumberGenerator.GetBytes(48)));
         Environment.SetEnvironmentVariable("Authentication__RateLimit__PermitLimit", "200");
+        Environment.SetEnvironmentVariable("Operations__InventoryAlertsEnabled", "false");
+        Environment.SetEnvironmentVariable("Operations__AlertMailEnabled", "false");
         return new WebApplicationFactory<Program>().WithWebHostBuilder(b => { b.UseEnvironment("Development"); b.ConfigureTestServices(services => { services.RemoveAll<IAccountTokenDelivery>(); services.AddSingleton<IAccountTokenDelivery>(mail); }); });
     }
     [Fact]
@@ -1540,6 +1542,27 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Contains("/Subtype /Image",newPdf);Assert.Contains("DOCUMENTO COMERCIAL NO FISCAL",newPdf);
         var oldPdf=System.Text.Encoding.Latin1.GetString(await owner.GetByteArrayAsync(root+"/documents/"+doc+"/pdf"));
         Assert.DoesNotContain("/Subtype /Image",oldPdf);
+        var anonymousDraft=Guid.NewGuid();
+        await Post(owner,root+"/order-drafts/save",new Ops.SaveOrderDraftInput(Guid.NewGuid(),anonymousDraft,0,null,[new Ops.OrderLineInput(product,null,1m)]));
+        var anonymousPath=root+"/order-drafts/"+anonymousDraft+"/direct-sale";
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(anonymousPath,new Ops.DirectSaleInput(Guid.NewGuid(),1,"CARD",null,true))).StatusCode);
+        var anonymousSale=new Ops.DirectSaleInput(Guid.NewGuid(),1,"CARD","T-001",true);
+        var anonymousId=await Post(owner,anonymousPath,anonymousSale);
+        Assert.Equal(anonymousId,await Post(owner,anonymousPath,anonymousSale));
+        Assert.Equal(12m,await dbConnection.ExecuteScalarAsync<decimal>("SELECT sum(on_hand) FROM Management.stock_lots WHERE tenant_id=@tenant",new {tenant}));
+        Assert.True(await dbConnection.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.commercial_orders WHERE tenant_id=@tenant AND client_id IS NULL AND external_document_reference='T-001')",new {tenant}));
+        Assert.Equal("VTA",await dbConnection.ExecuteScalarAsync<string>("SELECT series FROM Management.commercial_documents WHERE id=@anonymousId",new {anonymousId}));
+        Assert.Equal("T-001",await dbConnection.ExecuteScalarAsync<string>("SELECT external_document_reference FROM Management.commercial_documents WHERE id=@anonymousId",new {anonymousId}));
+        Assert.Equal(HttpStatusCode.NotFound,(await other.GetAsync(root+"/documents/"+anonymousId+"/pdf")).StatusCode);
+        await Post(owner,root+"/inventory/settings",new Ops.StockSettingsInput(Guid.NewGuid(),product,true,true,20m));
+        await Post(owner,root+"/inventory/alert-preferences",new Ops.SaveAlertPreferences(Guid.NewGuid(),5,true));
+        using var alertScope=factory.Services.CreateScope();
+        var alertStore=alertScope.ServiceProvider.GetRequiredService<Ops.IOperationsStore>();
+        await alertStore.RefreshInventoryAlerts(CancellationToken.None);
+        await alertStore.RefreshInventoryAlerts(CancellationToken.None);
+        Assert.True(await dbConnection.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.inventory_alerts WHERE tenant_id=@tenant AND kind='LOW_STOCK')",new {tenant}));
+        Assert.Equal(1,await dbConnection.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.inventory_alert_mail WHERE tenant_id=@tenant",new {tenant}));
+
 
     }
 

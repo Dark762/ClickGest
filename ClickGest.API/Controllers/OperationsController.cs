@@ -14,6 +14,10 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
     private static bool ValidPage(int offset)=>offset>=0&&offset<=1_000_000;
     private static bool ValidSize(int size)=>size is >=1 and <=100;
     private static bool ValidQuery(string? search,int offset,int pageSize)=>ValidPage(offset)&&ValidSize(pageSize)&&(search?.Length??0)<=200;
+    [HttpGet("inventory/alert-preferences"),Authorize(Policy=PermissionCodes.InventoryRead)]
+    public async Task<IActionResult> AlertPreferences()=>Ok(await store.AlertPreferences(tenant.TenantId));
+    [HttpPost("inventory/alert-preferences"),Authorize(Policy=PermissionCodes.InventoryRead),Authorize(Policy="tenant.manage")]
+    public async Task<IActionResult> SetAlertPreferences(SaveAlertPreferences input)=>Result(await store.SetAlertPreferences(tenant.TenantId,tenant.UserId,input));
     [HttpGet("inventory/alerts"),Authorize(Policy=PermissionCodes.InventoryRead)]
     public async Task<IActionResult> Alerts(int offset=0,int pageSize=25)=>!ValidPage(offset)||!ValidSize(pageSize)?BadRequest():Ok(await store.Alerts(tenant.TenantId,offset,pageSize));
     [HttpGet("inventory/products"),Authorize(Policy=PermissionCodes.InventoryRead)]
