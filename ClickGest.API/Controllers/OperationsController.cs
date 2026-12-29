@@ -28,6 +28,21 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
     public async Task<IActionResult> Configure(StockSettingsInput input)=>Result(await store.Configure(tenant.TenantId,tenant.UserId,input));
     [HttpPost("inventory/receipts"),Authorize(Policy=PermissionCodes.InventoryManage),Authorize(Policy=PermissionCodes.InventoryRead),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.CatalogRead)]
     public async Task<IActionResult> Receive(ReceiveInput input)=>Result(await store.Receive(tenant.TenantId,tenant.UserId,input));
+    [Authorize(Policy=PermissionCodes.InventoryRead),Authorize(Policy=PermissionCodes.InventoryManage),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.CatalogRead)]
+    [HttpGet("inventory/receipt-documents")]
+    public async Task<IActionResult> Receipts(string? search=null,int offset=0,int pageSize=25)=>!ValidQuery(search,offset,pageSize)?BadRequest():Ok(await store.Receipts(tenant.TenantId,tenant.UserId,search?.Trim()??"",offset,pageSize));
+    [Authorize(Policy=PermissionCodes.InventoryRead),Authorize(Policy=PermissionCodes.InventoryManage),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.CatalogRead)]
+    [HttpGet("inventory/receipt-documents/{id:guid}")]
+    public async Task<IActionResult> ReceiptDetails(Guid id)=>await store.ReceiptDetails(tenant.TenantId,tenant.UserId,id) is { } result?Ok(result):NotFound();
+    [Authorize(Policy=PermissionCodes.InventoryRead),Authorize(Policy=PermissionCodes.InventoryManage),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.CatalogRead)]
+    [HttpPost("inventory/receipt-documents/save")]
+    public async Task<IActionResult> SaveReceipt(ReceiptInput input)=>Result(await store.SaveReceipt(tenant.TenantId,tenant.UserId,input,false));
+    [Authorize(Policy=PermissionCodes.InventoryRead),Authorize(Policy=PermissionCodes.InventoryManage),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.CatalogRead)]
+    [HttpPost("inventory/receipt-documents/confirm")]
+    public async Task<IActionResult> ConfirmReceipt(ReceiptInput input)=>Result(await store.SaveReceipt(tenant.TenantId,tenant.UserId,input,true));
+    [Authorize(Policy=PermissionCodes.InventoryRead),Authorize(Policy=PermissionCodes.InventoryManage),Authorize(Policy=PermissionCodes.SuppliersRead),Authorize(Policy=PermissionCodes.CatalogRead)]
+    [HttpPost("inventory/receipt-documents/{id:guid}/delete")]
+    public async Task<IActionResult> DeleteReceipt(Guid id,OrderDraftActionInput input)=>Result(await store.DeleteReceipt(tenant.TenantId,tenant.UserId,id,input));
     [HttpPost("inventory/adjustments"),Authorize(Policy=PermissionCodes.InventoryManage),Authorize(Policy=PermissionCodes.InventoryRead)]
     public async Task<IActionResult> Adjust(AdjustInput input)=>Result(await store.Adjust(tenant.TenantId,tenant.UserId,input));
     [HttpPost("inventory/lots/state"),Authorize(Policy=PermissionCodes.InventoryManage),Authorize(Policy=PermissionCodes.InventoryRead)]

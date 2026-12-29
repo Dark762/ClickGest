@@ -4,11 +4,11 @@
 @implements IDisposable
 
 <div class="cg-supplier-picker" @onkeydown="HandleKey">
-    <button id="order-product" @ref="trigger" class="cg-supplier-trigger cg-operation-product-trigger @(Value is null?"cg-supplier-placeholder":"")"
-            type="button" disabled="@Disabled" aria-labelledby="order-product-label order-product-value"
-            aria-expanded="@(open?"true":"false")" aria-controls="@(open?"order-product-options":null)" @onclick="Toggle">
+    <button id="@IdPrefix" @ref="trigger" class="cg-supplier-trigger cg-operation-product-trigger @(Value is null?"cg-supplier-placeholder":"")"
+            type="button" disabled="@Disabled" aria-labelledby="@($"{IdPrefix}-label {IdPrefix}-value")"
+            aria-expanded="@(open?"true":"false")" aria-controls="@(open?$"{IdPrefix}-options":null)" @onclick="Toggle">
         <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
-        <span id="order-product-value" class="cg-product-picker-selected">
+        <span id="@($"{IdPrefix}-value")" class="cg-product-picker-selected">
             @if(Value is { } selected)
             {
                 <strong>@selected.Product.Name</strong><small>@Description(selected.Product)</small>
@@ -19,7 +19,7 @@
     </button>
     @if(open)
     {
-        <div id="order-product-options" class="cg-supplier-options" role="group" aria-label="Buscar y seleccionar producto" aria-busy="@(loading?"true":"false")">
+        <div id="@($"{IdPrefix}-options")" class="cg-supplier-options" role="group" aria-label="Buscar y seleccionar producto" aria-busy="@(loading?"true":"false")">
             <div class="cg-receipt-search-input cg-supplier-search">
                 <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
                 <input @ref="searchInput" type="search" aria-label="Buscar producto por nombre o SKU" placeholder="Nombre o referencia (SKU)" maxlength="200" value="@query" @oninput="SearchChanged" />
@@ -35,7 +35,7 @@
                     {
                         <button @key="row.Product.Id" type="button" class="cg-supplier-option cg-operation-product-option @(Value?.Product.Id==row.Product.Id?"cg-supplier-option-selected":"")" aria-pressed="@(Value?.Product.Id==row.Product.Id?"true":"false")" @onclick="()=>Choose(row)">
                             <span><strong>@row.Product.Name</strong><small>@Description(row.Product)</small></span>
-                            <span class="cg-product-picker-price">@row.Product.Price.ToString("N2") €<small>Sin impuestos</small></span>
+                            @if(!ForReceipt){<span class="cg-product-picker-price">@row.Product.Price.ToString("N2") €<small>Sin impuestos</small></span>}
                             @if(Value?.Product.Id==row.Product.Id){<MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" />}
                         </button>
                     }
@@ -67,6 +67,8 @@
     [Parameter] public EventCallback<OperationProductSelection?> ValueChanged {get;set;}
     [Parameter,EditorRequired] public Func<string,int,Task<OperationOptions>> Search {get;set;}=default!;
     [Parameter] public bool Disabled {get;set;}
+    [Parameter] public bool ForReceipt {get;set;}
+    private string IdPrefix=>ForReceipt?"receipt-product":"order-product";
     private readonly List<OperationProductSelection> rows=[];
     private string query="";
     private int version,nextOffset;

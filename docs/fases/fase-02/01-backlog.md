@@ -83,3 +83,8 @@ Ciclo de vida de perfiles personalizados, archivo protegido y múltiples roles p
 - Paginación local en conjuntos acotados y catálogos auxiliares ya cargados (presentaciones, catálogo de roles necesario para asignaciones, categorías, vistas de revisión y selección de exportación). Cambiar de página no modifica la selección ni limita las filas que se importan/exportan. El filtro y el tamaño reinician la página; tras una modificación se ajusta la página si deja de existir.
 - En modo sin conexión se pagina únicamente el conjunto local autorizado; no se simula el total remoto ni se amplía la cobertura de caché. Los listados estáticos de emergencia sin runtime Blazor conservan su límite de snapshot.
 - Criterio de aceptación: navegar directamente a páginas intermedias/finales, cambiar tamaño y buscar a través de todo el conjunto, comprobar estados vacíos, permisos, selección persistente y diseño responsive.
+
+## Recepciones documentales y grillas de trabajo (0030)
+
+- Pedidos y recepciones: grillas a ancho completo, filtrado local, paginador común, cantidades editables y resumen de todas las líneas. Adaptación a tarjetas en contenedores estrechos.
+- Recepción multilónea de hasta 100 líneas, con proveedor, referencia, lotes, caducidades, equivalencias, borrador y confirmación atómica; historial paginado y detalle. Referencias repetidas requieren confirmación explícita de entrega parcial.

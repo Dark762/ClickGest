@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using ClickGest.Tests;
+using Ops = ClickGest.Application.Features.Operations;
 using Dapper;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Hosting;
@@ -1513,6 +1514,71 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         using(var reader=new StreamReader(zipped.GetEntry("xl/worksheets/sheet1.xml")!.Open())){var xml=await reader.ReadToEndAsync();Assert.Contains("Fecha UTC",xml);Assert.Contains("Fecha España (Europe/Madrid)",xml);}
         var summary=(await owner.GetFromJsonAsync<ClickGest.Application.Features.Operations.ReportSummary>(root+"/summary"))!;
         Assert.Equal(11.14m,summary.DeliveredTotal);Assert.Equal(5m,summary.Collected);Assert.Equal(6.14m,summary.Pending);
+    }
+
+    [Fact]
+    public async Task MultiLineReceiptsArePrivateDraftsAtomicIdempotentAndTraceable()
+    {
+        await using var factory=Factory();using var anon=factory.CreateClient();
+        var credential=TestCredential();
+        await Register(anon,"RECEIPTS-A","receipts-a@example.com",credential);
+        await Register(anon,"RECEIPTS-B","receipts-b@example.com",credential);
+        using var owner=factory.CreateClient();using var other=factory.CreateClient();
+        var login=await Login(anon,"receipts-a@example.com",credential);Authenticate(owner,login);
+        Authenticate(other,await Login(anon,"receipts-b@example.com",credential));
+        var tenant=login.Tenant!.Id;
+        const string root="/api/tenant/operations";
+        const string receipt=root+"/inventory/receipt-documents";
+        async Task<Guid> Post(string url,object body,HttpStatusCode expected=HttpStatusCode.OK)
+        {
+            using var response=await owner.PostAsJsonAsync(url,body);
+            Assert.True(response.StatusCode==expected,$"{url}: {response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+            return (await response.Content.ReadFromJsonAsync<CatalogCreated>())!.Id;
+        }
+        var product=await Post("/api/tenant/catalog/products",new {Name="Recepción unidades",UnitCode="unit",BasePrice=2m,TaxPercentage=10m},HttpStatusCode.Created);
+        var liquid=await Post("/api/tenant/catalog/products",new {Name="Recepción litros",UnitCode="l",BasePrice=3m,TaxPercentage=21m},HttpStatusCode.Created);
+        var supplier=await Post("/api/tenant/parties/suppliers",new {Name="Proveedor recepción",TaxId="SUP-R"},HttpStatusCode.Created);
+        await Post(root+"/inventory/settings",new {OperationId=Guid.NewGuid(),ProductId=product,RequiresLot=true,RequiresExpiry=true});
+        var expiry=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(40));
+        var lines=Enumerable.Range(1,20).Select(i=>new Ops.ReceiptLineInput(product,null,1m,"LOT-"+i,expiry)).Append(new Ops.ReceiptLineInput(liquid,null,0.8m,null,null)).ToArray();
+        var id=Guid.NewGuid();
+        var save=new Ops.ReceiptInput(Guid.NewGuid(),id,0,supplier,"ALB-001",lines);
+        Assert.Equal(id,await Post(receipt+"/save",save));Assert.Equal(id,await Post(receipt+"/save",save));
+        var draft=(await owner.GetFromJsonAsync<Ops.InventoryReceiptDetails>(receipt+"/"+id))!;
+        Assert.Equal("DRAFT",draft.Receipt.Status);Assert.Equal(21,draft.Receipt.LineCount);Assert.Equal(1,draft.Receipt.Version);
+        Assert.All(draft.Lines,l=>Assert.Null(l.LotId));
+        Assert.Equal(HttpStatusCode.NotFound,(await other.GetAsync(receipt+"/"+id)).StatusCode);
+        Assert.Equal(0,(await other.GetFromJsonAsync<Ops.PagedRows<Ops.InventoryReceiptRow>>(receipt))!.Total);
+        async Task<Ops.StockPage> Stock()=> (await owner.GetFromJsonAsync<Ops.StockPage>(root+"/inventory/products"))!;
+        Assert.All((await Stock()).Rows,p=>Assert.Equal(0m,p.OnHand));
+        var invalid=lines.ToArray();invalid[^1]=invalid[^1] with {Quantity=0.8501m};
+        var confirm=save with {OperationId=Guid.NewGuid(),Version=1};
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.PostAsJsonAsync(receipt+"/confirm",confirm with {Lines=invalid})).StatusCode);
+        Assert.All((await Stock()).Rows,p=>Assert.Equal(0m,p.OnHand));
+        Assert.Equal(0,(await owner.GetFromJsonAsync<Ops.PagedRows<Ops.StockMovement>>(root+"/inventory/movements"))!.Total);
+        Assert.Equal(1,(await owner.GetFromJsonAsync<Ops.InventoryReceiptDetails>(receipt+"/"+id))!.Receipt.Version);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(receipt+"/confirm",confirm with {OperationId=Guid.NewGuid(),Version=0})).StatusCode);
+        Assert.Equal(id,await Post(receipt+"/confirm",confirm));
+        Assert.Equal(id,await Post(receipt+"/confirm",confirm));
+        var confirmed=(await owner.GetFromJsonAsync<Ops.InventoryReceiptDetails>(receipt+"/"+id))!;
+        Assert.Equal("CONFIRMED",confirmed.Receipt.Status);Assert.NotNull(confirmed.Receipt.ConfirmedAt);Assert.All(confirmed.Lines,l=>Assert.NotNull(l.LotId));
+        Assert.Equal(20m,(await Stock()).Rows.Single(p=>p.Id==product).OnHand);
+        Assert.Equal(0.8m,(await Stock()).Rows.Single(p=>p.Id==liquid).OnHand);
+        Assert.Equal(21,(await owner.GetFromJsonAsync<Ops.PagedRows<Ops.StockMovement>>(root+"/inventory/movements"))!.Total);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(receipt+"/"+id+"/delete",new Ops.OrderDraftActionInput(Guid.NewGuid(),2))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(receipt+"/save",confirm with {OperationId=Guid.NewGuid(),Version=2})).StatusCode);
+        var partial=new Ops.ReceiptInput(Guid.NewGuid(),Guid.NewGuid(),0,supplier," alb-001 ",[lines[0]]);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(receipt+"/confirm",partial)).StatusCode);
+        Assert.Equal(partial.ReceiptId,await Post(receipt+"/confirm",partial with {OperationId=Guid.NewGuid(),AllowRepeatedReference=true}));
+        Assert.Equal(21m,(await Stock()).Rows.Single(p=>p.Id==product).OnHand);
+        var list=(await owner.GetFromJsonAsync<Ops.PagedRows<Ops.InventoryReceiptRow>>(receipt+"?search=ALB-001&pageSize=1"))!;
+        Assert.Equal(2,list.Total);Assert.Single(list.Rows);
+        var discard=new Ops.ReceiptInput(Guid.NewGuid(),Guid.NewGuid(),0,supplier,null,[]);
+        await Post(receipt+"/save",discard);
+        await Post(receipt+"/"+discard.ReceiptId+"/delete",new Ops.OrderDraftActionInput(Guid.NewGuid(),1));
+        Assert.Equal(HttpStatusCode.NotFound,(await owner.GetAsync(receipt+"/"+discard.ReceiptId)).StatusCode);
+        await using var connection=new NpgsqlConnection(db.ConnectionString);
+        Assert.Equal(21,await connection.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.stock_movements WHERE tenant_id=@tenant AND reference_id=@id",new {tenant,id}));
     }
 
     [Fact]
