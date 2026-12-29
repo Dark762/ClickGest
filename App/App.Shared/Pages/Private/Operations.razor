@@ -9,6 +9,7 @@
 @using App.Shared.Services
 
 <PageTitle>@Title | ClickGest</PageTitle>
+<NavigationLock ConfirmExternalNavigation="@(SameIdentity&&Area=="orders"&&draftDirty)" OnBeforeInternalNavigation="GuardDraftNavigation" />
 <main class="cg-team cg-operations">
     <nav class="cg-team-breadcrumb"><a href="/main"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Inicio</a><span>/</span><span>@Title</span></nav>
     <header class="cg-team-hero">
@@ -397,12 +398,12 @@
         {
             <div class="cg-team-tabs cg-inventory-tabs" aria-label="Secciones de pedidos">
                 @OrderTab("list","Pedidos",Icons.Material.Filled.ListAlt)
-                @if(CanCreateOrder){@OrderTab("new","Nuevo pedido",Icons.Material.Filled.AddShoppingCart)}
+                @if(CanCreateOrder){@OrderTab("new","Nuevo pedido",Icons.Material.Filled.AddShoppingCart) @OrderTab("drafts","Borradores",Icons.Material.Filled.Edit)}
             </div>
             @if(orderTab=="new"&&CanCreateOrder)
             {
                 <section class="cg-team-panel cg-order-builder-panel">
-                    <div class="cg-team-panel-head"><div><h2>Nuevo pedido</h2><p>Selecciona un cliente, añade productos y confirma para reservar sus existencias.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.AddShoppingCart" /></span></div>
+                    <div class="cg-team-panel-head"><div><h2>@(draftVersion>0?"Editar borrador":"Nuevo pedido")</h2><p>Los borradores se guardan automáticamente sin reservar existencias.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.AddShoppingCart" /></span></div>
                         <div class="cg-order-builder">
                             <div class="cg-order-entry">
                                 <section class="cg-receipt-block">
@@ -418,6 +419,21 @@
                                         <label id="order-product-label" for="order-product">Producto <span class="cg-receipt-required">*</span></label>
                                         <OperationProductPicker Value="@orderProductSelection" ValueChanged="SetOrderProduct" Search="SearchOrderProducts" Disabled="@Locked" />
                                     </div>
+                                    @if(ReceiptProduct is { } selected)
+                                    {
+                                        <div class="cg-receipt-block" aria-label="Disponibilidad del producto">
+                                            <MudGrid Spacing="2">
+                                                <MudItem xs="4"><div><small>Existencias</small><h3>@Q(selected.OnHand)</h3></div></MudItem>
+                                                <MudItem xs="4"><div><small>Reservadas</small><h3>@Q(selected.Reserved)</h3></div></MudItem>
+                                                <MudItem xs="4"><div><small>Disponibles</small><h3>@Q(selected.Available)</h3></div></MudItem>
+                                            </MudGrid>
+                                            <small>En @UnitLabel(selected.UnitCode). En este pedido: @Q(DraftQuantity(selected.Id)). Disponibles para añadir: @Q(Math.Max(0,selected.Available-DraftQuantity(selected.Id))).</small>
+                                            @if(OrderQuantityValid&&StockQuantity.Convert(quantity,selected.UnitCode,ReceiptPresentation?.Factor??1m,FormatId.HasValue) is decimal need&&need+DraftQuantity(selected.Id)>selected.Available)
+                                            {
+                                                <MudAlert Severity="Severity.Warning" Class="mt-2">Faltan @Q(need+DraftQuantity(selected.Id)-selected.Available) @UnitLabel(selected.UnitCode). Puedes añadir el producto al borrador y completar el stock después.</MudAlert>
+                                            }
+                                        </div>
+                                    }
                                     <div class="cg-order-fields">
                                         <div class="cg-receipt-field"><label for="order-presentation">Presentación</label><select id="order-presentation" @bind="presentationId" disabled="@(Locked||ReceiptProduct is null)"><option value="@Guid.Empty">@(ReceiptProduct is { } baseProduct?$"Unidad base · {UnitLabel(baseProduct.UnitCode)}":"Unidad base")</option>@foreach(var fmt in (orderProductSelection?.Presentations??[]).Where(p=>p.ProductId==productId)){<option value="@fmt.Id">@fmt.Name (@Q(fmt.Factor) unidades base)</option>}</select></div>
                                         <div class="cg-receipt-field"><label for="order-quantity">Cantidad</label><input id="order-quantity" type="number" min="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" step="@StockQuantity.Step(ReceiptProduct?.UnitCode,FormatId.HasValue)" max="1000000000" @bind="quantity" @bind:event="oninput" disabled="@(Locked||ReceiptProduct is null)" /><small>@StockQuantity.Hint(ReceiptProduct?.UnitCode,FormatId.HasValue)</small>@if(ReceiptProduct is not null&&!OrderQuantityValid){<small class="cg-receipt-warning">Comprueba la cantidad y la equivalencia.</small>}</div>
@@ -436,15 +452,34 @@
                                 {<div class="cg-order-empty"><MudIcon Icon="@Icons.Material.Filled.ShoppingCart" Size="Size.Large" /><strong>Aún no hay productos</strong><span>Añade una línea para preparar el pedido.</span></div>}
                                 else
                                 {
-                                    <div class="cg-team-table-wrap"><table class="cg-team-table cg-order-cart-table"><thead><tr><th>Producto / formato</th><th>Cantidad</th><th>Precio</th><th>Dto. / RE</th><th>Acción</th></tr></thead><tbody>
-                                        @foreach(var l in Visible(draftLines,draftGrid)){<tr @key="l.Id"><td data-label="Producto"><strong>@l.Name</strong></td><td data-label="Cantidad">@Q(l.Input.Quantity)</td><td data-label="Precio">@Euros(l.Price)</td><td data-label="Descuento / RE">@Q(l.Input.Discount)% / @Q(l.Input.SurchargeRate)%</td><td data-label="Acción"><MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveDraft(l))">Quitar</MudButton></td></tr>}
+                                    <div class="cg-team-table-wrap"><table class="cg-team-table cg-order-cart-table"><thead><tr><th>Producto / formato</th><th>Cantidad</th><th>Precio</th><th>Dto. / RE</th><th>Disponibilidad</th><th>Acción</th></tr></thead><tbody>
+                                        @foreach(var l in Visible(draftLines,draftGrid)){<tr @key="l.Id"><td data-label="Producto"><strong>@l.Name</strong></td><td data-label="Cantidad">@Q(l.Input.Quantity)</td><td data-label="Precio">@Euros(l.Price)</td><td data-label="Descuento / RE">@Q(l.Input.Discount)% / @Q(l.Input.SurchargeRate)%</td><td data-label="Disponibilidad">@if(draftStock.TryGetValue(l.Input.ProductId,out var available)){<span class="cg-team-pill @(available>=DraftQuantity(l.Input.ProductId)?"cg-team-pill-good":"cg-team-pill-pending")">@(available>=DraftQuantity(l.Input.ProductId)?"Disponible":$"Faltan {Q(DraftQuantity(l.Input.ProductId)-available)} {UnitLabel(l.UnitCode)}")</span>}else{<small>Sin verificar</small>}</td><td data-label="Acción"><MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveDraft(l))">Quitar</MudButton></td></tr>}
                                     </tbody></table></div>
                                     @Pagination(draftGrid,draftLines.Count)
-                                    <div class="cg-receipt-total"><span>Base estimada sin impuestos</span><strong>@Euros(DraftNet)</strong><small>Precios, impuestos y disponibilidad se verifican al confirmar.</small></div>
+                                    <div class="cg-receipt-total"><span>Base estimada sin impuestos</span><strong>@Euros(DraftNet)</strong><small>Disponibilidad orientativa de la última consulta; se verifica de nuevo al confirmar.</small></div>
                                 }
-                                <div class="cg-order-cart-footer"><small role="status">@(OrderClient is null?"Selecciona el cliente del pedido.":draftLines.Count==0?"Añade al menos un producto.":"Al confirmar se reservan las cantidades del pedido.")</small><MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!OrderReady)" OnClick="CreateOrder">Confirmar pedido y reservar</MudButton></div>
+                                <div class="cg-order-cart-footer">
+                                    <small role="status">@(draftDirty?"Cambios pendientes de guardar":draftVersion>0?"Borrador guardado · sin reservas":"Sin guardar")</small>
+                                    @if(draftDirty){<MudAlert Severity="Severity.Warning">No cierres esta pantalla hasta guardar los cambios pendientes. El último borrador confirmado por el servidor se conserva.</MudAlert>}
+                                    <MudButton FullWidth="true" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Disabled="@(Locked||(!draftDirty&&draftVersion>0)||(!draftDirty&&OrderClient is null&&draftLines.Count==0))" OnClick="SaveDraftManually">Guardar borrador</MudButton>
+                                    @if(draftConflict){<MudButton FullWidth="true" Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Locked" OnClick="SaveDraftCopy">Guardar como nuevo borrador</MudButton>}
+                                    <small>@(OrderClient is null?"Selecciona el cliente del pedido.":draftLines.Count==0?"Añade al menos un producto.":"Al confirmar se reservan las cantidades del pedido.")</small>
+                                    <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!OrderReady)" OnClick="CreateOrder">Confirmar pedido y reservar</MudButton>
+                                </div>
                             </section>
                         </div>
+                </section>
+            }
+            @if(orderTab=="drafts"&&CanCreateOrder&&savedDrafts is { } drafts)
+            {
+                <section class="cg-team-panel">
+                    <div class="cg-team-panel-head"><div><h2>Borradores</h2><p>@drafts.Total pedidos pendientes de confirmar. No reservan stock.</p></div><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Disabled="@Locked" OnClick="OpenNewOrder">Nuevo pedido</MudButton></div>
+                    @if(drafts.Total==0){<div class="cg-order-empty"><MudIcon Icon="@Icons.Material.Filled.Edit" Size="Size.Large" /><strong>No hay borradores</strong><span>Los pedidos que guardes aparecerán aquí.</span></div>}
+                    else{
+                        <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Cliente</th><th>Líneas</th><th>Última modificación</th><th>Acciones</th></tr></thead><tbody>
+                        @foreach(var d in drafts.Rows){<tr @key="d.Id"><td data-label="Cliente">@(d.ClientName??"Sin cliente")</td><td data-label="Líneas">@d.LineCount</td><td data-label="Última modificación">@BusinessTime.Format(d.UpdatedAt)</td><td data-label="Acciones"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit" Disabled="@Locked" OnClick="@(()=>OpenDraft(d.Id))">Continuar</MudButton><MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.DeleteOutline" Disabled="@Locked" OnClick="@(()=>DeleteDraft(d))">Eliminar</MudButton></td></tr>}
+                        </tbody></table></div>@Pagination(savedDraftGrid,drafts.Total)
+                    }
                 </section>
             }
             @if(orderTab=="list"&&orderPage is { } orders)
@@ -626,9 +661,9 @@
         public string Query=>$"offset={Offset}&pageSize={Size}&search={Uri.EscapeDataString(AppliedSearch)}";
         public void Reset(){Offset=0;Search=AppliedSearch="";}
     }
-    private readonly GridState stockGrid=new(),lotGrid=new(),movementGrid=new(),orderGrid=new(),documentGrid=new(),paymentGrid=new();
+    private readonly GridState stockGrid=new(),lotGrid=new(),movementGrid=new(),orderGrid=new(),documentGrid=new(),paymentGrid=new(),savedDraftGrid=new();
     private readonly GridState draftGrid=new(true),orderLineGrid=new(true),documentLineGrid=new(true);
-    private GridState[] AllGrids=>[stockGrid,lotGrid,movementGrid,orderGrid,documentGrid,paymentGrid,draftGrid,orderLineGrid,documentLineGrid];
+    private GridState[] AllGrids=>[stockGrid,lotGrid,movementGrid,orderGrid,documentGrid,paymentGrid,draftGrid,orderLineGrid,documentLineGrid,savedDraftGrid];
     private StockProduct? settingsProduct;
     private StockLot? editLot;
     private OperationOptions? options;
@@ -638,7 +673,23 @@
     private DocumentDetails? document;
     private CollectionStatus? collection;
     private ReportSummary? summary;
-    private sealed record Draft(Guid Id,OrderLineInput Input,string Name,decimal Price);
+    private sealed record Draft(Guid Id,OrderLineInput Input,string Name,decimal Price,string UnitCode,decimal Factor);
+    private PagedRows<OrderDraftRow>? savedDrafts;
+    private Guid draftId;
+    private int draftVersion;
+    private bool draftDirty,draftConflict;
+    private readonly Dictionary<Guid,decimal> draftStock=[];
+    private decimal DraftQuantity(Guid id)=>draftLines.Where(l=>l.Input.ProductId==id).Sum(l=>l.Input.Quantity*l.Factor);
+    private void ResetDraft()
+    {
+        draftId=Guid.Empty;draftVersion=0;draftDirty=draftConflict=false;draftLines.Clear();draftStock.Clear();draftGrid.Reset();
+        OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;
+    }
+    private async Task GuardDraftNavigation(LocationChangingContext context)
+    {
+        if(!SameIdentity||Area!="orders"||!draftDirty)return;
+        if(confirmDialog is null||!await confirmDialog.AskAsync(new("Cambios sin guardar","El último borrador guardado seguirá disponible, pero perderás los cambios pendientes de esta pantalla.","Salir sin guardar",true)))context.PreventNavigation();
+    }
     private sealed record Pending(string Path,object Payload,string Message);
     private readonly List<Draft> draftLines=[];
     private readonly Dictionary<Guid,decimal?> deliverQuantities=[];
@@ -663,7 +714,7 @@
     private OperationPresentation? ReceiptPresentation=>(Area=="orders"?orderProductSelection?.Presentations:options?.Presentations)?.FirstOrDefault(x=>x.Id==presentationId&&x.ProductId==productId);
     private decimal? ReceiptBaseQuantity=>ReceiptProduct is null||(presentationId!=Guid.Empty&&ReceiptPresentation is null)?null:ReceiptQuantityPreview.Calculate(receiptQuantity,ReceiptProduct.UnitCode,ReceiptPresentation?.Factor??1m,FormatId.HasValue);
     private bool OrderPercentValid=>discount>=0&&discount<=100&&decimal.Round(discount,2)==discount&&surcharge>=0&&surcharge<=100&&decimal.Round(surcharge,2)==surcharge;
-    private bool OrderReady=>CanCreateOrder&&OrderClient is not null&&draftLines.Count is >0 and <=100;
+    private bool OrderReady=>CanCreateOrder&&OrderClient is not null&&draftLines.Count is >0 and <=100&&draftVersion>0&&!draftDirty;
     private decimal DraftNet=>draftLines.Sum(l=>decimal.Round(l.Price*l.Input.Quantity*(1-l.Input.Discount/100),2,MidpointRounding.AwayFromZero));
     private bool OrderQuantityValid=>ReceiptProduct is not null&&(!FormatId.HasValue||ReceiptPresentation is not null)&&StockQuantity.Convert(quantity,ReceiptProduct.UnitCode,ReceiptPresentation?.Factor??1m,FormatId.HasValue).HasValue;
     private bool ReceiptExpiryInvalid=>expiry.HasValue&&expiry.Value.Date<=BusinessTime.Today;
@@ -706,14 +757,14 @@
         if(!SameIdentity||!CanRead){ClearView();foreach(var grid in AllGrids)grid.Reset();pending=null;feedback=null;}
         else
         {
-            if(!CanReceive&&!CanCreateOrder){options=null;ReceiptSupplier=null;OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;draftLines.Clear();if(Area=="orders")orderTab="list";if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
+            if(!CanReceive&&!CanCreateOrder){options=null;ReceiptSupplier=null;OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;ResetDraft();savedDrafts=null;if(Area=="orders")orderTab="list";if(Area=="inventory"&&inventoryTab=="receipts"){inventoryTab="products";if(!Locked)_=InvokeAsync(Reload);}}
             if(!CanViewCollections)collection=null;
             if(!CanSummary)summary=null;
             if(!CanManage){settingsProduct=null;editLot=null;}
         }
         StateHasChanged();
     });
-    private void ClearView(){feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;draftLines.Clear();deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;}
+    private void ClearView(){feedback=null;orderDialogOpen=orderStale=lastDelivered=false;OrderClient=null;orderProductSelection=null;inventory=null;lots=null;movements=null;options=null;orderPage=null;docPage=null;order=null;document=null;collection=null;summary=null;settingsProduct=null;editLot=null;ResetDraft();savedDrafts=null;deliverQuantities.Clear();partyId=productId=presentationId=Guid.Empty;quantity=1;receiptQuantity=1;ReceiptSupplier=null;receiptAppliedSearch="";discount=surcharge=payment=0;adjustmentQuantity=null;adjustmentIncrease=null;lotCode=reason=adjustReason=blockReason=paymentReference="";expiry=null;}
     public void Dispose(){disposed=true;Session.AuthenticationStateChanged-=SessionChanged;ClearView();pending=null;}
     private async Task<T> Get<T>(string relative)
     {
@@ -723,7 +774,7 @@
     private async Task RefreshWorkspace()
     {
         if(Locked)return;
-        if(Area=="orders"&&CanCreateOrder&&orderTab=="new"){orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;}
+        if(Area=="orders"&&CanCreateOrder&&orderTab=="new"&&draftDirty){await SaveDraftCore();return;}
         await Reload();
     }
     private async Task Reload()
@@ -734,7 +785,7 @@
     private void ClearLoadedPage()
     {
         if(Area=="inventory"){inventory=null;lots=null;movements=null;settingsProduct=null;editLot=null;if(inventoryTab=="receipts")options=null;}
-        else if(Area=="orders"){if(orderTab=="list")orderPage=null;else{orderProductSelection=null;SelectedProduct=Guid.Empty;}}
+        else if(Area=="orders"){if(orderTab=="list")orderPage=null;else if(orderTab=="drafts")savedDrafts=null;else draftStock.Clear();}
         else if(Area=="documents"){docPage=null;collection=null;}
         else summary=null;
     }
@@ -772,6 +823,8 @@
         else if(area=="orders")
         {
             if(orderTab=="list"){var result=await FetchPage<OrderPage>(orderGrid,"orders",x=>x.Total);if(CanRead&&Area==area)orderPage=result;}
+            else if(orderTab=="drafts"&&CanCreateOrder){var result=await FetchPage<PagedRows<OrderDraftRow>>(savedDraftGrid,"order-drafts",x=>x.Total);if(CanCreateOrder&&Area==area)savedDrafts=result;}
+            else if(orderTab=="new"&&draftVersion>0&&!draftDirty){await RefreshDraftStock();}
         }
         else if(area=="documents")
         {
@@ -806,7 +859,12 @@
     private Task OpenNewOrder()=>SelectOrderTab("new");
     private async Task SelectOrderTab(string tab)
     {
-        if(Locked||orderTab==tab||(tab=="new"&&!CanCreateOrder))return;
+        if(Locked||orderTab==tab||(tab!="list"&&!CanCreateOrder))return;
+        if(orderTab=="new"&&draftDirty)
+        {
+            if(confirmDialog is null||!await confirmDialog.AskAsync(new("Cambios sin guardar","Se perderán los cambios pendientes; el último borrador guardado se conserva.","Salir sin guardar",true))||Locked)return;
+        }
+        if(tab=="new"||orderTab=="new")ResetDraft();
         orderTab=tab;feedback=null;await Reload();
     }
     private RenderFragment OrderTab(string key,string label,string icon)=>@<button type="button" class="cg-team-tab @(orderTab==key?"cg-team-tab-active":"")" aria-pressed="@(orderTab==key?"true":"false")" disabled="@Locked" @onclick="@(()=>SelectOrderTab(key))"><MudIcon Icon="@icon" Size="Size.Small" /> @label</button>;
@@ -855,9 +913,14 @@
         if(Locked||!CanCreateOrder||orderTab!="new")return;
         if(orderProductSelection?.Product.Id!=selection?.Product.Id){quantity=1;discount=surcharge=0;presentationId=Guid.Empty;}
         orderProductSelection=selection;SelectedProduct=selection?.Product.Id??Guid.Empty;
+        if(selection is { } chosen)draftStock[chosen.Product.Id]=chosen.Product.Available;
         if(FormatId.HasValue&&ReceiptPresentation is null)presentationId=Guid.Empty;
     }
-    private void SetOrderClient(SupplierLookupOption? value){if(!Locked&&CanCreateOrder)OrderClient=value;}
+    private async Task SetOrderClient(SupplierLookupOption? value)
+    {
+        if(Locked||!CanCreateOrder||OrderClient?.Id==value?.Id)return;
+        OrderClient=value;draftDirty=true;await SaveDraftCore();
+    }
     private async Task<PagedRows<SupplierLookupOption>> SearchOrderClients(string search,int offset,int size)
     {
         if(!CanCreateOrder||!SameIdentity)throw new InvalidOperationException("No se puede consultar el directorio.");
@@ -916,6 +979,9 @@
         "inventory/lots/state" => editLot?.Blocked == true
             ? new("Desbloquear lote", "Permitirá nuevas reservas si el lote cumple los demás requisitos de disponibilidad.", "Desbloquear")
             : new("Bloquear lote", "Impedirá nuevas reservas de este lote. Las existencias se conservan.", "Bloquear", true),
+        "order-drafts/save" => new("Guardar borrador","Se guardarán las líneas y el cliente sin reservar existencias.","Guardar borrador"),
+        _ when path.StartsWith("order-drafts/")&&path.EndsWith("/delete") => new("Eliminar borrador","Se eliminará este borrador. No se modificará el almacén.","Eliminar",true),
+        _ when path.StartsWith("order-drafts/")&&path.EndsWith("/confirm") => new("Confirmar pedido",$"Se verificará el stock actual y se reservarán las existencias de {draftLines.Count} líneas. Si falta stock, el borrador se conserva.","Confirmar pedido"),
         "orders" => new("Confirmar pedido", $"Se registrará el pedido con {draftLines.Count} líneas y se reservarán las existencias disponibles.", "Confirmar pedido"),
         _ when path.EndsWith("/prepare", StringComparison.Ordinal) => new("Confirmar preparación", "El pedido quedará preparado para la entrega.", "Confirmar preparación"),
         _ when path.EndsWith("/cancel", StringComparison.Ordinal) => new("Cancelar reservas pendientes", "Se liberarán las cantidades no entregadas. Las entregas confirmadas se conservan.", "Cancelar pendientes", true),
@@ -937,18 +1003,22 @@
             {
                 if((int)r.StatusCode>=500){ShowPendingFeedback();return;}
                 pending=null;
+                if(operation.Path=="order-drafts/save"&&r.StatusCode==System.Net.HttpStatusCode.Conflict)draftConflict=true;
                 string? message=null;
                 try{message=(await r.Content.ReadFromJsonAsync<Problem>())?.Title;}catch{}
                 if(!SameIdentity)return;
                 feedback=new(r.StatusCode==System.Net.HttpStatusCode.Conflict?Severity.Warning:Severity.Error,
-                    operation.Path=="orders"?"Pedido no confirmado":"No se pudo completar la operación",
+                    (operation.Path=="orders"||operation.Path.EndsWith("/confirm")&&operation.Path.StartsWith("order-drafts/"))?"Pedido no confirmado":"No se pudo completar la operación",
                     string.IsNullOrWhiteSpace(message)?"Revisa los datos e inténtalo de nuevo.":message,
-                    operation.Path=="orders"?"El pedido no se ha registrado. Conservas los productos añadidos; revisa las cantidades o las existencias antes de volver a confirmar.":null);
+                    (operation.Path=="orders"||operation.Path.EndsWith("/confirm")&&operation.Path.StartsWith("order-drafts/"))?"El pedido no se ha registrado. El borrador se conserva; revisa cantidades o existencias antes de volver a confirmar.":null);
+                if(operation.Path.StartsWith("order-drafts/")&&operation.Path.EndsWith("/confirm")&&draftVersion>0){try{await RefreshDraftStock();}catch{draftStock.Clear();}}
                 return;
             }
-            confirmed=true;pending=null;feedback=new(Severity.Success,"Operación realizada",operation.Message);
+            confirmed=true;pending=null;
+            if(operation.Payload is SaveOrderDraftInput saved){draftId=saved.DraftId;draftVersion=saved.Version+1;draftDirty=draftConflict=false;savedDrafts=null;return;}
+            feedback=new(Severity.Success,"Operación realizada",operation.Message);
             var oldOrder=order?.Order.Id;var oldDoc=document?.Document.Id;
-            if(operation.Path=="orders"){draftLines.Clear();draftGrid.Reset();OrderClient=null;orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;orderGrid.Reset();orderTab="list";}
+            if(operation.Path=="orders"||operation.Path.StartsWith("order-drafts/")&&operation.Path.EndsWith("/confirm")){ResetDraft();savedDrafts=null;orderGrid.Reset();orderTab="list";}
             if(Area=="orders"&&operation.Path.EndsWith("/deliver",StringComparison.Ordinal))lastDelivered=true;
             if(operation.Path=="inventory/receipts"){receiptQuantity=1;lotCode=reason="";expiry=null;}
             settingsProduct=null;editLot=null;payment=0;paymentReference="";
@@ -1007,20 +1077,61 @@
         return preview.Valid&&preview.Delta is decimal delta?Submit("inventory/adjustments",new AdjustInput(Guid.NewGuid(),l.Id,delta,adjustReason),"Ajuste registrado."):Task.CompletedTask;
     }
     private Task BlockLot()=>!Locked&&CanManage&&editLot is { } l&&LotManagementPreview.CanChangeBlock(l)&&LotManagementPreview.ValidReason(blockReason)?Submit("inventory/lots/state",new BlockLotInput(Guid.NewGuid(),l.Id,!l.Blocked,blockReason),l.Blocked?"Lote desbloqueado.":"Lote bloqueado."):Task.CompletedTask;
-    private void AddLine()
+    private async Task AddLine()
     {
         if(Locked||!CanCreateOrder||!OrderQuantityValid||!OrderPercentValid||quantity is not decimal amount||orderProductSelection?.Product is not { } p||draftLines.Count>=100)return;
         var format=ReceiptPresentation;
-        draftLines.Add(new(Guid.NewGuid(),new OrderLineInput(p.Id,format?.Id,amount,discount,surcharge),p.Name+(format is null?"":" · "+format.Name),format?.Price??p.Price));
-        orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;
+        draftLines.Add(new(Guid.NewGuid(),new OrderLineInput(p.Id,format?.Id,amount,discount,surcharge),p.Name+(format is null?"":" · "+format.Name),format?.Price??p.Price,p.UnitCode,format?.Factor??1m));
+        orderProductSelection=null;SelectedProduct=Guid.Empty;quantity=1;discount=surcharge=0;draftDirty=true;await SaveDraftCore();
     }
     private async Task RemoveDraft(Draft line)
     {
         if(Locked||!draftLines.Contains(line)||confirmDialog is null||
             !await confirmDialog.AskAsync(new("Quitar producto del pedido", $"Se quitará {line.Name} del borrador. No se modificará el almacén.", "Quitar", true))||Locked)return;
-        draftLines.Remove(line);draftGrid.Offset=Math.Min(draftGrid.Offset,LastOffset(draftLines.Count,draftGrid.Size));
+        draftLines.Remove(line);draftGrid.Offset=Math.Min(draftGrid.Offset,LastOffset(draftLines.Count,draftGrid.Size));draftDirty=true;await SaveDraftCore();
     }
-    private Task CreateOrder()=>!Locked&&OrderReady&&OrderClient is { } client?Submit("orders",new CreateOrderInput(Guid.NewGuid(),client.Id,draftLines.Select(x=>x.Input).ToArray()),"Pedido confirmado y existencias reservadas."):Task.CompletedTask;
+    private async Task SaveDraftCore()
+    {
+        if(Locked||!CanCreateOrder||!draftDirty)return;
+        if(draftId==Guid.Empty)draftId=Guid.NewGuid();
+        pending=new("order-drafts/save",new SaveOrderDraftInput(Guid.NewGuid(),draftId,draftVersion,OrderClient?.Id,draftLines.Select(x=>x.Input).ToArray()),"Borrador guardado.");
+        await Retry();
+    }
+    private async Task SaveDraftManually()
+    {
+        if(Locked||!CanCreateOrder||confirmDialog is null||!await confirmDialog.AskAsync(ConfirmationFor("order-drafts/save"))||Locked)return;
+        draftDirty=true;await SaveDraftCore();
+    }
+    private async Task SaveDraftCopy()
+    {
+        if(Locked||!draftConflict||confirmDialog is null||!await confirmDialog.AskAsync(new("Guardar copia","Se guardarán tus cambios como un nuevo borrador, sin modificar el anterior.","Guardar copia"))||Locked)return;
+        draftId=Guid.Empty;draftVersion=0;draftConflict=false;draftDirty=true;await SaveDraftCore();
+    }
+    private async Task RefreshDraftStock()
+    {
+        var id=draftId;
+        var current=await Get<OrderDraftDetails>($"order-drafts/{id}");
+        if(!CanCreateOrder||draftId!=id)return;
+        draftStock.Clear();foreach(var balance in current.Stock)draftStock[balance.Id]=balance.Available;
+        if(current.Draft.Version!=draftVersion){draftConflict=true;draftDirty=true;feedback=new(Severity.Warning,"Borrador modificado","El borrador ha cambiado en otra sesión. Abre de nuevo el borrador o guarda una copia.");}
+    }
+    private async Task OpenDraft(Guid id)
+    {
+        if(Locked||!CanCreateOrder)return;busy=true;feedback=null;
+        try
+        {
+            var loaded=await Get<OrderDraftDetails>($"order-drafts/{id}");
+            if(!CanCreateOrder)return;
+            ResetDraft();draftId=id;draftVersion=loaded.Draft.Version;orderTab="new";
+            if(loaded.ClientId is Guid client)OrderClient=new(client,loaded.Draft.ClientName??"Cliente no disponible",null);
+            foreach(var l in loaded.Lines)draftLines.Add(new(Guid.NewGuid(),l.Input,l.Name,l.Price,l.UnitCode,l.Factor));
+            foreach(var stock in loaded.Stock)draftStock[stock.Id]=stock.Available;
+        }
+        catch{if(CanCreateOrder)feedback=new(Severity.Error,"No se pudo abrir el borrador","Actualiza el listado e inténtalo de nuevo.");}
+        finally{busy=false;}
+    }
+    private Task DeleteDraft(OrderDraftRow row)=>!Locked&&CanCreateOrder?Submit($"order-drafts/{row.Id}/delete",new OrderDraftActionInput(Guid.NewGuid(),row.Version),"Borrador eliminado."):Task.CompletedTask;
+    private Task CreateOrder()=>!Locked&&OrderReady?Submit($"order-drafts/{draftId}/confirm",new OrderDraftActionInput(Guid.NewGuid(),draftVersion),"Pedido confirmado y existencias reservadas."):Task.CompletedTask;
     private async Task LoadOrderCore(Guid id)
     {
         var loaded=await Get<OrderDetails>($"orders/{id}");

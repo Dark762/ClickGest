@@ -34,6 +34,21 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
     public async Task<IActionResult> Block(BlockLotInput input)=>Result(await store.Block(tenant.TenantId,tenant.UserId,input));
     [HttpGet("order-options"),Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.CatalogRead)]
     public async Task<IActionResult> OrderOptions(string? search=null,int offset=0)=>!ValidPage(offset)||(search?.Length??0)>200?BadRequest():Ok(await store.Options(tenant.TenantId,false,search?.Trim()??"",offset));
+    [Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.CatalogRead)]
+    [HttpGet("order-drafts")]
+    public async Task<IActionResult> OrderDrafts(int offset=0,int pageSize=25)=>!ValidPage(offset)||!ValidSize(pageSize)?BadRequest():Ok(await store.OrderDrafts(tenant.TenantId,tenant.UserId,offset,pageSize));
+    [Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.CatalogRead)]
+    [HttpGet("order-drafts/{id:guid}")]
+    public async Task<IActionResult> OrderDraft(Guid id)=>await store.OrderDraft(tenant.TenantId,tenant.UserId,id) is { } result?Ok(result):NotFound();
+    [Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.CatalogRead)]
+    [HttpPost("order-drafts/save")]
+    public async Task<IActionResult> SaveOrderDraft(SaveOrderDraftInput input)=>Result(await store.SaveOrderDraft(tenant.TenantId,tenant.UserId,input));
+    [Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.CatalogRead)]
+    [HttpPost("order-drafts/{id:guid}/delete")]
+    public async Task<IActionResult> DeleteOrderDraft(Guid id,OrderDraftActionInput input)=>Result(await store.DeleteOrderDraft(tenant.TenantId,tenant.UserId,id,input));
+    [Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.ClientsRead),Authorize(Policy=PermissionCodes.CatalogRead)]
+    [HttpPost("order-drafts/{id:guid}/confirm")]
+    public async Task<IActionResult> ConfirmOrderDraft(Guid id,OrderDraftActionInput input)=>Result(await store.ConfirmOrderDraft(tenant.TenantId,tenant.UserId,id,input));
     [HttpGet("orders"),Authorize(Policy=PermissionCodes.OrdersRead)]
     public async Task<IActionResult> Orders(int offset=0,int pageSize=50)=>!ValidPage(offset)||!ValidSize(pageSize)?BadRequest():Ok(await store.Orders(tenant.TenantId,offset,pageSize));
     [HttpGet("orders/{id:guid}"),Authorize(Policy=PermissionCodes.OrdersRead)]
