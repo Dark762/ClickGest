@@ -25,20 +25,10 @@ public static class CatalogValidation
     public static string? ImportUnit(string? value)=>UnitOptions.FirstOrDefault(x=>
         string.Equals(x.Code,value,StringComparison.OrdinalIgnoreCase)||string.Equals(x.Label,value,StringComparison.OrdinalIgnoreCase)).Code??value;
     public static bool Presentation(PresentationInput input) =>
-        !string.IsNullOrWhiteSpace(input.Name) && input.Name.Trim().Length <= 100 &&
-        input.UnitCode is not null && Units.Contains(input.UnitCode, StringComparer.Ordinal) &&
-        input.BaseQuantity > 0 && input.BaseQuantity <= 999999999999.999999m && decimal.Round(input.BaseQuantity,6)==input.BaseQuantity &&
-        input.Price >= 0 && input.Price <= 9999999999999999.99m && decimal.Round(input.Price,2)==input.Price &&
-        (input.Barcode?.Trim().Length ?? 0)<=80;
-    public static bool Category(CategoryInput input) => !string.IsNullOrWhiteSpace(input.Name) && input.Name.Trim().Length <= 100;
+        ClickGest.Domain.Catalog.ProductPresentation.ValidDefinition(input.Name,input.UnitCode,input.BaseQuantity,input.Price,input.Barcode);
+    public static bool Category(CategoryInput input) => ClickGest.Domain.Catalog.CategoryRules.ValidName(input.Name);
     public static bool Product(ProductInput input) =>
-        !string.IsNullOrWhiteSpace(input.Name) && input.Name.Trim().Length <= 200 &&
-        (input.Sku?.Trim().Length ?? 0) <= 50 &&
-        input.UnitCode is not null && Units.Contains(input.UnitCode, StringComparer.Ordinal) &&
-        input.BasePrice >= 0 && input.BasePrice <= 9999999999999999.99m &&
-        decimal.Round(input.BasePrice,2) == input.BasePrice &&
-        input.TaxPercentage is decimal rate && rate is >= 0m and <= 100m &&
-        decimal.Round(rate,2) == rate && input.CategoryId != Guid.Empty;
+        ClickGest.Domain.Catalog.Product.ValidDefinition(input.Name,input.Sku,input.CategoryId,input.UnitCode,input.BasePrice,input.TaxPercentage);
 }
 
 public sealed record CatalogExportPreview(ProductRow[] Products,CategoryRow[] Categories,int Total,int Active,int Uncategorized,int Matching,string Hash)
