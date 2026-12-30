@@ -86,6 +86,11 @@ App/ClickGest.App.Native/Platforms/MacCatalyst/bin/
 App/ClickGest.App.Native/Platforms/Windows/obj/
 App/ClickGest.App.Native/Platforms/Windows/bin/
 *.apk
+*.msix
+*.msixbundle
+*.appx
+*.appxbundle
+*.cer
 *.aab
 *.ipa
 *.app

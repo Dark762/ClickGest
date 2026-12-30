@@ -38,7 +38,7 @@ docs/                           Especificación, fases, guías, PostgreSQL y ADR
 - PostgreSQL 16+ (o un contenedor compatible).
 - Opcional: Seq para logs locales.
 - Opcional: workloads MAUI para compilar `ClickGest.App.Native` (`dotnet workload install maui`).
-  El host nativo no se compila en el CI actual.
+  El CI de servidor sigue separado de [los instaladores nativos de prueba](docs/guias/instaladores-nativos.md).
 
 ## Base de datos local aislada (recomendado)
 
@@ -151,9 +151,11 @@ Mantener API y PostgreSQL disponibles para operaciones conectadas.
 `ApplicationTitle=ClickGest` y `ApplicationId=com.clickgest.mobile` se conservan,
 así como las claves de SecureStorage y el diario local. El nombre del ejecutable/ensamblado
 cambia con el proyecto; realizar pruebas de inicio y de recuperación de sesión y diario
-en los dispositivos existentes antes de distribuir. Windows permanece sin empaquetar
-(`WindowsPackageType=None`): no se ha creado un instalador MSIX ni configurado firma o
-actualizaciones automáticas. Los TFM y las dependencias MAUI no cambian.
+en los dispositivos existentes antes de distribuir. Windows permanece sin empaquetar en ejecución habitual (`WindowsPackageType=None`).
+El flujo independiente [Native test installers](docs/guias/instaladores-nativos.md)
+genera MSIX x64 y APK de prueba con identidad aislada y firma temporal;
+la API de desarrollo se alcanza por loopback (ADB reverse en Android). No es una
+versión de tienda ni incluye actualizaciones automáticas. Los TFM no cambian.
 
 ### Registro progresivo
 
