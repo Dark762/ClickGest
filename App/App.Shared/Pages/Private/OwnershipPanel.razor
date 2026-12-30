@@ -17,11 +17,11 @@
                 <MudAlert Severity="Severity.Info">Al aceptar serás el nuevo propietario. La suscripción y las demás empresas no se transfieren.</MudAlert>
                 <MudTextField T="string" @bind-Value="token" Label="Código recibido por correo" MaxLength="64" Variant="Variant.Outlined" Immediate="true" Disabled="@busy" />
                 <MudTextField T="string" @bind-Value="password" Label="Tu contraseña" InputType="InputType.Password" Variant="Variant.Outlined" Immediate="true" Disabled="@busy" />
-                <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy || token.Trim().Length != 64 || string.IsNullOrWhiteSpace(password))" OnClick="Accept">Aceptar propiedad</MudButton>
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy || token.Trim().Length != 64 || string.IsNullOrWhiteSpace(password))" OnClick="Accept" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.Confirm">Aceptar propiedad</MudButton>
             }
             @if (pending.CanCancel)
             {
-                <MudButton Color="Color.Error" Disabled="@busy" OnClick="Cancel">@(pending.CanAccept ? "Rechazar solicitud" : "Cancelar transferencia")</MudButton>
+                <MudButton Color="Color.Error" Disabled="@busy" OnClick="Cancel" Class="cg-action cg-action-danger" Variant="Variant.Outlined" StartIcon="@ActionIcons.CancelOperation">@(pending.CanAccept ? "Rechazar solicitud" : "Cancelar transferencia")</MudButton>
             }
         </div>
     }
@@ -31,7 +31,7 @@
         @if (members.Length==0) { <p class="cg-team-muted mt-3">No hay otros miembros activos con correo verificado disponibles para la transferencia.</p> }
         else if (step==0)
         {
-            <div class="cg-ownership-action"><div><h3>Transferir propiedad</h3><p>Designa a otro miembro como propietario. No se transferirá la suscripción.</p></div><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@busy" OnClick="Begin">Transferir</MudButton></div>
+            <div class="cg-ownership-action"><div><h3>Transferir propiedad</h3><p>Designa a otro miembro como propietario. No se transferirá la suscripción.</p></div><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@busy" OnClick="Begin" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Transfer">Transferir</MudButton></div>
         }
         else
         {
@@ -60,15 +60,15 @@
                     <MudTextField T="string" @bind-Value="password" Label="Confirma tu contraseña" InputType="InputType.Password" Immediate="true" Variant="Variant.Outlined" Class="mt-3" Disabled="@busy" />
                 }
                 <div class="cg-team-actions mt-3">
-                    @if (step<3) { <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||recipient is null)" OnClick="Next">Continuar</MudButton> }
-                    else { <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||recipient is null||string.IsNullOrWhiteSpace(password))" OnClick="Request">Enviar solicitud</MudButton> }
-                    <MudButton Disabled="@busy" OnClick="Previous">@(step==1?"Cancelar":"Atrás")</MudButton>
+                    @if (step<3) { <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(busy||recipient is null)" OnClick="Next" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Next">Continuar</MudButton> }
+                    else { <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||recipient is null||string.IsNullOrWhiteSpace(password))" OnClick="Request" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.Send">Enviar solicitud</MudButton> }
+                    <MudButton Disabled="@busy" OnClick="Previous" Class="cg-action cg-action-neutral" Color="Color.Default" Variant="Variant.Outlined" StartIcon="@(step==1?ActionIcons.Close:ActionIcons.Back)">@(step==1?"Cancelar":"Atrás")</MudButton>
                 </div>
             </div>
         }
     }
     else if(fresh) { <p class="cg-team-muted">No tienes solicitudes de transferencia pendientes.</p> }
-    <MudButton Class="mt-2" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy || loading)" OnClick="Load">Actualizar</MudButton>
+    <MudButton Class="cg-action cg-action-secondary mt-2" StartIcon="@ActionIcons.Refresh" Disabled="@(busy || loading)" OnClick="Load" Color="Color.Primary" Variant="Variant.Outlined">Actualizar</MudButton>
 </section>
 <ConfirmationDialog @ref="confirmDialog" />
 

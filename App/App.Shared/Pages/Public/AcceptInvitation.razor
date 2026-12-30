@@ -15,7 +15,7 @@
                 <h2 id="invite-title">¡Ya formas parte del equipo!</h2>
                 <p class="cg-subtitle">Tu invitación se ha aceptado correctamente. Inicia sesión para acceder a tu empresa.</p>
                 <MudButton FullWidth="true" Href="/login" Color="Color.Primary" Variant="Variant.Filled"
-                           Size="Size.Large" EndIcon="@Icons.Material.Filled.ArrowForward" Class="cg-primary">
+                           Size="Size.Large" EndIcon="@ActionIcons.Login" Class="cg-action cg-action-primary cg-primary">
                     Iniciar sesión
                 </MudButton>
             </div>
@@ -44,8 +44,8 @@
                     <MudAlert Severity="Severity.Warning" role="alert">@error</MudAlert>
                     @if (!invalidLink)
                     {
-                        <MudButton FullWidth="true" Color="Color.Primary" Variant="Variant.Filled" Class="cg-primary"
-                                   OnClick="LoadPreview">Reintentar</MudButton>
+                        <MudButton FullWidth="true" Color="Color.Primary" Variant="Variant.Outlined" Class="cg-action cg-action-secondary cg-primary"
+                                   OnClick="LoadPreview" StartIcon="@ActionIcons.Refresh">Reintentar</MudButton>
                     }
                 }
                 else
@@ -120,8 +120,8 @@
                         <MudAlert Severity="Severity.Error" role="alert">@error</MudAlert>
                     }
                     <MudButton FullWidth="true" ButtonType="ButtonType.Submit" Disabled="@busy"
-                               Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-primary cg-invite-submit"
-                               EndIcon="@(busy ? null : Icons.Material.Filled.ArrowForward)">
+                               Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-action cg-action-primary cg-primary cg-invite-submit"
+                               EndIcon="@ActionIcons.Confirm">
                         @if (busy)
                         {
                             <MudProgressCircular Indeterminate="true" Size="Size.Small" Class="mr-2" />

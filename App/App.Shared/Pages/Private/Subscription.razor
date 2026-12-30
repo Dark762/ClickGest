@@ -68,7 +68,7 @@
                             @if(p.Id==d.PlanId) { <MudChip T="string" Color="Color.Primary" Size="Size.Small">Plan actual</MudChip> }
                             @if(p.Id!="trial")
                             {
-                                <MudButton FullWidth="true" Color="Color.Primary" Variant="Variant.Filled" Class="mt-3" Disabled="@(busy||loading||stale||d.History.Any(q=>q.Status=="PENDING"))" OnClick="@(()=>Request(p))">@(p.Id==d.PlanId?"Solicitar renovación":"Solicitar cambio")</MudButton>
+                                <MudButton FullWidth="true" Color="Color.Primary" Variant="Variant.Filled" Class="cg-action cg-action-primary mt-3" Disabled="@(busy||loading||stale||d.History.Any(q=>q.Status=="PENDING"))" OnClick="@(()=>Request(p))" StartIcon="@ActionIcons.Subscription">@(p.Id==d.PlanId?"Solicitar renovación":"Solicitar cambio")</MudButton>
                             }
                         </MudPaper>
                     </MudItem>
@@ -159,8 +159,8 @@
         </section>
     }
     <div class="d-flex gap-2 mt-4">
-        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(busy||loading)" OnClick="Load">Actualizar</MudButton>
-        <MudButton StartIcon="@Icons.Material.Filled.Logout" OnClick="Logout">Cerrar sesión</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(busy||loading)" OnClick="Load" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Refresh">Actualizar</MudButton>
+        <MudButton StartIcon="@ActionIcons.Logout" OnClick="Logout" Class="cg-action cg-action-neutral" Color="Color.Default" Variant="Variant.Outlined">Cerrar sesión</MudButton>
     </div>
 </main>
 <ConfirmationDialog @ref="confirmDialog" />

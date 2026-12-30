@@ -22,9 +22,9 @@
         <div class="cg-team-organization"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /><span>Solo operadores</span></div>
     </header>
     <div class="d-flex flex-wrap gap-2 mt-3 justify-end">
-        <MudButton Href="/settings/account" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Person">Mi cuenta</MudButton>
-        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Business" Disabled="@switching" OnClick="EnterCompany">Acceder a una empresa</MudButton>
-        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Logout" Disabled="@switching" OnClick="ExitPlatform">Cerrar sesión</MudButton>
+        <MudButton Href="/settings/account" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@ActionIcons.Account" Class="cg-action cg-action-secondary">Mi cuenta</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@ActionIcons.Login" Disabled="@switching" OnClick="EnterCompany" Class="cg-action cg-action-primary">Acceder a una empresa</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@ActionIcons.Logout" Disabled="@switching" OnClick="ExitPlatform" Class="cg-action cg-action-neutral">Cerrar sesión</MudButton>
     </div>
 
     @if (error is not null)
@@ -46,10 +46,10 @@
                 <MudIcon Icon="@(denied ? Icons.Material.Filled.Lock : Icons.Material.Filled.Refresh)" Size="Size.Large" />
                 <h3>@(denied ? "Acceso restringido" : "No se pudo cargar el panel")</h3>
                 <p>@(denied ? "Este panel está reservado a operadores autorizados de la plataforma, no a los propietarios de cada empresa." : "Comprueba la conexión e inténtalo de nuevo.")</p>
-                <MudButton Href="/main" Variant="Variant.Outlined" Color="Color.Primary">Volver a inicio</MudButton>
+                <MudButton Href="/main" Variant="Variant.Outlined" Color="Color.Default" Class="cg-action cg-action-neutral" StartIcon="@ActionIcons.Back">Volver a inicio</MudButton>
                 @if (!denied)
                 {
-                    <MudButton Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@busy" OnClick="Refresh">Reintentar</MudButton>
+                    <MudButton Color="Color.Primary" StartIcon="@ActionIcons.Refresh" Disabled="@busy" OnClick="Refresh" Class="cg-action cg-action-secondary" Variant="Variant.Outlined">Reintentar</MudButton>
                 }
             </div>
         </section>
@@ -64,8 +64,8 @@
             {
                 <div class="d-flex flex-wrap gap-3 align-center pa-3">
                     <div class="flex-grow-1"><strong>@q.CustomerName</strong><p>@PlanLabel(q.FromPlanId) → @PlanLabel(q.TargetPlanId) · @q.MonthlyPrice.ToString("0.00") €/mes</p><p class="cg-team-muted">@BusinessTime.Format(q.CreatedAt) (España)</p></div>
-                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(busy||loading||stale)" OnClick="@(()=>ChooseRequest(q,true))">Confirmar pago</MudButton>
-                    <MudButton Color="Color.Error" Disabled="@(busy||loading||stale)" OnClick="@(()=>ChooseRequest(q,false))">Rechazar</MudButton>
+                    <MudButton Color="Color.Success" Variant="Variant.Filled" Disabled="@(busy||loading||stale)" OnClick="@(()=>ChooseRequest(q,true))" Class="cg-action cg-action-success" StartIcon="@ActionIcons.Payment">Confirmar pago</MudButton>
+                    <MudButton Color="Color.Error" Disabled="@(busy||loading||stale)" OnClick="@(()=>ChooseRequest(q,false))" Class="cg-action cg-action-danger" Variant="Variant.Outlined" StartIcon="@ActionIcons.CancelOperation">Rechazar</MudButton>
                 </div><MudDivider />
             }
             <GridPaginator Label="Paginación de solicitudes de suscripción" Total="@requestTotal" Offset="@requestOffset" PageSize="@requestSize" Disabled="@(busy || loading || stale)" PageChanged="GoRequests" PageSizeChanged="ResizeRequests" />
@@ -73,8 +73,8 @@
             {
                 <MudAlert Severity="Severity.Warning" Class="mt-3">@(approving ? $"Confirma que has comprobado el pago de {pending.CustomerName} y selecciona la fecha de vencimiento." : $"Confirma el rechazo de la solicitud de {pending.CustomerName}.")</MudAlert>
                 @if(approving){<MudDatePicker @bind-Date="requestEnd" Label="Válida hasta (inclusive)" Variant="Variant.Outlined" Class="mt-3" />}
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy||stale||(approving&&(requestEnd is null||requestEnd.Value.Date<BusinessTime.Today)))" OnClick="ResolveRequest">@(approving?"Confirmar pago y activar":"Confirmar rechazo")</MudButton>
-                <MudButton Disabled="@busy" OnClick="@(()=>resolving=null)">Cancelar</MudButton>
+                <MudButton Variant="Variant.Filled" Color="@(approving?Color.Success:Color.Error)" Disabled="@(busy||stale||(approving&&(requestEnd is null||requestEnd.Value.Date<BusinessTime.Today)))" OnClick="ResolveRequest" Class="@(approving?"cg-action cg-action-success":"cg-action cg-action-danger-solid")" StartIcon="@(approving?ActionIcons.Payment:ActionIcons.Warning)">@(approving?"Confirmar pago y activar":"Confirmar rechazo")</MudButton>
+                <MudButton Disabled="@busy" OnClick="@(()=>resolving=null)" Class="cg-action cg-action-neutral" Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Close">Cancelar</MudButton>
             }
         </section>
         <section class="cg-platform-overview" aria-label="Resumen de clientes de la página">
@@ -112,7 +112,7 @@
         <section class="cg-team-panel cg-platform-list" aria-labelledby="platform-customers">
             <div class="cg-team-panel-head">
                 <div><h2 id="platform-customers">Clientes y suscripciones</h2><p>Consulta y administra las empresas de la plataforma.</p></div>
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy || loading)" OnClick="Refresh">Actualizar</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@ActionIcons.Refresh" Disabled="@(busy || loading)" OnClick="Refresh" Class="cg-action cg-action-secondary">Actualizar</MudButton>
             </div>
             <div class="cg-platform-toolbar">
                 <label class="cg-team-search">
@@ -134,7 +134,7 @@
                     </select>
                 </label>
             </div>
-            <div class="cg-team-actions"><MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy || loading)" OnClick="ApplyFilters">Buscar</MudButton><MudButton Color="Color.Primary" Disabled="@(busy || loading)" OnClick="ClearFilters">Limpiar filtros</MudButton></div>
+            <div class="cg-team-actions"><MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy || loading)" OnClick="ApplyFilters" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.Search">Buscar</MudButton><MudButton Color="Color.Default" Disabled="@(busy || loading)" OnClick="ClearFilters" Class="cg-action cg-action-neutral" Variant="Variant.Outlined" StartIcon="@ActionIcons.Clear">Limpiar filtros</MudButton></div>
             <p class="cg-platform-page-note">@customerTotal clientes encontrados.</p>
 
             @if (editing is not null)
@@ -166,8 +166,8 @@
                     </div>
                     <p class="cg-team-muted">La fecha es obligatoria durante el período de prueba. En otros estados, dejarla vacía elimina el vencimiento. Si no modificas la fecha, se conserva el instante actual.</p>
                     <div class="cg-team-actions">
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Class="cg-team-primary" Disabled="@(busy || loading || stale || !ValidSubscription)" OnClick="SaveSubscription">Guardar suscripción</MudButton>
-                        <MudButton Disabled="@(busy || loading)" OnClick="CloseEditor">Cancelar</MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@ActionIcons.Save" Class="cg-action cg-action-primary cg-team-primary" Disabled="@(busy || loading || stale || !ValidSubscription)" OnClick="SaveSubscription">Guardar suscripción</MudButton>
+                        <MudButton Disabled="@(busy || loading)" OnClick="CloseEditor" Class="cg-action cg-action-neutral" Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Close">Cancelar</MudButton>
                     </div>
                 </section>
             }
@@ -177,7 +177,7 @@
                     <MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" />
                     <h3>@(customers.Length == 0 ? "No hay clientes en esta página" : "No se encontraron clientes")</h3>
                     <p>@(customers.Length == 0 ? "Los clientes registrados aparecerán aquí." : "Prueba con otros filtros o cambia el término de búsqueda.")</p>
-                    @if (appliedSearch.Length > 0 || appliedAccess != "all" || appliedStatus != "all") { <MudButton Color="Color.Primary" OnClick="ClearFilters">Limpiar filtros</MudButton> }
+                    @if (appliedSearch.Length > 0 || appliedAccess != "all" || appliedStatus != "all") { <MudButton Color="Color.Default" OnClick="ClearFilters" Class="cg-action cg-action-neutral" Variant="Variant.Outlined" StartIcon="@ActionIcons.Clear">Limpiar filtros</MudButton> }
                 </div>
             }
             else
@@ -198,8 +198,8 @@
                                     <td data-label="Suscripción"><div class="cg-platform-subscription-state"><ContextHelp Label="@StatusLabel(customer.StatusId)" Text="@PlanStateHelp(customer.StatusId)"><span class="cg-team-pill @StatusClass(customer.StatusId)">@StatusLabel(customer.StatusId)</span></ContextHelp><span class="cg-team-muted">@ExpiryLabel(CurrentExpiry(customer))</span></div></td>
                                     <td data-label="Acceso"><span class="cg-team-pill @(customer.IsActive ? "cg-team-pill-good" : "cg-team-pill-ended")">@(customer.IsActive ? "Activo" : "Suspendido")</span></td>
                                     <td data-label="Acciones"><div class="cg-team-row-actions">
-                                        <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Edit" Disabled="@(busy || loading || stale)" OnClick="@(() => Choose(customer))">Suscripción</MudButton>
-                                        <MudButton Size="Size.Small" Color="@(customer.IsActive ? Color.Error : Color.Primary)" Variant="Variant.Text" StartIcon="@(customer.IsActive ? Icons.Material.Filled.Block : Icons.Material.Filled.CheckCircle)" Disabled="@(busy || loading || stale)" OnClick="@(() => ConfirmToggle(customer))">@(customer.IsActive ? "Suspender" : "Activar")</MudButton>
+                                        <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Edit" Disabled="@(busy || loading || stale)" OnClick="@(() => Choose(customer))" Class="cg-action cg-action-secondary cg-action-compact">Suscripción</MudButton>
+                                        <MudButton Size="Size.Small" Color="@(customer.IsActive?Color.Error:Color.Primary)" Variant="Variant.Outlined" StartIcon="@(customer.IsActive?ActionIcons.Suspend:ActionIcons.Restore)" Disabled="@(busy || loading || stale)" OnClick="@(() => ConfirmToggle(customer))" Class="@(customer.IsActive?"cg-action cg-action-compact cg-action-danger":"cg-action cg-action-compact cg-action-secondary")">@(customer.IsActive ? "Suspender" : "Activar")</MudButton>
                                     </div></td>
                                 </tr>
                             }

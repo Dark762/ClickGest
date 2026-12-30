@@ -34,12 +34,12 @@
         {
             <MudTextField T="string" @bind-Value="token" Label="Código recibido por correo" Variant="Variant.Outlined" Required="true" RequiredError="Introduce el código recibido." Disabled="@busy" Class="mt-3" />
         }
-        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-primary mt-5" Disabled="@(busy || (!verify && !PasswordsMatch))" OnClick="Submit">@(busy ? "Procesando…" : verify ? "Verificar y continuar" : "Crear cuenta")</MudButton>
+        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-action cg-action-primary cg-primary mt-5" Disabled="@(busy || (!verify && !PasswordsMatch))" OnClick="Submit" StartIcon="@ActionIcons.New">@(busy ? "Procesando…" : verify ? "Verificar y continuar" : "Crear cuenta")</MudButton>
     </MudForm>
     @if (error is not null) { <MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert> }
     <div class="cg-register">
-        @if(verify) { <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="Back" Disabled="@busy">Solicitar otro código o cambiar correo</MudButton> }
-        else { <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="HaveCode" Disabled="@busy">Ya tengo el código de verificación</MudButton> }
+        @if(verify) { <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="Back" Disabled="@busy" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Refresh">Solicitar otro código o cambiar correo</MudButton> }
+        else { <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="HaveCode" Disabled="@busy" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Code">Ya tengo el código de verificación</MudButton> }
     </div>
     <div class="cg-secondary">¿Ya tienes una cuenta? <MudLink Href="/login">Iniciar sesión</MudLink></div>
 </AuthShell>

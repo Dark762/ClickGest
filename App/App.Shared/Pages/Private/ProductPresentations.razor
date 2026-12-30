@@ -22,7 +22,7 @@
         {
             <section class="cg-catalog-panel mt-4">
                 <div class="cg-catalog-heading"><div><h2>@d.ProductName</h2><p class="cg-catalog-muted">Unidad de stock: @UnitLabel(d.BaseUnit). Las presentaciones no tienen existencias independientes.</p></div>
-                    @if (CanManage && d.ProductActive && d.BaseUnit is not null) { <button type="button" class="cg-catalog-primary" disabled="@busy" @onclick="New"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> Nueva presentación</button> }
+                    @if (CanManage && d.ProductActive && d.BaseUnit is not null) { <button type="button" class="cg-catalog-primary cg-action cg-action-primary" disabled="@busy" @onclick="New"><MudIcon Icon="@ActionIcons.New" Size="Size.Small" /> Nueva presentación</button> }
                 </div>
                 @if (!d.ProductActive) { <MudAlert Severity="Severity.Info">Producto archivado. Sus presentaciones no están disponibles para la venta.</MudAlert> }
                 @if (d.BaseUnit is null) { <MudAlert Severity="Severity.Info">Completa primero la unidad base del producto.</MudAlert> }
@@ -40,26 +40,26 @@
                             <label>Código de barras (opcional)<input maxlength="80" @bind="barcode" /></label>
                             <label>Estado<select @bind="EditorState"><option value="active">Activa</option><option value="archived">Archivada</option></select></label>
                         </div>
-                        <div class="cg-catalog-editor-actions"><button class="cg-catalog-cancel" type="button" @onclick="Cancel" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /> Cancelar</button><button class="cg-catalog-primary" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" /> Guardar</button></div>
+                        <div class="cg-catalog-editor-actions"><button class="cg-catalog-cancel cg-action cg-action-neutral" type="button" @onclick="Cancel" disabled="@busy"><MudIcon Icon="@ActionIcons.Close" Size="Size.Small" /> Cancelar</button><button class="cg-catalog-primary cg-action cg-action-primary" type="submit" disabled="@busy"><MudIcon Icon="@ActionIcons.Save" Size="Size.Small" /> Guardar</button></div>
                     </form>
                 </section>
             }
             <section class="cg-catalog-panel">
-                <div class="cg-catalog-heading"><h2>Formatos de venta</h2><button class="cg-catalog-secondary" type="button" @onclick="Reload" disabled="@busy">Actualizar</button></div>
+                <div class="cg-catalog-heading"><h2>Formatos de venta</h2><button class="cg-catalog-secondary cg-action cg-action-secondary" type="button" @onclick="Reload" disabled="@busy"><MudIcon Icon="@ActionIcons.Refresh" Size="Size.Small" /> Actualizar</button></div>
                 @if(d.Presentations.Length==0){<div class="cg-catalog-empty"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Large" /><strong>Sin presentaciones</strong><span>El producto conserva su unidad y precio base.</span></div>}
                 else {
                     <div class="cg-catalog-table"><table><thead><tr><th><ContextHelp Label="Presentación" Text="Formato de venta alternativo del mismo producto, por ejemplo una caja de seis unidades." /></th><th><ContextHelp Label="Equivalencia" Text="Cantidad de unidades base que contiene una presentación. Al vender una presentación, el stock se descuenta según esta equivalencia." /></th><th><ContextHelp Label="Precio sin impuestos" Text="Precio de una presentación completa, antes de impuestos." /></th><th>Código de barras</th><th>Estado</th>@if(CanManage){<th>Acciones</th>}</tr></thead><tbody>
                         @foreach(var item in d.Presentations.Skip(presentationOffset).Take(presentationSize))
                         {
                             <tr @key="item.Id"><td><strong>@item.Name</strong><small>@UnitLabel(item.UnitCode)</small></td><td>@item.BaseQuantity.ToString("0.######") @UnitLabel(d.BaseUnit)</td><td>@item.Price.ToString("N2") €</td><td>@(item.Barcode??"—")</td><td><span class="cg-catalog-status @(item.IsActive && d.ProductActive?"enabled":"")">@(item.IsActive?(d.ProductActive?"Activa":"Producto archivado"):"Archivada")</span></td>
-                            @if(CanManage){<td><button class="cg-catalog-secondary" type="button" @onclick="() => Edit(item)" disabled="@busy">Editar</button></td>}</tr>
+                            @if(CanManage){<td><button class="cg-catalog-secondary cg-action cg-action-secondary cg-action-compact" type="button" @onclick="() => Edit(item)" disabled="@busy"><MudIcon Icon="@ActionIcons.Edit" Size="Size.Small" /> Editar</button></td>}</tr>
                         }
                     </tbody></table></div>
                     <GridPaginator Label="Paginación de presentaciones" Total="@d.Presentations.Length" Offset="@presentationOffset" PageSize="@presentationSize" Disabled="@busy" PageChanged="@(n => presentationOffset = n)" PageSizeChanged="@(n => { presentationSize = n; presentationOffset = 0; })" />
                 }
             </section>
         }
-        else if(!busy) { <MudButton OnClick="Reload" Variant="Variant.Outlined" Color="Color.Primary">Volver a cargar</MudButton> }
+        else if(!busy) { <MudButton OnClick="Reload" Variant="Variant.Outlined" Color="Color.Primary" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Refresh">Volver a cargar</MudButton> }
     }
 </main>
 <ConfirmationDialog @ref="confirmDialog" />
