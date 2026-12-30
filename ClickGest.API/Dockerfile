@@ -1,7 +1,7 @@
 # See https://aka.ms/customizecontainer to learn how to customize your debug container and how Visual Studio uses this Dockerfile to build your images for faster debugging.
 
 # This stage is used when running from VS in fast mode (Default for Debug configuration)
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
@@ -11,10 +11,10 @@ EXPOSE 8081
 # This stage is used to build the service project.
 # Copy every project file referenced by the solution before restoring so that
 # the modular build works without relying on files copied later.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
-COPY Directory.Build.props Directory.Build.targets ./
+COPY global.json Directory.Build.props Directory.Build.targets ./
 COPY ["ClickGest.API/ClickGest.API.csproj", "ClickGest.API/"]
 COPY ["ClickGest.Infrastructure/ClickGest.Infrastructure.csproj", "ClickGest.Infrastructure/"]
 COPY ["ClickGest.Application/ClickGest.Application.csproj", "ClickGest.Application/"]

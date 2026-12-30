@@ -41,6 +41,7 @@
 - [0004 — Ejecutor de migraciones](adr/0004-migraciones.md)
 - [0005 — Consolidación incremental del dominio](adr/0005-domain-consolidation.md)
 - [0006 — Organización de Application por funcionalidad](adr/0006-application-feature-organization.md)
+- [0007 — Actualización a .NET 11](adr/0007-dotnet-11.md)
 
 ## Convenciones
 

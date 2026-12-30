@@ -19,8 +19,16 @@ function Initialize-NativeRelease {
     }
     Push-Location $RepoRoot
     try {
-        $sdk = & dotnet --version
-        if ($LASTEXITCODE -ne 0 -or $sdk -notmatch '^10\.') { throw '.NET 10 SDK required.' }
+        if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+            throw 'dotnet not found. Install the .NET 11 SDK and reopen PowerShell.'
+        }
+        $sdkOutput = @(& dotnet --version)
+        $sdkExit = $LASTEXITCODE
+        $sdk = @($sdkOutput | Where-Object { $_ -match '^\d+\.\d+\.\d+(?:-[\w.-]+)?$' })
+        if ($sdkExit -ne 0 -or $sdk.Count -ne 1 -or $sdk[0] -notmatch '^11\.0\.\d+$') {
+            $installed = (& dotnet --list-sdks | Out-String).Trim()
+            throw "ClickGest requires .NET 11 SDK (see global.json). Selected: $($sdkOutput -join ' '). Installed SDKs: $installed. Install with winget install Microsoft.DotNet.SDK.11 and reopen PowerShell."
+        }
     } finally { Pop-Location }
 }
 function Assert-ReleaseUrl([string]$Value) {

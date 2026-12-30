@@ -3,7 +3,7 @@
 Estado: iniciada en planificación. Referencia: develop `2ad47ebcaba30f36412e95e37c8c43d2dc982aa8`. El 27/12/2026 el propietario confirmó que Fundamentos SaaS estaba completo y correcto hasta el momento en su entorno. Esta aceptación funcional habilita iniciar el MVP; no certifica individualmente los controles pendientes de [Fase 01](../fase-00-01/04-validacion-operativa.md) ni autoriza publicar en producción.
 
 ## Punto de partida verificado en código
-- Se mantienen .NET 10, Blazor, .NET MAUI Blazor Hybrid, PostgreSQL, Dapper, migraciones incrementales y autorización multi-tenant.
+- Se mantiene el stack modular, actualizado a .NET 11 según ADR 0007, Blazor, .NET MAUI Blazor Hybrid, PostgreSQL, Dapper, migraciones incrementales y autorización multi-tenant.
 - Existen tablas básicas categories, products, suppliers, business_clients, sales, sale_items e inventory_logs, y restricciones de integridad por tenant de la migración 0007. No equivalen a módulos comerciales implementados: faltan casos de uso, API y UI operativa.
 - Management.customers identifica al cliente de la suscripción SaaS; Management.business_clients pertenece a las operaciones B2B de cada empresa. No fusionarlos.
 - Hay control de capacidad por plan en administración; falta aplicarlo a la creación/importación de productos. Autorización existente centrada en equipo y empresa, no en módulos comerciales.

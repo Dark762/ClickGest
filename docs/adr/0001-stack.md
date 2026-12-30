@@ -22,7 +22,7 @@ autenticación, aislamiento y migraciones.
 
 Se mantienen:
 
-- .NET 10 / ASP.NET Core.
+- .NET 10 / ASP.NET Core (decisión original; actualización de versión en [ADR 0007](0007-dotnet-11.md)).
 - Blazor + MudBlazor, incluido MAUI Blazor Hybrid.
 - PostgreSQL con Npgsql y Dapper.
 - MediatR y FluentValidation.

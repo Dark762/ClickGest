@@ -149,3 +149,6 @@ Organización física por funcionalidad, con DTOs, interfaces, validaciones y se
 
 
 **Seguridad offline — refuerzo 2.8:** anillo Data Protection persistente configurable con PFX, migración transaccional IndexedDB v2 a clave seudonimizada y catálogo MAUI temporal cifrado con clave volátil. Sin cierre de A5: no hay reapertura privada Web offline ni sincronización incremental o edición desconectada completa; véase [estrategia offline](04-estrategia-offline.md).
+
+
+**Actualización tecnológica .NET 11 (ADR 0007):** SDK fijado para compilación reproducible, proyectos web/API/MAUI, dependencias Microsoft, Docker y scripts/CI. No cambia el alcance del MVP, migraciones SQL, permisos ni checklist histórico. Validación de actualización y ejecución real de instaladores en dispositivos sigue pendiente; no confundir artefactos CI con prueba de actualización sobre una instalación previa.

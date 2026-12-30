@@ -221,14 +221,14 @@ El workflow QA admite inputs `version` y `build_number` al ejecutarlo manualment
 
 ## Generación local reproducible (sin GitHub)
 
-Requisitos: PowerShell 7, .NET 10 y workloads MAUI. Windows x64 requiere Windows SDK,
+Requisitos: PowerShell 7, .NET 11 SDK y workloads MAUI 11 (instalados con el SDK seleccionado por global.json). Windows x64 requiere Windows SDK,
 WebView2 y Visual Studio / herramientas de compilación; Android necesita Java 21,
 Android SDK con build-tools y las licencias aceptadas. Instalar según plataforma:
 
 ```powershell
 dotnet workload install maui-windows
 dotnet workload install maui-android
-dotnet build App/ClickGest.App.Native/ClickGest.App.Native.csproj -t:InstallAndroidDependencies -f net10.0-android -p:ClickGestNativeTarget=net10.0-android -p:AcceptAndroidSDKLicenses=true
+dotnet build App/ClickGest.App.Native/ClickGest.App.Native.csproj -t:InstallAndroidDependencies -f net11.0-android -p:ClickGestNativeTarget=net11.0-android -p:AcceptAndroidSDKLicenses=true
 ```
 
 Definir ANDROID_HOME y JAVA_HOME con las rutas del SDK instalado. Desde la raíz:
@@ -289,3 +289,10 @@ Las dependencias MSIX que pudieran existir deben validarse en una instalación l
 antes de usar el descriptor en producción; comprobar WebView2 y las actualizaciones
 entre versiones. No se considera completado el circuito real hasta disponer de
 firma definitiva, hosting y dispositivos con operaciones offline.
+
+
+### Migración de SDK y prueba de actualización
+
+Desde la raíz, `dotnet --version` debe indicar 11.0.x; `global.json` admite parches y bandas de características de 11.0 sin previews. Instalar los workloads MAUI Windows/Android de nuevo para el nuevo SDK, no reutilizar la instalación de workloads de .NET 10. No se modifica la identidad de paquete, el canal, las claves locales ni los contratos de la API. iOS Blazor requiere 16.4+ y Mac Catalyst 17.0 (macOS 14+); Apple sigue pendiente de compilación/firma.
+
+Para validar actualización sin borrar datos: partir de un MSIX/APK anterior de QA firmado con la **misma** identidad y clave privada, completar o anotar operaciones pendientes, instalar la compilación nueva con versión/código creciente y comprobar sesión restaurada online, diario pendiente recuperable e aislamiento de empresas, tema y preferencias. Windows: reutilizar `-CertificateThumbprint`; Android: reutilizar `-KeyStore`, `-KeyAlias` y ficheros de contraseña fuera del repo; instalar actualización con `adb install -r` del APK firmado con la misma clave. Los artefactos CI usan claves efímeras distintas y no permiten acreditar esta prueba de actualización; no desinstalar una app con operaciones de resultado incierto. No se requiere nueva migración SQL por cambiar de SDK.

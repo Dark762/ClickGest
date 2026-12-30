@@ -1,6 +1,6 @@
 # ClickGest
 
-SaaS de gestión mayorista (ERP B2B) construido sobre .NET 10. El repositorio conserva la
+SaaS de gestión mayorista (ERP B2B) construido sobre .NET 11. El repositorio conserva la
 arquitectura existente y evoluciona por vertical slices; el plan completo vive en
 [especificación maestra de ClickGest](docs/CLICKGEST_PROMPT_MAESTRO.md).
 
@@ -8,7 +8,7 @@ arquitectura existente y evoluciona por vertical slices; el plan completo vive e
 
 | Capa | Tecnología |
 | --- | --- |
-| Backend | ASP.NET Core 10, MediatR, FluentValidation |
+| Backend | ASP.NET Core 11, MediatR, FluentValidation |
 | Persistencia | PostgreSQL, Npgsql, Dapper |
 | UI | Blazor + MudBlazor (Web y MAUI Blazor Hybrid) |
 | Orquestación local | .NET Aspire |
@@ -37,10 +37,10 @@ docs/                           Especificación, fases, guías, PostgreSQL y ADR
 
 ## Requisitos
 
-- .NET SDK 10.
+- .NET SDK 11 (11.0.100 o posterior de la rama 11.0, seleccionado por `global.json`). No requiere desinstalar SDK anteriores.
 - PostgreSQL 16+ (o un contenedor compatible).
 - Opcional: Seq para logs locales.
-- Opcional: workloads MAUI para compilar `ClickGest.App.Native` (`dotnet workload install maui`).
+- Opcional: workloads MAUI 11 para compilar `ClickGest.App.Native`; ejecutar desde la raíz con el SDK seleccionado (`dotnet workload install maui-windows maui-android` en Windows, `maui-android` en Linux; Apple requiere macOS).
   El CI de servidor sigue separado de [los instaladores nativos de prueba](docs/guias/instaladores-nativos.md).
 
 ## Base de datos local aislada (recomendado)
