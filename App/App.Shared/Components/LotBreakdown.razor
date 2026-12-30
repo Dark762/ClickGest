@@ -1,0 +1,33 @@
+@namespace App.Shared.Components
+
+@if(Lots.Count==0)
+{
+    <span class="cg-lot-empty">@EmptyText</span>
+}
+else
+{
+    <ul class="cg-lot-breakdown @(Compact?"cg-lot-breakdown-compact":null)" role="list">
+        @foreach(var lot in Lots)
+        {
+            <li class="cg-lot-breakdown-item">
+                <dl>
+                    <div><dt>Lote</dt><dd class="cg-lot-code">@(string.IsNullOrEmpty(lot.Code)?"Sin código de lote":lot.Code)</dd></div>
+                    <div><dt>Caducidad</dt><dd>@(lot.Expiry?.ToString("dd/MM/yyyy")??"Sin caducidad registrada")</dd></div>
+                    @if(lot.Quantity is decimal amount)
+                    {
+                        <div><dt>@QuantityCaption</dt><dd class="cg-lot-quantity">@StockQuantity.FormatWithUnit(amount,UnitCode)</dd></div>
+                    }
+                </dl>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    public sealed record Entry(string? Code, DateTime? Expiry, decimal? Quantity=null);
+    [Parameter, EditorRequired] public IReadOnlyList<Entry> Lots { get; set; } = Array.Empty<Entry>();
+    [Parameter] public string? UnitCode { get; set; }
+    [Parameter] public string QuantityCaption { get; set; } = "Cantidad del lote";
+    [Parameter] public string EmptyText { get; set; } = "Sin lotes registrados";
+    [Parameter] public bool Compact { get; set; }
+}

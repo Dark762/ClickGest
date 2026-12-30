@@ -75,7 +75,7 @@
                             }
                         </section>
                     }
-                    <div class="cg-team-panel-head"><div><h3>Alertas registradas</h3><p>@alerts.Total avisos · comprueba las existencias antes de operar.</p></div></div>
+                    <div class="cg-team-panel-head"><div><h3>Alertas registradas</h3><p>@alerts.Total @(alerts.Total==1?"aviso":"avisos") · comprueba las existencias antes de operar.</p></div></div>
                     @if(alerts.Total==0)
                     {
                         <div class="cg-order-empty"><MudIcon Icon="@Icons.Material.Filled.Notifications" Size="Size.Large" /><strong>No hay alertas registradas</strong><span>Si acabas de iniciar el servicio, espera a la primera revisión del almacén.</span></div>
@@ -182,7 +182,7 @@
                         @if(receiptDetail is { } detail)
                         {
                             <div class="cg-team cg-operations cg-order-dialog-body">
-                                <div class="cg-order-status"><div><span class="cg-team-pill cg-team-pill-good">Recibida</span><p>@(detail.Receipt.Reference??"Sin referencia") · @BusinessTime.Format(detail.Receipt.ConfirmedAt??detail.Receipt.UpdatedAt)</p></div><small>@detail.Lines.Length líneas</small></div>
+                                <div class="cg-order-status"><div><span class="cg-team-pill cg-team-pill-good">Recibida</span><p>@(detail.Receipt.Reference??"Sin referencia") · @BusinessTime.Format(detail.Receipt.ConfirmedAt??detail.Receipt.UpdatedAt)</p></div><small>@detail.Lines.Length @(detail.Lines.Length==1?"línea":"líneas")</small></div>
                                 <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Presentación</th><th class="cg-number">Cantidad</th><th class="cg-number">Entrada en unidad base</th><th>Lote</th><th>Caducidad</th></tr></thead><tbody>
                                     @foreach(var l in Visible(detail.Lines,receiptDetailGrid)){<tr><td data-label="Producto"><strong>@l.ProductName</strong></td><td data-label="Presentación">@(l.PresentationName??UnitLabel(l.UnitCode))</td><td data-label="Cantidad" class="cg-number">@Q(l.Input.Quantity)</td><td data-label="Entrada" class="cg-number">@Q(l.BaseQuantity) @UnitLabel(l.UnitCode)</td><td data-label="Lote">@LotLabel(l.Input.LotCode??"")</td><td data-label="Caducidad">@(l.Input.ExpiresOn?.ToString("dd/MM/yyyy")??"Sin caducidad")</td></tr>}
                                 </tbody></table></div>
@@ -305,7 +305,7 @@
                                         <section class="cg-lot-editor" aria-label="@($"Gestionar lote de {el.ProductName}")">
                                             <div class="cg-lot-editor-header">
                                                 <span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span>
-                                                <div class="cg-lot-editor-title"><h3>@el.ProductName</h3><p>@LotLabel(el.LotCode) · @DateLabel(el.ExpiresOn)</p></div>
+                                                <div class="cg-lot-editor-title"><h3>@el.ProductName</h3><LotBreakdown Lots="@(new[]{new LotBreakdown.Entry(el.LotCode,el.ExpiresOn)})" Compact="true" /></div>
                                                 <ContextHelp Label="@state.Label" Text="@state.Help"><span class="cg-team-pill @state.Tone">@state.Label</span></ContextHelp>
                                                 <MudButton Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Close" Disabled="@Locked" OnClick="@(()=>editLot=null)" Class="cg-action cg-action-neutral">Cerrar gestión</MudButton>
                                             </div>
@@ -534,7 +534,7 @@
                     @if(order is { } detail)
                     {
                         <div class="cg-team cg-operations cg-order-dialog-body">
-                            <div class="cg-order-status"><div><span class="cg-team-pill @OrderTone(detail.Order.Status)">@OrderLabel(detail.Order.Status)</span><p>@OrderHelp(detail.Order.Status)</p></div><small>@detail.Lines.Length líneas</small></div>
+                            <div class="cg-order-status"><div><span class="cg-team-pill @OrderTone(detail.Order.Status)">@OrderLabel(detail.Order.Status)</span><p>@OrderHelp(detail.Order.Status)</p></div><small>@detail.Lines.Length @(detail.Lines.Length==1?"línea":"líneas")</small></div>
                             @if(pending is not null&&feedback is null&&!busy){<MudAlert Severity="Severity.Warning">Hay una operación pendiente de confirmación.</MudAlert><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Refresh" OnClick="ShowPendingFeedback" Class="cg-action cg-action-primary">Ver operación pendiente</MudButton>}
                             @if(busy){<MudProgressLinear Indeterminate="true" />}
                             @if(CanManage&&detail.Order.Status=="RESERVED"){<div class="cg-order-instruction"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>Comprueba las cantidades reservadas y confirma la preparación antes de registrar la entrega.</span></div>}
@@ -552,10 +552,10 @@
                                 else if(detail.DeliveryReadiness is null){<MudAlert Severity="Severity.Warning">Actualiza el pedido para verificar los datos del albarán.</MudAlert>}
                                 @if(CanDeliver){<div class="cg-order-instruction"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" Size="Size.Small" /><span>Indica lo que entregas ahora. Escribe 0 si no entregas una línea. Al confirmar se descuenta el stock y se genera el albarán comercial.</span></div>}
                             }
-                            <div class="cg-team-table-wrap"><table class="cg-team-table cg-order-detail-table"><thead><tr><th>Producto</th><th class="cg-number">Pedido</th><th class="cg-number">Entregado</th><th class="cg-number">Pendiente</th><th><ContextHelp Label="Lotes reservados" Text="Partidas asignadas al pedido que siguen pendientes de entrega." /></th>@if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<th class="cg-number">Entregar ahora</th>}</tr></thead><tbody>
+                            <div class="cg-team-table-wrap"><table class="cg-team-table cg-order-detail-table"><thead><tr><th>Producto</th><th class="cg-number">Pedido</th><th class="cg-number">Entregado</th><th class="cg-number">Pendiente</th><th><ContextHelp Label="Lotes reservados" Text="Mercancía asignada al pedido que sigue pendiente de entrega. Las cantidades de cada lote se expresan en la unidad base del producto, no en la presentación comercial." /></th>@if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<th class="cg-number">Entregar ahora</th>}</tr></thead><tbody>
                             @foreach(var l in Visible(detail.Lines,orderLineGrid))
                             {
-                                <tr @key="l.Id"><td data-label="Producto"><strong>@l.ProductName</strong><div class="cg-team-muted">@(l.PresentationName??UnitLabel(l.UnitCode)) · @Euros(l.Price)</div></td><td data-label="Pedido" class="cg-number">@Q(l.Quantity)</td><td data-label="Entregado" class="cg-number">@Q(l.Delivered)</td><td data-label="Pendiente" class="cg-number"><strong>@Q(l.Quantity-l.Delivered)</strong></td><td data-label="Lotes">@(detail.Allocations.Any(a=>a.LineId==l.Id)?string.Join(" · ",detail.Allocations.Where(a=>a.LineId==l.Id).Select(a=>$"{LotLabel(a.LotCode)} · {DateLabel(a.ExpiresOn)}: {Q(a.Reserved)}")):"—")</td>
+                                <tr @key="l.Id"><td data-label="Producto"><strong>@l.ProductName</strong><div class="cg-team-muted">@(l.PresentationName??UnitLabel(l.UnitCode)) · @Euros(l.Price)</div>@if(l.PresentationName is not null){<small class="cg-lot-equivalence">1 @l.PresentationName = @StockQuantity.FormatWithUnit(l.Factor,l.UnitCode)</small>}</td><td data-label="Pedido" class="cg-number">@Q(l.Quantity)</td><td data-label="Entregado" class="cg-number">@Q(l.Delivered)</td><td data-label="Pendiente" class="cg-number"><strong>@Q(l.Quantity-l.Delivered)</strong></td><td data-label="Lotes reservados" class="cg-lot-breakdown-cell"><LotBreakdown Lots="@(detail.Allocations.Where(a=>a.LineId==l.Id).Select(a=>new LotBreakdown.Entry(a.LotCode,a.ExpiresOn,a.Reserved)).ToArray())" UnitCode="@l.UnitCode" QuantityCaption="Cantidad reservada" EmptyText="Sin reservas pendientes" /></td>
                                 @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<td data-label="Entregar ahora" class="cg-number"><div class="cg-order-delivery-field"><input type="number" aria-label="@($"Cantidad a entregar de {l.ProductName}")" step="@StockQuantity.Step(l.UnitCode,l.PresentationName is not null)" min="0" max="@((l.Quantity-l.Delivered).ToString(System.Globalization.CultureInfo.InvariantCulture))" value="@(deliverQuantities.GetValueOrDefault(l.Id)?.ToString(System.Globalization.CultureInfo.InvariantCulture))" @oninput="@(e=>SetDelivery(l.Id,e.Value?.ToString()))" disabled="@(Locked||orderStale||l.Quantity==l.Delivered)" /><small>@(l.PresentationName??UnitLabel(l.UnitCode))</small>@if(!DeliveryQuantityValid(l)){<small class="cg-receipt-warning">Cantidad no válida. @StockQuantity.Hint(l.UnitCode,l.PresentationName is not null)</small>}</div></td>}
                                 </tr>
                             }
@@ -816,12 +816,12 @@
                                 {
                                     <h3>Mercancía que vuelve al almacén</h3>
                                     <p class="cg-team-muted">Indica las cantidades realmente recibidas por lote, en su unidad base. Solo mercancía apta para volver al stock. El albarán original no cambia.</p>
-                                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Lote</th><th>Máximo disponible</th><th>Cantidad a devolver</th></tr></thead><tbody>
+                                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Datos del lote</th><th class="cg-number">Máximo disponible</th><th class="cg-number">Cantidad a devolver</th></tr></thead><tbody>
                                     @foreach(var lot in Visible(doc.ReturnableLots!,returnGrid))
                                     {
                                         var line=doc.Lines.First(x=>x.Id==lot.DocumentLineId);
                                         var key=(lot.DocumentLineId,lot.LotId);
-                                        <tr @key="key"><td>@line.ProductName</td><td>@LotLabel(lot.LotCode) · @DateLabel(lot.ExpiresOn)</td><td>@Q(lot.BaseQuantity) @UnitLabel(line.UnitCode)</td><td><MudNumericField T="decimal" Value="@returnQuantities.GetValueOrDefault(key)" ValueChanged="@((decimal value)=>SetReturnQuantity(key,value))" Min="0m" Max="@lot.BaseQuantity" Step="@(StockQuantity.Precision(line.UnitCode)==0?1m:0.001m)" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@Locked" /></td></tr>
+                                        <tr @key="key"><td data-label="Producto">@line.ProductName</td><td data-label="Datos del lote" class="cg-lot-breakdown-cell"><LotBreakdown Lots="@(new[]{new LotBreakdown.Entry(lot.LotCode,lot.ExpiresOn)})" Compact="true" /></td><td data-label="Máximo disponible" class="cg-number">@StockQuantity.FormatWithUnit(lot.BaseQuantity,line.UnitCode)</td><td data-label="Cantidad a devolver" class="cg-number"><MudNumericField T="decimal" Value="@returnQuantities.GetValueOrDefault(key)" ValueChanged="@((decimal value)=>SetReturnQuantity(key,value))" Min="0m" Max="@lot.BaseQuantity" Step="@(StockQuantity.Precision(line.UnitCode)==0?1m:0.001m)" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@Locked" /></td></tr>
                                     }
                                     </tbody></table></div>
                                     @Pagination(returnGrid,doc.ReturnableLots!.Length)
@@ -842,7 +842,7 @@
                                     <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Base" Text="Importe comercial antes de impuestos, una vez aplicado el descuento." />
                         <ContextHelp Label="IVA / RE" Text="Cuota de IVA y cuota del recargo de equivalencia, si corresponde." /></div>
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th class="cg-number">Cantidad</th><th>Lotes</th><th aria-label="Base" class="cg-number"><ContextHelp Label="Base" Text="Importe comercial antes de impuestos, una vez aplicado el descuento." /></th><th aria-label="IVA / RE" class="cg-number"><ContextHelp Label="IVA / RE" Text="Cuota de IVA y cuota del recargo de equivalencia, si corresponde." /></th><th class="cg-number">Total</th></tr></thead><tbody>
-                        @foreach(var l in Visible(doc.Lines,documentLineGrid)){<tr @key="l.Id"><td data-label="Producto">@l.ProductName <div class="cg-team-muted">@l.Sku</div></td><td data-label="Cantidad" class="cg-number">@Q(l.Quantity) @(l.PresentationName??UnitLabel(l.UnitCode))</td><td data-label="Lotes">@string.Join(" · ",doc.Lots.Where(x=>x.DocumentLineId==l.Id).Select(x=>$"{LotLabel(x.LotCode)} · {DateLabel(x.ExpiresOn)} · {Q(x.BaseQuantity)}"))</td><td data-label="Base" class="cg-number">@Euros(l.Net)</td><td data-label="IVA / RE" class="cg-number">@Euros(l.Tax) / @Euros(l.Surcharge)</td><td data-label="Total" class="cg-number">@Euros(l.Total)</td></tr>}
+                        @foreach(var l in Visible(doc.Lines,documentLineGrid)){<tr @key="l.Id"><td data-label="Producto">@l.ProductName <div class="cg-team-muted">@l.Sku</div></td><td data-label="Cantidad" class="cg-number">@Q(l.Quantity) @(l.PresentationName??UnitLabel(l.UnitCode))</td><td data-label="Lotes" class="cg-lot-breakdown-cell"><LotBreakdown Lots="@(doc.Lots.Where(x=>x.DocumentLineId==l.Id).Select(x=>new LotBreakdown.Entry(x.LotCode,x.ExpiresOn,x.BaseQuantity)).ToArray())" UnitCode="@l.UnitCode" QuantityCaption="Cantidad del lote" EmptyText="Sin lotes registrados" /></td><td data-label="Base" class="cg-number">@Euros(l.Net)</td><td data-label="IVA / RE" class="cg-number">@Euros(l.Tax) / @Euros(l.Surcharge)</td><td data-label="Total" class="cg-number">@Euros(l.Total)</td></tr>}
                     </tbody></table></div>
                     @Pagination(documentLineGrid,doc.Lines.Length)
                     

@@ -23,6 +23,15 @@ public static class StockQuantity
         return null;
     }
     public static string Label(string? unit)=>Units.FirstOrDefault(x=>x.Code==unit).Label??"Sin unidad definida";
+    // Human-readable base quantity for operational views; does not change stock.
+    public static string FormatWithUnit(decimal quantity,string? unit)
+    {
+        var amount=quantity.ToString("0.######",CultureInfo.GetCultureInfo("es-ES"));
+        if(!Precision(unit).HasValue)return $"{amount} (unidad no definida)";
+        var label=Label(unit).ToLowerInvariant();
+        if(Math.Abs(quantity)==1m)return $"{amount} {label}";
+        return $"{amount} {(unit=="unit"?"unidades":label+"s")}";
+    }
     public static string Step(string? unit,bool presentation=false)=>!presentation&&Precision(unit)==3?"0.001":"1";
     public static string Hint(string? unit,bool presentation=false)=>presentation?"Introduce un número entero de presentaciones completas.":Precision(unit) switch
     {

@@ -37,4 +37,16 @@ public sealed class StockQuantityTests
         Assert.Equal(12m,StockQuantity.Convert(2m,"unit",6m,true));
         Assert.Equal(0m,StockQuantity.Reservable(20m,null));
     }
+    [Fact]
+    public void DisplaysBaseQuantityWithReadableSpanishUnits()
+    {
+        Assert.Equal("6 unidades",StockQuantity.FormatWithUnit(6m,"unit"));
+        Assert.Equal("1 unidad",StockQuantity.FormatWithUnit(1m,"unit"));
+        Assert.Equal("0,85 litros",StockQuantity.FormatWithUnit(0.850m,"l"));
+        Assert.Equal("2 cajas",StockQuantity.FormatWithUnit(2m,"box"));
+        Assert.Equal("1 palé",StockQuantity.FormatWithUnit(1m,"pallet"));
+        Assert.Equal("2 palés",StockQuantity.FormatWithUnit(2m,"pallet"));
+        Assert.Equal("-1 unidad",StockQuantity.FormatWithUnit(-1m,"unit"));
+        Assert.Equal("6 (unidad no definida)",StockQuantity.FormatWithUnit(6m,null));
+    }
 }

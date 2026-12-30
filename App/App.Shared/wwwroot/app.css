@@ -1753,3 +1753,20 @@ button, input, select, textarea { font-family:var(--cg-font); }
     .cg-ops-settings-grid{grid-template-columns:minmax(0,1fr)}
     .cg-ops-settings-actions>.mud-button{width:100%}
 }
+
+/* Lot breakdown: one card per actual lot, explicit dates and base quantities. */
+.cg-lot-breakdown{display:grid;gap:7px;min-width:0;width:100%;margin:0;padding:0;list-style:none}
+.cg-lot-breakdown-item{min-width:0;padding:9px 11px;background:var(--cg-team-soft);border:1px solid var(--cg-team-line);border-radius:9px}
+.cg-lot-breakdown-item dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:7px 12px;min-width:0;margin:0}
+.cg-lot-breakdown-item dl>div{display:grid;align-content:start;gap:2px;min-width:0}
+.cg-lot-breakdown-item dt{font-size:var(--cg-type-caption);font-weight:var(--cg-weight-medium);color:var(--cg-muted);line-height:1.35}
+.cg-lot-breakdown-item dd{margin:0;font-size:var(--cg-type-small);color:var(--cg-text);line-height:1.4;overflow-wrap:anywhere;white-space:normal}
+.cg-lot-breakdown-item .cg-lot-code,.cg-lot-breakdown-item .cg-lot-quantity{font-weight:var(--cg-weight-semibold)}
+.cg-lot-breakdown-item .cg-lot-quantity{color:var(--cg-team-violet);font-variant-numeric:tabular-nums}
+.cg-lot-breakdown-compact .cg-lot-breakdown-item{padding:5px 0;background:transparent;border:0}
+.cg-lot-breakdown-cell{width:32%;min-width:0}
+.cg-lot-empty,.cg-lot-equivalence{display:block;color:var(--cg-muted);font-size:var(--cg-type-caption);line-height:1.4}
+.cg-lot-equivalence{margin-top:5px}
+@media(max-width:760px){
+    .cg-team-table td.cg-lot-breakdown-cell{width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+}
