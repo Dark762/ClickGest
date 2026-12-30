@@ -52,6 +52,11 @@ public static class MauiProgram
 
     private static string ResolveApiBaseUrl(IConfiguration configuration)
     {
+#if CLICKGEST_TEST_INSTALLER
+        // Windows connects directly; Android uses an explicit adb reverse over USB.
+        // No LAN/public binding or certificate-validation bypass is required.
+        return "http://127.0.0.1:5073/";
+#else
         var configured = configuration["ApiBaseUrl"];
 
         if (string.IsNullOrWhiteSpace(configured))
@@ -70,5 +75,6 @@ public static class MauiProgram
         }
 
         return configured;
+#endif
     }
 }
