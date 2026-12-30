@@ -1,4 +1,7 @@
-<div class="cg-auth">
+@inject AuthSession Session
+<div class="cg-auth @(!Session.IsWebHost ? "cg-auth-native" : "")">
+    @if (Session.IsWebHost)
+    {
     <aside class="cg-brand">
         <div class="cg-wordmark"><span class="cg-mark" aria-hidden="true">CG</span> ClickGest</div>
         <div>
@@ -26,6 +29,7 @@
             </div>
         </div>
     </aside>
+    }
     <main class="cg-auth-panel">
         <div class="cg-auth-content">
             <div class="cg-wordmark cg-mobile-mark"><span class="cg-mark" aria-hidden="true">CG</span> ClickGest</div>

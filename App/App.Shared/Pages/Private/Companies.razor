@@ -15,7 +15,7 @@
     @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
     @if (Session.IsBillingOnly)
     {
-        <section class="cg-team-panel mt-4"><h2>Renueva tu suscripción</h2><p class="cg-team-muted">Tu acceso a la empresa está restringido.</p><MudButton Href="/settings/subscription" Color="Color.Primary" Variant="Variant.Outlined" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Subscription">Mi suscripción</MudButton></section>
+        <section class="cg-team-panel mt-4"><h2>Renueva tu suscripción</h2><p class="cg-team-muted">Tu acceso a la empresa está restringido.</p><MudButton Href="/settings/subscription" Color="Color.Primary" Variant="Variant.Outlined" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Subscription">@(Session.IsWebHost ? "Mi suscripción" : "Mi suscripción (web)")</MudButton></section>
     }
     else if (IdentityMatches)
     {
@@ -34,7 +34,7 @@
                         }
                         @if (CurrentCompany?.BillingAccountId == account.BillingAccountId && Session.CanManageSubscription)
                         {
-                            <MudButton Color="Color.Primary" Href="/settings/subscription" Size="Size.Small" Class="cg-action cg-action-secondary cg-action-compact" Variant="Variant.Outlined" StartIcon="@ActionIcons.Subscription">Gestionar suscripción</MudButton>
+                            <MudButton Color="Color.Primary" Href="/settings/subscription" Size="Size.Small" Class="cg-action cg-action-secondary cg-action-compact" Variant="Variant.Outlined" StartIcon="@ActionIcons.Subscription">@(Session.IsWebHost ? "Gestionar suscripción" : "Gestionar en la web")</MudButton>
                         }
                     </section>
                 }
@@ -83,7 +83,7 @@
                         {
                             <p class="cg-team-muted">@CreateHint</p>
                             @if (CurrentCompany?.BillingAccountId is not null && Session.CanManageSubscription)
-                            { <MudButton Href="/settings/subscription" Size="Size.Small" Color="Color.Primary" Class="cg-action cg-action-secondary cg-action-compact" Variant="Variant.Outlined" StartIcon="@ActionIcons.View">Consultar plan</MudButton> }
+                            { <MudButton Href="/settings/subscription" Size="Size.Small" Color="Color.Primary" Class="cg-action cg-action-secondary cg-action-compact" Variant="Variant.Outlined" StartIcon="@ActionIcons.View">@(Session.IsWebHost ? "Consultar plan" : "Consultar en la web")</MudButton> }
                         }
                     </div>
                 }

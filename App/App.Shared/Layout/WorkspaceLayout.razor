@@ -21,6 +21,7 @@
                     <nav class="cg-workspace-nav">
                         @MenuLink("/main", "Dashboard", Icons.Material.Filled.Dashboard)
                         @MenuLink("/applications", "Aplicaciones", Icons.Material.Filled.Apps)
+                        @if (Session.IsWebHost) { @MenuLink("/settings/downloads", "Descargar aplicaciones", Icons.Material.Filled.Download) }
                         @if (WorkspaceNavigation.ShowCatalog(Session) || WorkspaceNavigation.ShowClients(Session) || WorkspaceNavigation.ShowSuppliers(Session) || ShowOperations)
                         {
                             <div class="cg-workspace-label">Operaciones</div>
@@ -39,7 +40,7 @@
                             {
                                 @if (WorkspaceNavigation.ShowPersonal(Session)) { @MenuLink("/settings/companies", "Mis empresas", Icons.Material.Filled.Business) }
                                 @if (WorkspaceNavigation.ShowTeam(Session)) { @MenuLink("/admin/team", "Usuarios y roles", Icons.Material.Filled.People) }
-                                @if (WorkspaceNavigation.ShowSubscription(Session)) { @MenuLink("/settings/subscription", "Mi suscripción", Icons.Material.Filled.CreditCard) }
+                                @if (WorkspaceNavigation.ShowSubscription(Session)) { @MenuLink("/settings/subscription", Session.IsWebHost ? "Mi suscripción" : "Mi suscripción (web)", Icons.Material.Filled.CreditCard) }
                             }
                         }
                         @if (Session.IsPlatformSession)
@@ -74,6 +75,7 @@
                                     <div class="cg-workspace-profile-menu">
                                         @if (WorkspaceNavigation.ShowPersonal(Session)) { @MenuLink("/settings/account", "Mi cuenta", Icons.Material.Filled.Person) }
                                         @if (WorkspaceNavigation.ShowPersonal(Session)) { @MenuLink("/settings/companies", "Mis empresas", Icons.Material.Filled.Business) }
+                                        @if (Session.IsWebHost) { @MenuLink("/settings/downloads", "Descargar aplicaciones", Icons.Material.Filled.Download) }
                                         <button class="cg-workspace-link" @onclick="RefreshManually" disabled="@refreshing"><MudIcon Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" /><span>Actualizar acceso</span></button>
                                         <button class="cg-workspace-link" @onclick="Logout" disabled="@loggingOut"><MudIcon Icon="@Icons.Material.Filled.Logout" Size="Size.Small" /><span>Cerrar sesión</span></button>
                                     </div>

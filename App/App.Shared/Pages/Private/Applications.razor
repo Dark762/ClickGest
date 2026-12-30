@@ -42,7 +42,7 @@
     {
         <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.Info" /><h2>Módulos operativos no disponibles</h2><p>Si necesitas acceder a un módulo, consulta con el administrador de tu empresa. Puedes actualizar tu acceso desde el menú de tu cuenta.</p></section>
     }
-    @if (WorkspaceNavigation.ShowPersonal(Session) || WorkspaceNavigation.ShowTeam(Session) || WorkspaceNavigation.ShowSubscription(Session))
+    @if (WorkspaceNavigation.ShowPersonal(Session) || WorkspaceNavigation.ShowTeam(Session) || WorkspaceNavigation.ShowSubscription(Session) || Session.IsWebHost)
     {
         <section class="cg-workspace-shortcuts">
             <h2>Cuenta y configuración</h2>
@@ -53,7 +53,8 @@
                     @Tile("/settings/companies","Mis empresas","Consulta y cambia de empresa.",Icons.Material.Filled.Business)
                 }
                 @if (WorkspaceNavigation.ShowTeam(Session)) { @Tile("/admin/team","Usuarios y roles","Gestiona el acceso de tu equipo.",Icons.Material.Filled.People) }
-                @if (WorkspaceNavigation.ShowSubscription(Session)) { @Tile("/settings/subscription","Mi suscripción","Consulta tu plan y su utilización.",Icons.Material.Filled.CreditCard) }
+                @if (WorkspaceNavigation.ShowSubscription(Session)) { @Tile("/settings/subscription", Session.IsWebHost ? "Mi suscripción" : "Mi suscripción (web)", Session.IsWebHost ? "Consulta tu plan y su utilización." : "Gestiona tu plan en el navegador.", Icons.Material.Filled.CreditCard) }
+                @if (Session.IsWebHost) { @Tile("/settings/downloads","Descargar aplicaciones","Instala ClickGest en otros dispositivos.",Icons.Material.Filled.Download) }
             </div>
         </section>
     }

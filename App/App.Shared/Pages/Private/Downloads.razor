@@ -1,0 +1,51 @@
+@page "/settings/downloads"
+@layout WorkspaceLayout
+@attribute [Authorize]
+@attribute [WebOnlyPage(WebPortalDestination.Downloads)]
+@inject ApplicationDownloads DownloadsCatalog
+
+<PageTitle>Descargar aplicaciones | ClickGest</PageTitle>
+<main class="cg-team cg-platform">
+    <nav class="cg-team-breadcrumb"><a href="/main"><MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" /> Inicio</a><span>/</span><span>Descargar aplicaciones</span></nav>
+    <header class="cg-team-hero">
+        <div class="cg-team-hero-icon"><MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Large" /></div>
+        <div class="cg-team-hero-copy"><h1>Descargar aplicaciones</h1><p>Utiliza ClickGest en tus dispositivos con la misma cuenta.</p></div>
+    </header>
+    <div class="cg-download-grid mt-4">
+        <article class="cg-team-panel cg-download-card">
+            <div class="cg-download-head"><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Computer" /></span><div><h2>ClickGest para Windows</h2><p class="cg-team-muted">Escritorio · Windows x64</p></div></div>
+            <p>Instala la aplicación en tu ordenador y accede directamente a tu espacio de trabajo.</p>
+            @if (DownloadsCatalog.Windows is { } windows)
+            {
+                <div class="cg-download-meta"><strong>@windows.Version</strong><span>@(windows.IsTest ? "Paquete privado de pruebas" : "Versión de distribución")</span></div>
+                @if (windows.IsTest)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true">Solo para desarrollo. El ZIP incluye el MSIX, el certificado temporal y las instrucciones. Requiere la API local.</MudAlert>
+                }
+                else
+                {
+                    <details class="cg-download-hash"><summary>Ver SHA-256 del archivo</summary><code>@windows.Sha256</code></details>
+                }
+                <a class="cg-download-button" href="/downloads/windows/package" data-enhance-nav="false"><MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Small" /> Descargar para Windows</a>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">Aún no hay un instalador publicado para este entorno.</MudAlert>
+            }
+        </article>
+        <article class="cg-team-panel cg-download-card">
+            <div class="cg-download-head"><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Smartphone" /></span><div><h2>ClickGest para Android</h2><p class="cg-team-muted">Móvil · Google Play</p></div></div>
+            <p>Accede a ClickGest desde tu teléfono con la misma cuenta cuando se publique la aplicación.</p>
+            <div class="cg-download-meta"><strong>Próximamente</strong><span>No disponible para descarga pública.</span></div>
+            <MudAlert Severity="Severity.Info" Dense="true">La distribución pública se realizará mediante Google Play.</MudAlert>
+        </article>
+    </div>
+    <section class="cg-team-panel mt-4">
+        <h2>Cómo empezar</h2>
+        <ol class="cg-download-steps">
+            <li>Descarga e instala la aplicación de tu plataforma.</li>
+            <li>Abre ClickGest e inicia sesión con tu correo y contraseña.</li>
+            <li>Selecciona tu empresa y trabaja con los permisos de tu cuenta.</li>
+        </ol>
+    </section>
+</main>

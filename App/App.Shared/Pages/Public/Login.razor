@@ -1,9 +1,17 @@
 @page "/login"
 @page "/login/company"
 @inject AuthSession Session
+@inject NativeWebPortal Portal
 @inject NavigationManager Navigation
 
 <AuthShell>
+    @if (restoring)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        <p class="cg-subtitle">Comprobando tu sesión…</p>
+    }
+    else
+    {
     <h2>@(CompanyAccess ? "Accede a tu empresa" : "Bienvenido a ClickGest")</h2>
     <p class="cg-subtitle">Introduce tus credenciales para acceder.</p>
     <MudForm @ref="form">
@@ -22,8 +30,16 @@
         <MudButton FullWidth="true" OnClick="Submit" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-action cg-action-primary cg-primary" StartIcon="@ActionIcons.Login">@(busy ? "Accediendo…" : "Iniciar sesión")</MudButton>
     </MudForm>
     @if(error is not null){<MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert>}
-    <div class="cg-register">¿Aún no tienes cuenta? <MudLink Href="/customers/create">Crear cuenta</MudLink></div>
-    <div class="cg-secondary"><MudLink Href="/account/verification">Verificar correo</MudLink></div>
+        @if (Session.IsWebHost)
+    {
+        <div class="cg-register">¿Aún no tienes cuenta? <MudLink Href="/customers/create">Crear cuenta</MudLink></div>
+        <div class="cg-secondary"><MudLink Href="/account/verification">Verificar correo</MudLink></div>
+    }
+    else if (Portal.Available)
+    {
+        <div class="cg-secondary"><NativeWebAction Destination="WebPortalDestination.Verification" Label="Verificar correo en la web" /></div>
+    }
+    }
 </AuthShell>
 @code {
     private bool CompanyAccess => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0] == "login/company";
@@ -31,7 +47,21 @@
     private string email="",enteredSecret="";
     private Guid? tenant;
     private AuthTenantOption[] options=[];
-    private bool busy, showPassword;
+    private bool busy, showPassword, restoring;
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.IsWebHost || CompanyAccess) return;
+        restoring = true;
+        try
+        {
+            var state = await Session.GetAuthenticationStateAsync();
+            if (state.User.Identity?.IsAuthenticated == true)
+                Navigation.NavigateTo(NativeWebPortal.AuthenticatedRoute(Session.IsPlatformSession, Session.IsBillingOnly), replace: true);
+            else if (Session.HasOnboarding)
+                Navigation.NavigateTo("/onboarding", replace: true);
+        }
+        finally { restoring = false; }
+    }
     private string? error;
     private async Task Submit()
     {
@@ -42,7 +72,7 @@
         {
             var reply=await Session.LoginAsync(email,enteredSecret,tenant,CompanyAccess);
             if(reply.RequiresTenantSelection){options=reply.AvailableTenants;return;}
-            enteredSecret="";Navigation.NavigateTo(reply.RequiresOnboarding?"/onboarding":reply.IsPlatformSession?"/admin/platform":reply.IsBillingOnly?"/settings/subscription":"/main");
+            enteredSecret="";Navigation.NavigateTo(NativeWebPortal.LoginResultRoute(reply), replace: true);
         }
         catch (HttpRequestException) { error="Sin conexión con el servidor. Vuelve a intentarlo cuando se restablezca.";enteredSecret=""; }
         catch { error="No se pudo iniciar sesión. Comprueba tus datos.";enteredSecret="";tenant=null;options=[]; }

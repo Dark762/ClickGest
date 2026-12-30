@@ -1,0 +1,25 @@
+@inject NativeWebPortal Portal
+
+@if (Portal.Available)
+{
+    <MudButton FullWidth="@FullWidth" Variant="Variant.Outlined" Color="Color.Primary" Class="cg-action cg-action-secondary"
+               StartIcon="@Icons.Material.Filled.OpenInNew" OnClick="Open" Disabled="@busy">@Label</MudButton>
+    @if (failed) { <MudAlert Severity="Severity.Warning" Class="mt-2">No se pudo abrir el navegador. Accede a ClickGest desde tu navegador habitual.</MudAlert> }
+}
+else
+{
+    <p class="cg-subtitle">Accede a ClickGest desde el navegador de tu ordenador. El portal web aún no está configurado en esta instalación.</p>
+}
+@code {
+    [Parameter] public WebPortalDestination Destination { get; set; }
+    [Parameter] public string Label { get; set; } = "Abrir en la web";
+    [Parameter] public bool FullWidth { get; set; } = true;
+    private bool busy, failed;
+    private async Task Open()
+    {
+        if (busy) return;
+        busy = true; failed = false;
+        try { failed = !await Portal.OpenAsync(Destination); }
+        finally { busy = false; }
+    }
+}
