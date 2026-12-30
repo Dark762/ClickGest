@@ -121,10 +121,23 @@ public sealed partial class OperationsStore
         if(row is null)return null;
         var lines=(await c.QueryAsync<DocumentLine>(DocLineFields+" WHERE tenant_id=@TenantId AND document_id=@Id ORDER BY id",a,tx)).ToArray();
         var lots=(await c.QueryAsync<DocumentLot>(DocLotFields+" WHERE tenant_id=@TenantId AND document_line_id=ANY(@Ids) ORDER BY lot_code,lot_id",new {TenantId=tenant,Ids=lines.Select(x=>x.Id).ToArray()},tx)).ToArray();
-        return new(row,lines,lots);
+        DocumentLot[]? returnable=null;
+        if(row.OriginalId is null)
+        {
+            var returned=(await c.QueryAsync<ReturnedLot>("""
+                SELECT l.order_line_id AS OrderLineId, dl.lot_id AS LotId, -sum(dl.base_quantity) AS Quantity
+                FROM Management.commercial_documents d JOIN Management.commercial_document_lines l ON l.tenant_id=d.tenant_id AND l.document_id=d.id
+                JOIN Management.commercial_document_lots dl ON dl.tenant_id=l.tenant_id AND dl.document_line_id=l.id
+                WHERE d.tenant_id=@TenantId AND d.original_id=@Id GROUP BY l.order_line_id,dl.lot_id
+                """,a,tx)).ToDictionary(x=>(x.OrderLineId,x.LotId),x=>x.Quantity);
+            var orderLines=lines.ToDictionary(x=>x.Id,x=>x.OrderLineId);
+            returnable=lots.Select(l=>l with {BaseQuantity=l.BaseQuantity-returned.GetValueOrDefault((orderLines[l.DocumentLineId],l.LotId))}).Where(l=>l.BaseQuantity>0).ToArray();
+        }
+        return new(row,lines,lots,returnable);
     }
+    private sealed record ReturnedLot(Guid OrderLineId,Guid LotId,decimal Quantity);
     public async Task<DocumentDetails?> Document(Guid tenant,Guid id)
-    { using var c=await factory.CreateConnectionAsync();return await GetDocument(c,null,tenant,id); }
+    { using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);var result=await GetDocument(c,tx,tenant,id);tx.Commit();return result; }
     public async Task<DocumentPage> Documents(Guid tenant,int offset,int pageSize=50,bool includeCollections=false)
     {
         using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);
@@ -134,15 +147,8 @@ public sealed partial class OperationsStore
         DocumentCollectionSummary[]? summaries=null;
         if(includeCollections)
             summaries=(await c.QueryAsync<DocumentCollectionSummary>("""
-                SELECT d.id AS DocumentId, p.collected AS Collected,
-                    CASE WHEN d.original_id IS NOT NULL OR r.returned THEN 0 ELSE d.total-p.collected END AS Pending,
-                    (d.original_id IS NOT NULL OR r.returned) AS Returned
-                FROM Management.commercial_documents d
-                CROSS JOIN LATERAL (SELECT coalesce(sum(amount),0) AS collected FROM Management.commercial_collections
-                    WHERE tenant_id=d.tenant_id AND document_id=d.id) p
-                CROSS JOIN LATERAL (SELECT EXISTS(SELECT 1 FROM Management.commercial_documents
-                    WHERE tenant_id=d.tenant_id AND original_id=d.id) AS returned) r
-                WHERE d.tenant_id=@TenantId AND d.id=ANY(@Ids)
+                SELECT document_id AS DocumentId,collected AS Collected,pending AS Pending,returned AS Returned
+                FROM Management.commercial_document_balances WHERE tenant_id=@TenantId AND document_id=ANY(@Ids)
                 """,new {TenantId=tenant,Ids=rows.Select(x=>x.Id).ToArray()},tx)).ToArray();
         tx.Commit();return new(rows,total,summaries);
     }
@@ -155,10 +161,9 @@ public sealed partial class OperationsStore
             SELECT id AS Id,amount AS Amount,method AS Method,reference AS Reference,collected_at AS CollectedAt
             FROM Management.commercial_collections WHERE tenant_id=@TenantId AND document_id=@Id ORDER BY collected_at DESC,id LIMIT @PageSize OFFSET @Offset
             """,a,tx)).ToArray();
-        var returned=doc.OriginalId.HasValue||await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Management.commercial_documents WHERE tenant_id=@TenantId AND original_id=@Id)",a,tx);
-        var totals=await c.QuerySingleAsync<CollectionTotals>("SELECT coalesce(sum(amount),0) AS Collected,count(*)::int AS TotalPayments FROM Management.commercial_collections WHERE tenant_id=@TenantId AND document_id=@Id",a,tx);
-        var balance=new CommercialDocument(id,doc.Total,totals.Collected,returned);
-        return new(id,balance.Total,balance.Collected,balance.Pending,balance.Returned,payments,totals.TotalPayments);
+        var balance=await c.QuerySingleAsync<CommercialDocument>("SELECT document_id AS Id,total AS Total,collected AS Collected,returned AS Returned FROM Management.commercial_document_balances WHERE tenant_id=@TenantId AND document_id=@Id",a,tx);
+        var count=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.commercial_collections WHERE tenant_id=@TenantId AND document_id=@Id",a,tx);
+        return new(id,balance.Total,balance.Collected,balance.Pending,balance.Returned,payments,count);
     }
     public async Task<CollectionStatus?> Collections(Guid tenant,Guid id,int offset=0,int pageSize=50)
     { using var c=await factory.CreateConnectionAsync();using var tx=c.BeginTransaction(IsolationLevel.RepeatableRead);var result=await GetCollections(c,tx,tenant,id,offset,pageSize);tx.Commit();return result; }
@@ -177,7 +182,7 @@ public sealed partial class OperationsStore
     public Task<OperationResult> Return(Guid tenant,Guid actor,Guid id,OrderActionInput input)=>Write(tenant,actor,input.OperationId,"DocumentReturn",new {id,input},DeliveryPermissions,async(c,tx)=>{
         var original=await GetDocument(c,tx,tenant,id);if(original is null)return Bad("Documento no disponible.",404);
         var status=await GetCollections(c,tx,tenant,id);
-        if(status is null||!new CommercialDocument(id,status.Total,status.Collected,status.Returned).CanReturn)return Bad("Solo se admite devolución completa de un albarán sin cobros ni devolución anterior.",409);
+        if(status is null||!new CommercialDocument(id,status.Total,status.Collected,status.Returned).CanReturn||original.ReturnableLots?.Sum(x=>x.BaseQuantity)!=original.Lots.Sum(x=>x.BaseQuantity))return Bad("Solo se admite devolución completa de un albarán sin cobros ni devolución anterior.",409);
         var drafts=new List<DocumentDraft>();
         foreach(var line in original.Lines)
         {
@@ -194,5 +199,67 @@ public sealed partial class OperationsStore
         var d=original.Document;
         var names=new Names(d.IssuerName,d.IssuerTaxId,d.IssuerAddress,d.ReceiverName,d.ReceiverTaxId,d.ReceiverAddress,d.Series=="VTA",d.ExternalDocumentReference);
         return Ok(await InsertDocument(c,tx,tenant,d.OrderId,id,names,drafts.ToArray()));
+    });
+
+    private static string[] PartialReturnPermissions=>DeliveryPermissions.Concat(CollectionPermissions).Distinct().ToArray();
+    public Task<OperationResult> PartialReturn(Guid tenant,Guid actor,Guid id,PartialReturnInput input)=>Write(tenant,actor,input.OperationId,"DocumentPartialReturn",new {id,input},PartialReturnPermissions,async(c,tx)=>{
+        if(input.Lots is null||input.Lots.Length is <1 or >100||input.Lots.Any(x=>x.Quantity<=0)||
+            input.Lots.Select(x=>(x.DocumentLineId,x.LotId)).Distinct().Count()!=input.Lots.Length)
+            return Bad("Selecciona cantidades y lotes válidos, sin duplicados.");
+        var original=await GetDocument(c,tx,tenant,id);
+        var status=await GetCollections(c,tx,tenant,id);
+        if(original is null||status is null||original.Document.OriginalId.HasValue||status.Returned)
+            return Bad("Documento no disponible para devolución.",409);
+        var available=original.ReturnableLots!.ToDictionary(x=>(x.DocumentLineId,x.LotId));
+        var lines=original.Lines.ToDictionary(l=>l.Id);
+        var date=await BusinessDate(c,tx);
+        var drafts=new List<DocumentDraft>();
+        foreach(var group in input.Lots.GroupBy(x=>x.DocumentLineId))
+        {
+            if(!lines.TryGetValue(group.Key,out var line))return Bad("Línea no disponible.",409);
+            var lid=Guid.NewGuid();var lots=new List<DocumentLot>();decimal amount=0;
+            foreach(var request in group)
+            {
+                if(!available.TryGetValue((request.DocumentLineId,request.LotId),out var lot)||request.Quantity>lot.BaseQuantity||!StockQuantity.Exact(request.Quantity,line.UnitCode))
+                    return Bad("Cantidad superior a la que queda por devolver o incompatible con la unidad.",409);
+                // Only saleable goods belong in stock. Validate current lot state, not just its historic snapshot.
+                var usable=await c.ExecuteScalarAsync<bool>("""
+                    SELECT EXISTS(SELECT 1 FROM Management.stock_lots l JOIN Management.products p ON p.tenant_id=l.tenant_id AND p.id=l.product_id
+                    LEFT JOIN Management.inventory_settings s ON s.tenant_id=p.tenant_id AND s.product_id=p.id
+                    WHERE l.tenant_id=@TenantId AND l.id=@LotId AND NOT l.blocked AND p.is_active
+                      AND (l.expires_on IS NULL OR l.expires_on>CAST(@Date AS date))
+                      AND (NOT coalesce(s.requires_lot,false) OR l.lot_code<>'')
+                      AND (NOT coalesce(s.requires_expiry,false) OR l.expires_on IS NOT NULL))
+                    """,new {TenantId=tenant,request.LotId,Date=date},tx);
+                if(!usable)return Bad("El lote no es apto para reincorporarse al stock. No se ha registrado la devolución.",409);
+                lots.Add(lot with {DocumentLineId=lid,BaseQuantity=-request.Quantity});
+                amount+=request.Quantity;
+            }
+            var quantity=amount*line.Quantity/line.BaseQuantity;
+            if(!StockQuantity.Exact(quantity,line.UnitCode)||line.PresentationName is not null&&decimal.Truncate(quantity)!=quantity)
+                return Bad("La devolución debe respetar la unidad o presentación completa.");
+            var previously=line.BaseQuantity-available.Values.Where(x=>x.DocumentLineId==line.Id).Sum(x=>x.BaseQuantity);
+            var reversed=new CommercialAmounts(line.Net,line.Tax,line.Surcharge).ForReturn(line.BaseQuantity,previously,amount).Reverse();
+            drafts.Add(new(line with {Id=lid,Quantity=-quantity,BaseQuantity=-amount,Net=reversed.Net,Tax=reversed.Tax,Surcharge=reversed.Surcharge,Total=reversed.Total},lots.ToArray()));
+        }
+        var returnedTotal=-drafts.Sum(x=>x.Line.Total);
+        var refund=Math.Max(0,status.Collected-(status.Total-returnedTotal));
+        if(input.RefundAmount!=refund||refund>0&&!CollectionPayment.Valid(refund,input.RefundMethod,input.RefundReference)||
+            refund==0&&(input.RefundMethod is not null||input.RefundReference is not null))
+            return Bad($"El reembolso requerido es {refund:N2} EUR. Confirma el importe y el medio de devolución; no se devolverá dinero automáticamente.",409);
+        foreach(var lot in drafts.SelectMany(x=>x.Lots))
+        {
+            await c.ExecuteAsync("UPDATE Management.stock_lots SET on_hand=on_hand+@Quantity WHERE tenant_id=@TenantId AND id=@LotId",new {TenantId=tenant,lot.LotId,Quantity=-lot.BaseQuantity},tx);
+            await Move(c,tx,tenant,actor,lot.LotId,-lot.BaseQuantity,"RETURN","Devolución parcial de albarán",reference:id);
+        }
+        var d=original.Document;
+        var names=new Names(d.IssuerName,d.IssuerTaxId,d.IssuerAddress,d.ReceiverName,d.ReceiverTaxId,d.ReceiverAddress,d.Series=="VTA",d.ExternalDocumentReference);
+        var reversal=await InsertDocument(c,tx,tenant,d.OrderId,id,names,drafts.ToArray());
+        if(refund>0)
+            await c.ExecuteAsync("""
+                INSERT INTO Management.commercial_collections(id,tenant_id,document_id,amount,method,reference,actor_id,refund_document_id)
+                VALUES(@Id,@TenantId,@DocumentId,@Amount,@Method,@Reference,@Actor,@RefundDocumentId)
+                """,new {Id=Guid.NewGuid(),TenantId=tenant,DocumentId=id,Amount=-refund,Method=input.RefundMethod,Reference=input.RefundReference?.Trim(),Actor=actor,RefundDocumentId=reversal},tx);
+        return Ok(reversal);
     });
 }

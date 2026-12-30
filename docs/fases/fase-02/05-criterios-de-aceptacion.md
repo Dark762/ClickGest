@@ -131,3 +131,11 @@ Referencia: [especificación maestra](../../CLICKGEST_PROMPT_MAESTRO.md). Cada c
 - [ ] Mostrador sin cliente: exigir referencia fiscal externa, comprobar serie VTA, stock, cobro, repetición idempotente y aislamiento; no emitir factura ni inventar NIF.
 - [ ] Mínimo por producto (0 desactiva mínimo), caducidad configurable 1–365 días y alertas resueltas cuando cambia la condición. Correo optativo, un aviso diario por responsable autorizado, reintentos y recuperación tras reinicio; comprobar SMTP en Mailpit.
 - [ ] Verificación manual Web/MAUI, piloto de asesoría y pruebas de conexión pendientes; no declarar offline operativo integral ni devoluciones parciales/reembolsos completados.
+
+## 2.8–2.10 — Matriz de cierre pendiente de aceptación
+
+- [ ] Web: cortar respuesta después de enviar una operación, refrescar y volver a autenticar; recuperar el mismo identificador desde el registro cifrado. Repetir entre pestañas, al cambiar tenant/usuario, reiniciar navegador y servidor con claves persistentes; probar indisponibilidad de IndexedDB.
+- [ ] MAUI Mobile/Desktop: repetir con SecureStorage, cierre/reinicio, expiración y revocación. Probar límites, pérdida de clave/dispositivo y error de almacenamiento. Revalidación de permisos antes del reintento; ninguna confirmación offline.
+- [ ] Devolución por lote con varias cantidades, presentaciones y redondeo; dos devoluciones sucesivas, exceso, duplicado, lote no apto, aislamiento, usuario sin permisos, reembolso incorrecto y cobro parcial/total. Validar saldo, exportación, documento original y stock.
+- [ ] Probar devolución de mercancía no apta: rechazo sin afectar movimientos; gestión de mermas/incidencias será flujo específico. Reembolso es un registro de dinero ya devuelto, no orden bancaria.
+- [ ] Verificar visualmente Web/MAUI y Mailpit, conciliación con asesoría, piloto y pruebas desconectadas de extremo a extremo. Registrar evidencia, plataforma y commit antes de cerrar.

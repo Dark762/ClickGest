@@ -16,5 +16,13 @@ public readonly record struct CommercialAmounts(decimal Net,decimal Tax,decimal 
         var next=ForQuantity(alreadyDelivered+requested,price,discount,taxRate,surchargeRate);
         return new(next.Net-previous.Net,next.Tax-previous.Tax,next.Surcharge-previous.Surcharge);
     }
+    // Allocate cents cumulatively against the original snapshot, not today's prices.
+    public CommercialAmounts ForReturn(decimal originalBase,decimal previouslyReturned,decimal requested)
+    {
+        if(originalBase<=0||previouslyReturned<0||requested<=0||previouslyReturned+requested>originalBase)
+            throw new ArgumentOutOfRangeException(nameof(requested));
+        decimal Part(decimal value)=>RoundMoney(value*(previouslyReturned+requested)/originalBase)-RoundMoney(value*previouslyReturned/originalBase);
+        return new(Part(Net),Part(Tax),Part(Surcharge));
+    }
     public CommercialAmounts Reverse()=>new(-Net,-Tax,-Surcharge);
 }

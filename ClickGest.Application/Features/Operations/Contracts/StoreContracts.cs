@@ -30,6 +30,7 @@ public interface IOperationsStore
  Task<DocumentPage> Documents(Guid tenant,int offset,int pageSize=50,bool includeCollections=false);
  Task<DocumentDetails?> Document(Guid tenant,Guid id);
  Task<OperationResult> Return(Guid tenant,Guid actor,Guid id,OrderActionInput input);
+ Task<OperationResult> PartialReturn(Guid tenant,Guid actor,Guid id,PartialReturnInput input);
  Task<CollectionStatus?> Collections(Guid tenant,Guid id,int offset=0,int pageSize=50);
  Task<OperationResult> Collect(Guid tenant,Guid actor,Guid id,CollectionInput input);
  Task<ReportSummary> Summary(Guid tenant);

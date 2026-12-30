@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor.Services;
 using App.Web.Services;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using System.Security.Claims;
 
@@ -45,6 +46,8 @@ builder.Services.AddAuthorization(options => options.AddPolicy(PlatformAccessReq
 builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, PlatformAccessHandler>();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<ISessionStore, VolatileSessionStore>();
+builder.Services.AddDataProtection();
+builder.Services.AddScoped<IOperationJournal,WebOperationJournal>();
 builder.Services.AddSingleton<WebSessionRegistry>();
 builder.Services.AddScoped<IWebSessionBinding, WebSessionBinding>();
 builder.Services.AddHttpClient("ClickGest", c => c.BaseAddress = new Uri(builder.Configuration["ApiBaseUrl"] ?? "http://api"));

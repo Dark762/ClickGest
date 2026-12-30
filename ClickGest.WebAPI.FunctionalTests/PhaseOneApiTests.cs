@@ -1652,7 +1652,29 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(1,invCounts.LowStock);
         Assert.Equal(new Ops.DashboardInventoryCounts(0,0,0),await other.GetFromJsonAsync<Ops.DashboardInventoryCounts>(root+"/dashboard/inventory"));
 
-
+        // Two independent returns of the same original; preserve amounts down to the last cent.
+        var sourceLot=Assert.Single(document.Lots);
+        var partial=new Ops.PartialReturnInput(Guid.NewGuid(),[new(sourceLot.DocumentLineId,sourceLot.LotId,1m)],0,null,null);
+        var returnPath=root+"/documents/"+doc+"/partial-return";
+        Assert.Equal(HttpStatusCode.Conflict,(await other.PostAsJsonAsync(returnPath,partial)).StatusCode);
+        var partialId=await Post(owner,returnPath,partial);
+        Assert.Equal(partialId,await Post(owner,returnPath,partial));
+        Assert.Equal(-2.79m,(await owner.GetFromJsonAsync<Ops.DocumentDetails>(root+"/documents/"+partialId))!.Document.Total);
+        var remaining=(await owner.GetFromJsonAsync<Ops.CollectionStatus>(root+"/documents/"+doc+"/collections"))!;
+        Assert.Equal(8.35m,remaining.Total);Assert.Equal(3.35m,remaining.Pending);Assert.False(remaining.Returned);
+        var excess=partial with {OperationId=Guid.NewGuid(),Lots=[new(sourceLot.DocumentLineId,sourceLot.LotId,4m)]};
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(returnPath,excess)).StatusCode);
+        var rest=partial with {OperationId=Guid.NewGuid(),Lots=[new(sourceLot.DocumentLineId,sourceLot.LotId,3m)]};
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(returnPath,rest)).StatusCode);
+        var refund=rest with {RefundAmount=5m,RefundMethod="CASH",RefundReference="REF-TEST"};
+        var refundId=await Post(owner,returnPath,refund);
+        Assert.Equal(refundId,await Post(owner,returnPath,refund));
+        var zero=(await owner.GetFromJsonAsync<Ops.CollectionStatus>(root+"/documents/"+doc+"/collections"))!;
+        Assert.True(zero.Returned);Assert.Equal(0m,zero.Total);Assert.Equal(0m,zero.Collected);Assert.Equal(0m,zero.Pending);
+        Assert.Contains(zero.Payments,x=>x.Amount==-5m);
+        Assert.Equal(16m,await dbConnection.ExecuteScalarAsync<decimal>("SELECT sum(on_hand) FROM Management.stock_lots WHERE tenant_id=@tenant",new {tenant}));
+        Assert.Equal(11.14m,(await owner.GetFromJsonAsync<Ops.DocumentDetails>(root+"/documents/"+doc))!.Document.Total);
+        Assert.Equal(HttpStatusCode.Conflict,(await owner.PostAsJsonAsync(returnPath,partial with {OperationId=Guid.NewGuid()})).StatusCode);
     }
 
     [Fact]

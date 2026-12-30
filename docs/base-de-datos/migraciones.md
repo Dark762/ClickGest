@@ -135,3 +135,7 @@ SELECT now() AS hora_madrid, now() AT TIME ZONE 'UTC' AS hora_utc;
 ```
 
 El primer resultado debe ser `Europe/Madrid`; el backend seguirá devolviendo `UTC` en `SHOW TimeZone`. Si se requiere revertir el valor predeterminado, restaurar la configuración anterior mediante una nueva migración; no editar 0027 ni su checksum. No requiere reiniciar PostgreSQL.
+
+### 0033 — Devoluciones parciales y reembolsos
+
+Sustituye índice único de documento compensatorio por índice de búsqueda, añade referencia de reembolso y restricción de signo en cobros, vista de saldos comerciales. No modifica filas históricas ni borra documentos. Aplicar con backup mediante migrador habitual, verificar saldos y exportación. No se utiliza emisión fiscal.

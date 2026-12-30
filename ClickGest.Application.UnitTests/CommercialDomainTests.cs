@@ -144,4 +144,16 @@ public class CommercialDomainTests
         Assert.False(new PlanCapacity(null).HasLegacySeat(0));
     }
 
+
+    [Fact]
+    public void Partial_returns_allocate_original_cents_without_drift()
+    {
+        var original=new CommercialAmounts(10m,1m,0.14m);
+        var first=original.ForReturn(4,0,1);
+        var second=original.ForReturn(4,1,3);
+        Assert.Equal(2.79m,first.Total);
+        Assert.Equal(original.Total,first.Total+second.Total);
+        Assert.Equal(original.Surcharge,first.Surcharge+second.Surcharge);
+        Assert.Throws<ArgumentOutOfRangeException>(()=>original.ForReturn(4,3,2));
+    }
 }
