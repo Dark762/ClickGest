@@ -2,7 +2,7 @@
 
 El único proyecto nativo es `App/ClickGest.App.Native/ClickGest.App.Native.csproj`.
 Este circuito genera paquetes de **prueba privada**, no versiones de producción:
-Windows x64 (MSIX) y Android (APK, Android 7.0 o posterior según mínimo del proyecto).
+Windows x64 (MSIX) y Android ARM64 (APK, Android 7.0 o posterior según mínimo del proyecto).
 iOS y macOS necesitan su propio proceso en macOS y firma Apple; no se generan en este flujo.
 
 ## Descargar
