@@ -1,6 +1,6 @@
 .cg-account-tabs { margin: 22px 0; flex-wrap: wrap; }
 .cg-account-profile { display:flex; align-items:center; gap:18px; margin:24px 0; flex-wrap:wrap; }
-.cg-account-avatar { width:64px; height:64px; border-radius:20px; display:grid; place-items:center; font-weight:700; font-size:24px; background:var(--cg-team-violet-bg); color:var(--cg-team-violet); flex-shrink:0; }
+.cg-account-avatar { width:64px; height:64px; border-radius:20px; display:grid; place-items:center; font-weight:var(--cg-weight-bold); font-size:24px; background:var(--cg-team-violet-bg); color:var(--cg-team-violet); flex-shrink:0; }
 .cg-account-wrap { flex:1; min-width:0; overflow-wrap:anywhere; }
 .cg-account-wrap h3 { margin:0 0 4px; font-size:1.2rem; }
 .cg-account-details, .cg-account-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
@@ -15,7 +15,7 @@ a.cg-account-link:hover { border-color:var(--cg-team-violet); background:var(--c
 .cg-account-session { display:grid; grid-template-columns:minmax(210px,1.3fr) minmax(240px,1.5fr) auto; align-items:center; gap:16px; padding:16px; border:1px solid var(--cg-team-line); border-radius:14px; margin-bottom:10px; }
 .cg-account-current { border-color:var(--cg-team-good); background:var(--cg-team-good-bg); }
 .cg-account-device { display:flex; align-items:center; gap:12px; }
-.cg-account-active { color:var(--cg-team-good); font-size:.8rem; font-weight:700; }
+.cg-account-active { color:var(--cg-team-good); font-size:.8rem; font-weight:var(--cg-weight-bold); }
 .cg-account-dates { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .cg-account-dates > div { display:flex; flex-direction:column; gap:4px; font-size:.88rem; }
 .cg-account-appearance { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:20px 0; }
@@ -44,6 +44,6 @@ a.cg-account-link:hover { border-color:var(--cg-team-violet); background:var(--c
 .cg-account-theme-preview[aria-pressed=true] .cg-account-theme-selected { visibility:visible; }
 .cg-account-theme-description { color:var(--cg-muted); font-size:.8rem; line-height:1.4; }
 @media (prefers-reduced-motion: reduce) { .cg-account-theme-preview { transition:none; } }
-.cg-account-label { display:block; font-weight:600; margin-bottom:8px; }
+.cg-account-label { display:block; font-weight:var(--cg-weight-semibold); margin-bottom:8px; }
 @media (max-width: 900px) { .cg-account-session { grid-template-columns:1fr 1fr; } .cg-account-session > :last-child { grid-column:1/-1; justify-self:start; } }
 @media (max-width: 600px) { .cg-account-session,.cg-account-details,.cg-account-links { grid-template-columns:1fr; } .cg-account-session > :last-child { justify-self:stretch; } .cg-account-tabs { gap:3px; } .cg-account-tabs button { flex:1 1 43%; justify-content:center; } .cg-account-appearance { grid-template-columns:1fr; gap:12px; } .cg-account-theme-preview { grid-template-columns:minmax(100px,42%) minmax(0,1fr); grid-template-rows:auto; align-items:center; gap:12px; } .cg-account-theme-sample { height:90px; } .cg-account-theme-info { align-self:center; } }

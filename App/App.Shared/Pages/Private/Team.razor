@@ -334,8 +334,8 @@
                             {
                                 <div class="cg-team-table-wrap cg-team-custom-table">
                                     <table class="cg-team-table">
-                                        <thead><tr><th scope="col">Rol</th><th scope="col">Estado</th><th scope="col">Permisos activos</th>
-                                            @if (CanReadUsers) { <th scope="col">Usuarios</th><th scope="col">Invitaciones pendientes</th> }
+                                        <thead><tr><th scope="col">Rol</th><th scope="col">Estado</th><th scope="col" class="cg-number">Permisos activos</th>
+                                            @if (CanReadUsers) { <th scope="col" class="cg-number">Usuarios</th><th scope="col" class="cg-number">Invitaciones pendientes</th> }
                                             <th scope="col">Acciones</th></tr></thead>
                                         <tbody>
                                             @foreach (var role in pageRoles)
@@ -343,11 +343,11 @@
                                                 <tr @key="role.Id">
                                                     <td data-label="Rol"><div class="cg-team-person"><span class="cg-team-role-icon"><MudIcon Icon="@RoleIcon(role)" Size="Size.Small" /></span><div><strong>@RoleLabel(role.Name)</strong>@if (!string.IsNullOrWhiteSpace(role.Description)) { <div class="cg-team-muted">@role.Description</div> }</div></div></td>
                                                     <td data-label="Estado">@CustomRoleBadge(role)</td>
-                                                    <td data-label="Permisos activos">@EffectiveCount(role)</td>
+                                                    <td data-label="Permisos activos" class="cg-number">@EffectiveCount(role)</td>
                                                     @if (CanReadUsers)
                                                     {
-                                                        <td data-label="Usuarios">@(role.MemberCount?.ToString() ?? "—")</td>
-                                                        <td data-label="Invitaciones pendientes">@(role.PendingInvitationCount?.ToString() ?? "—")</td>
+                                                        <td data-label="Usuarios" class="cg-number">@(role.MemberCount?.ToString() ?? "—")</td>
+                                                        <td data-label="Invitaciones pendientes" class="cg-number">@(role.PendingInvitationCount?.ToString() ?? "—")</td>
                                                     }
                                                     <td data-label="Acciones"><div class="cg-team-custom-actions">@CustomRoleActions(role) @RoleMenu(role)</div></td>
                                                 </tr>

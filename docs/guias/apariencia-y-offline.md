@@ -44,3 +44,22 @@ Aplicar las clases compartidas de `App.Shared/wwwroot/app.css` y los iconos sem�
 La clase base es `cg-action`; combinarla con `cg-action-primary`, `cg-action-secondary`, `cg-action-neutral`, `cg-action-danger`, `cg-action-danger-solid`, `cg-action-success` o `cg-action-warning`. Las acciones de tabla pueden usar `cg-action-compact`; las de solo icono requieren etiqueta accesible y usan `cg-action-icon` con variante semántica. Tamaño estándar 44 px (compacto 36 px en escritorio y 44 px táctil), borde de 10 px, texto sin mayúsculas forzadas, foco visible y estado deshabilitado legible. Conservar icono y texto para no depender solo del color.
 
 Las pestañas, paginadores, menús y selectores conservan su patrón de navegación. La cabecera interna `cg-team-hero` reduce su mínimo a 104 px, crece con texto largo y se adapta a móvil. No afecta al panel promocional de acceso. Verificar contraste, navegación por teclado, dispositivos táctiles y temas claro/oscuro. No hay migración de base de datos para este cambio.
+
+
+## Tipografía oficial de ClickGest
+
+La interfaz Web y MAUI Blazor Hybrid usa **Inter 4.1 variable** empaquetada en `App.Shared/wwwroot/fonts/InterVariable.woff2` (fuente oficial [rsms/inter, v4.1](https://github.com/rsms/inter/tree/v4.1/docs/font-files), licencia SIL OFL 1.1 en el mismo directorio). La carga no usa CDN ni Google Fonts. El nombre CSS de familia es `ClickGest Inter`; la fuente de sistema es el respaldo temporal si la fuente no está disponible. Web precarga el WOFF2 y lo incluye en la caché pública de apariencia (v2); MAUI utiliza el recurso estático compartido empaquetado. No se amplía la caché a datos privados ni se cambia el alcance offline.
+
+| Uso | Token | Tamaño base |
+| --- | --- | --- |
+| Título de módulo | `--cg-type-title` | 24–32 px, adaptable |
+| Sección | `--cg-type-section` | 22 px |
+| Subencabezado | `--cg-type-subheading` / `--cg-type-subtitle` | 16–18 px |
+| Texto de formulario | `--cg-type-body-lg` | 15 px |
+| Texto general y botón | `--cg-type-body` | 14 px |
+| Cabecera de tabla | `--cg-type-small` | 13 px |
+| Ayuda y texto auxiliar | `--cg-type-caption` | 12 px |
+
+Los tamaños son relativos a rem; usar 400 (regular), 500 (medium), 600 (semibold) y 700 (bold), definidos en los tokens `--cg-weight-*`. `ClickGestTypography.Create()` aplica esos mismos tokens a MudBlazor en ambos layouts. Las cabeceras internas compactas conservan el degradado y la altura del estándar de acciones. Las ilustraciones y titulares promocionales tienen su propia escala visual. En tablas, marcar las cabeceras y celdas de magnitudes numéricas con `cg-number` para alinearlas a la derecha y activar números tabulares, sin alterar el formato de importes o las reglas de precisión. El texto y los identificadores se mantienen alineados a la izquierda; en móvil se conserva la etiqueta del campo.
+
+Validar en tema claro y oscuro, web y WebView MAUI, zoom del navegador, pantallas estrechas y conexión perdida después de que se haya instalado la caché. Los PDF comerciales conservan su propia tipografía y maquetación; este cambio no modifica documentos emitidos ni requiere migraciones.
