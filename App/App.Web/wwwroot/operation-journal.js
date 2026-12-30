@@ -26,7 +26,8 @@ window.cgOperationJournal = (() => {
         } finally { db.close(); }
     }
     return {
-        read: scope => run(scope, 'readonly', (_, old) => old?.ciphertext ?? null),
+        read: scope => run(scope, 'readonly', (_, old) => old ? {id: old.id, length: old.ciphertext.length} : null),
+        readChunk: (scope, id, offset) => run(scope, 'readonly', (_, old) => old?.id === id ? old.ciphertext.slice(offset, offset + 8192) : null),
         add: (scope, id, ciphertext) => run(scope, 'readwrite', (store, old) => {
             if (old) return old.id === id;
             store.add({id, ciphertext}, scope);

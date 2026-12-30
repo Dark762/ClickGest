@@ -47,7 +47,7 @@ public sealed record JournalEntry(Guid OperationId,string Path,JsonElement Paylo
         };
         if(!match||OperationId==Guid.Empty||Payload.ValueKind!=JsonValueKind.Object||
             !Payload.TryGetProperty("operationId",out var id)||!id.TryGetGuid(out var actual)||actual!=OperationId||
-            System.Text.Encoding.UTF8.GetByteCount(Payload.GetRawText())>16*1024||Message.Length>500)
+            System.Text.Encoding.UTF8.GetByteCount(Payload.GetRawText())>128*1024||Message.Length>500)
             throw new InvalidOperationException("Operación local no válida.");
     }
 }
