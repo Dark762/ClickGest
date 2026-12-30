@@ -611,3 +611,7 @@ Se incorpora un primer corte integrado 2.2–2.5: almacén, inventario por lote,
 
 ### Ampliación operativa 2.4–2.7
 El backlog de Fase 02 y [los límites fiscales de documentos y mostrador](fases/fase-02/06-documentos-fiscales-y-venta-directa.md) detallan la mejora del PDF e imagen por empresa, analítica diaria/mensual/anual, venta directa comercial con cliente identificado o registro anónimo no fiscal VTA con referencia fiscal externa, y alertas internas de inventario mediante BackgroundService .NET alojado en la API y PostgreSQL. Migración 0032: mínimo por producto, horizonte configurable, correo optativo a responsables autorizados y cola diaria persistente. No requiere proceso Worker independiente. Emisión de ticket fiscal, automatización de caja y validación local/piloto requieren alcance específico; una venta registrada no sustituye la obligación de facturar. No cambia el calendario fiscal anterior ni el stack ni el estado de Fase 01.
+
+### Fase 02 — consolidación 2.8–2.10
+
+Registro durable protegido de operaciones pendientes en Web y MAUI, con reintento explícito e idempotente tras autenticación; no equivale a edición offline integral. Migración 0033: documentos compensatorios parciales por lote y reembolso comercial registrado, saldos e informes ajustados. Véase backlog, estrategia offline y criterios de aceptación. Mantener checklist pendiente hasta pruebas de plataforma y piloto; no emitir facturas ni ejecutar pagos externos.

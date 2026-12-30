@@ -4,6 +4,7 @@
 @implements IDisposable
 @inject AuthSession Session
 @inject IJSRuntime JS
+@inject IOperationJournal Journal
 @using App.Shared.Models.Operations
 @using App.Shared.Components
 @using App.Shared.Services
@@ -23,6 +24,11 @@
     }
     else
     {
+        @if(journalBlocked)
+        {
+            <MudAlert Severity="Severity.Error">No se puede comprobar el registro local de operaciones. No se permiten nuevas escrituras hasta recuperarlo.</MudAlert>
+            <MudButton Color="Color.Primary" Variant="Variant.Outlined" OnClick="RestoreJournal" Disabled="@busy">Comprobar registro local</MudButton>
+        }
         @if (pending is not null && !orderDialogOpen && feedback is null && !busy)
         {
             <MudAlert Severity="Severity.Warning" Class="mt-4">Hay una operación pendiente de confirmación. Reintenta la misma operación antes de continuar.</MudAlert>
@@ -766,8 +772,35 @@
                                     <div class="cg-operations-fields"><div><strong>Emisor</strong><p>@doc.Document.IssuerName · @doc.Document.IssuerTaxId</p><p>@doc.Document.IssuerAddress</p></div><div><strong>Receptor</strong><p>@doc.Document.ReceiverName @doc.Document.ReceiverTaxId</p><p>@doc.Document.ReceiverAddress</p>@if(doc.Document.ExternalDocumentReference is { } ext){<p>Documento fiscal externo: @ext</p>}</div></div>
                     <div class="cg-doc-summary"><div><small>Fecha</small><strong>@BusinessTime.Format(doc.Document.IssuedAt)</strong></div><div><small>Base</small><strong>@Euros(doc.Document.Net)</strong></div><div><small>IVA</small><strong>@Euros(doc.Document.Tax)</strong></div><div><small>Recargo</small><strong>@Euros(doc.Document.Surcharge)</strong></div><div><small>Total</small><strong class="cg-doc-total">@Euros(doc.Document.Total)</strong></div></div>
                                     @if(CanViewCollections&&collection is { } st){<p><span class="cg-team-pill @CollectionTone(st.Returned,st.Pending,st.Collected)">@CollectionLabel(st.Returned,st.Pending,st.Collected)</span> · @Euros(st.Pending) pendientes</p>}
-                                    @if(Area=="documents"&&CanDeliver&&doc.Document.OriginalId is null&&(!CanViewCollections||collection is { Returned:false,Collected:0 }))
-                                    {<MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@ActionIcons.Undo" Disabled="@Locked" OnClick="Return" Class="cg-action cg-action-danger">Devolución completa</MudButton>}
+                                    @if(CanReturnGoods)
+                                    {<MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@ActionIcons.Undo" Disabled="@Locked" OnClick="BeginReturn" Class="cg-action cg-action-danger">Registrar devolución</MudButton>}
+                                    else if(Area=="documents"&&CanDeliver&&doc.Document.OriginalId is null&&(!CanViewCollections||collection is { Returned:false,Collected:0 })&&doc.ReturnableLots?.Sum(x=>x.BaseQuantity)==doc.Lots.Sum(x=>x.BaseQuantity))
+                                    {<MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@ActionIcons.Undo" Disabled="@Locked" OnClick="Return" Class="cg-action cg-action-danger">Devolución completa sin cobro</MudButton>}
+                                }
+                                else if(documentTab=="returns"&&CanReturnGoods)
+                                {
+                                    <h3>Mercancía que vuelve al almacén</h3>
+                                    <p class="cg-team-muted">Indica las cantidades realmente recibidas por lote, en su unidad base. Solo mercancía apta para volver al stock. El albarán original no cambia.</p>
+                                    <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Lote</th><th>Máximo disponible</th><th>Cantidad a devolver</th></tr></thead><tbody>
+                                    @foreach(var lot in Visible(doc.ReturnableLots!,returnGrid))
+                                    {
+                                        var line=doc.Lines.First(x=>x.Id==lot.DocumentLineId);
+                                        var key=(lot.DocumentLineId,lot.LotId);
+                                        <tr @key="key"><td>@line.ProductName</td><td>@LotLabel(lot.LotCode) · @DateLabel(lot.ExpiresOn)</td><td>@Q(lot.BaseQuantity) @UnitLabel(line.UnitCode)</td><td><MudNumericField T="decimal" Value="@returnQuantities.GetValueOrDefault(key)" ValueChanged="@((decimal value)=>SetReturnQuantity(key,value))" Min="0m" Max="@lot.BaseQuantity" Step="@(StockQuantity.Precision(line.UnitCode)==0?1m:0.001m)" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@Locked" /></td></tr>
+                                    }
+                                    </tbody></table></div>
+                                    @Pagination(returnGrid,doc.ReturnableLots!.Length)
+                                    <div class="cg-doc-summary">
+                                        <div><small>Importe compensatorio estimado</small><strong>@Euros(ReturnCredit)</strong></div>
+                                        <div><small>Reembolso que debes realizar</small><strong>@Euros(ReturnRefund)</strong></div>
+                                    </div>
+                                    @if(ReturnRefund>0)
+                                    {
+                                        <MudAlert Severity="Severity.Warning">ClickGest no envía dinero. Registra el reembolso únicamente tras devolver el importe por el medio seleccionado.</MudAlert>
+                                        <div class="cg-operations-fields"><label>Medio<select @bind="refundMethod" disabled="@Locked"><option value="">Seleccionar</option><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label><label>Referencia del reembolso<input maxlength="150" @bind="refundReference" disabled="@Locked" /></label></div>
+                                        <label><input type="checkbox" @bind="refundConfirmed" disabled="@Locked" /> Confirmo que el reembolso ha sido realizado.</label>
+                                    }
+                                    <div class="cg-order-dialog-actions"><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Locked" OnClick="CancelReturn">Volver</MudButton><MudButton Color="Color.Error" Variant="Variant.Filled" StartIcon="@ActionIcons.Undo" Disabled="@(!ReturnReady||Locked)" OnClick="ConfirmPartialReturn">Confirmar devolución</MudButton></div>
                                 }
                                 else if(documentTab=="products")
                                 {
@@ -789,7 +822,7 @@
                                         {
                         <div class="cg-context-mobile" aria-label="Ayuda sobre las columnas"><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></div>
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th aria-label="Fecha"><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid), con horario de verano e invierno." /></th><th>Medio</th><th>Referencia</th><th class="cg-number">Importe</th></tr></thead><tbody>
-                            @foreach(var p in paymentStatus.Payments){<tr @key="p.Id"><td data-label="Fecha">@BusinessTime.Format(p.CollectedAt)</td><td data-label="Medio">@PaymentLabel(p.Method)</td><td data-label="Referencia">@p.Reference</td><td data-label="Importe" class="cg-number">@Euros(p.Amount)</td></tr>}
+                            @foreach(var p in paymentStatus.Payments){<tr @key="p.Id"><td data-label="Fecha">@BusinessTime.Format(p.CollectedAt)</td><td data-label="Medio">@(p.Amount<0?"Reembolso · ":"")@PaymentLabel(p.Method)</td><td data-label="Referencia">@p.Reference</td><td data-label="Importe" class="cg-number">@Euros(p.Amount)</td></tr>}
                         </tbody></table></div>
                         @Pagination(paymentGrid,paymentStatus.TotalPayments)
                                         }
@@ -880,6 +913,36 @@
     private DocumentPage? docPage;
     private DocumentDetails? document;
     private CollectionStatus? collection;
+    private readonly Dictionary<(Guid Line,Guid Lot),decimal> returnQuantities=[];
+    private readonly GridState returnGrid=new(true);
+    private string refundMethod="",refundReference="";
+    private bool refundConfirmed;
+    private bool CanReturnGoods=>Area=="documents"&&CanDeliver&&CanCollect&&document?.Document.OriginalId is null&&document?.ReturnableLots?.Length>0&&collection is {Returned:false};
+    private void BeginReturn(){if(Locked||!CanReturnGoods)return;ResetReturn();documentTab="returns";}
+    private void CancelReturn(){ResetReturn();documentTab="summary";}
+    private void ResetReturn(){returnQuantities.Clear();returnGrid.Reset();refundMethod=refundReference="";refundConfirmed=false;}
+    private void SetReturnQuantity((Guid Line,Guid Lot) key,decimal value){if(Locked)return;returnQuantities[key]=value;refundConfirmed=false;}
+    private decimal ReturnCredit
+    {
+        get
+        {
+            if(document is not { } d||d.ReturnableLots is null)return 0;
+            decimal total=0;
+            foreach(var l in d.Lines)
+            {
+                var remaining=d.ReturnableLots.Where(x=>x.DocumentLineId==l.Id).Sum(x=>x.BaseQuantity);
+                var requested=returnQuantities.Where(x=>x.Key.Line==l.Id).Sum(x=>x.Value);
+                if(l.BaseQuantity<=0||requested<=0||requested>remaining)continue;
+                var old=l.BaseQuantity-remaining;
+                decimal Part(decimal v)=>Math.Round(v*(old+requested)/l.BaseQuantity,2,MidpointRounding.AwayFromZero)-Math.Round(v*old/l.BaseQuantity,2,MidpointRounding.AwayFromZero);
+                total+=Part(l.Net)+Part(l.Tax)+Part(l.Surcharge);
+            }
+            return total;
+        }
+    }
+    private decimal ReturnRefund=>collection is { } st?Math.Max(0,st.Collected-(st.Total-ReturnCredit)):0;
+    private bool ReturnReady=>CanReturnGoods&&returnQuantities.Values.Count(x=>x>0) is >0 and <=100&&returnQuantities.Values.All(x=>x>=0)&&(ReturnRefund==0||refundConfirmed&&refundMethod.Length>0);
+    private Task ConfirmPartialReturn()=>Locked||!ReturnReady||document is not { } d?Task.CompletedTask:Submit($"documents/{d.Document.Id}/partial-return",new PartialReturnInput(Guid.NewGuid(),returnQuantities.Where(x=>x.Value>0).Select(x=>new ReturnLotInput(x.Key.Line,x.Key.Lot,x.Value)).ToArray(),ReturnRefund,ReturnRefund>0?refundMethod:null,ReturnRefund>0?refundReference:null),"Devolución y, si corresponde, reembolso registrados.");
     private string documentMode="detail",documentTab="summary",paymentReturnMode="detail";
     private bool paymentFromList;
     private static readonly DialogOptions CompletionDialogOptions=new(){FullWidth=true,MaxWidth=MaxWidth.Small,BackdropClick=false,CloseOnEscapeKey=false};
@@ -940,11 +1003,14 @@
         if(!SameIdentity||!(Area=="orders"&&draftDirty||Area=="inventory"&&ReceiptUnsaved))return;
         if(confirmDialog is null||!await confirmDialog.AskAsync(new("Cambios sin guardar","El último borrador guardado seguirá disponible, pero perderás los cambios pendientes de esta pantalla.","Salir sin guardar",true)))context.PreventNavigation();
     }
-    private sealed record Pending(string Path,object Payload,string Message);
+    private sealed record Pending(string Path,object Payload,string Message,bool Recovered=false);
+    private bool journalBlocked;
+    private bool UsesJournal=>Area is "inventory" or "orders" or "documents";
+    private string JournalScope=>JournalEntry.Scope(userId,tenantId,Area);
     private readonly List<Draft> draftLines=[];
     private readonly Dictionary<Guid,decimal?> deliverQuantities=[];
     private Pending? pending;
-    private bool PendingCommercial=>pending is { } p&&(p.Path.EndsWith("/collections",StringComparison.Ordinal)||p.Path.EndsWith("/deliver",StringComparison.Ordinal)||p.Path.EndsWith("/direct-sale",StringComparison.Ordinal));
+    private bool PendingCommercial=>pending is not null;
     private bool SameIdentity=>!disposed&&userId!=Guid.Empty&&tenantId!=Guid.Empty&&Session.User?.Id==userId&&Session.Tenant?.Id==tenantId&&!Session.IsPlatformSession&&!Session.IsBillingOnly;
     private string Permission=>Area switch {"inventory"=>"inventory.read","orders"=>"orders.read","documents"=>"delivery_notes.read","reports"=>"reports.read",_=>""};
     private bool CanRead=>SameIdentity&&Permission.Length>0&&Session.Has(Permission);
@@ -956,7 +1022,7 @@
     private bool CanViewCollections=>SameIdentity&&Session.Has("delivery_notes.read")&&Session.Has("collections.read");
     private bool CanSummary=>CanRead&&Session.Has("inventory.read")&&Session.Has("orders.read")&&CanViewCollections;
     private bool CanExport=>CanRead&&Session.Has("reports.export")&&CanViewCollections;
-    private bool Locked=>busy||pending is not null||!CanRead;
+    private bool Locked=>busy||journalBlocked||pending is not null||!CanRead;
     private string Title=>Area switch {"inventory"=>"Inventario","orders"=>"Pedidos","documents"=>"Albaranes y cobros","reports"=>"Informes",_=>"Operaciones"};
     private string Subtitle=>Area switch {"inventory"=>"Recepciones, lotes y existencias del almacén.","orders"=>"Reserva, prepara y entrega tu mercancía.","documents"=>"Documentos comerciales y seguimiento de cobro.","reports"=>"Indicadores y exportaciones conciliables.",_=>""};
     private string AreaIcon=>Area switch {"inventory"=>Icons.Material.Filled.Inventory2,"orders"=>Icons.Material.Filled.ShoppingCart,"documents"=>Icons.Material.Filled.Description,_=>Icons.Material.Filled.Assessment};
@@ -1008,7 +1074,30 @@
         if(Area=="orders"&&RequestedTab=="new"&&CanCreateOrder)orderTab="new";
         if(Area=="inventory"&&RequestedTab=="receipts"&&CanReceive)inventoryTab="receipts";
         if(Area=="inventory"&&RequestedTab=="alerts"&&CanRead)inventoryTab="alerts";
-        if(!busy&&pending is null)await Reload();
+        if(!busy&&pending is null)await RestoreJournal();
+    }
+    private async Task RestoreJournal()
+    {
+        if(!CanRead||busy||pending is not null)return;
+        journalBlocked=false;
+        if(UsesJournal)
+        {
+            busy=true;
+            try
+            {
+                var entry=await Journal.ReadAsync(JournalScope);
+                if(!CanRead)return;
+                if(entry is not null)
+                {
+                    entry.Validate(Area);
+                    pending=new(entry.Path,entry.Payload,entry.Message,true);
+                    ShowPendingFeedback();
+                }
+            }
+            catch{if(CanRead)journalBlocked=true;}
+            finally{busy=false;}
+        }
+        if(!Locked)await Reload();
     }
     private void SessionChanged(Task<AuthenticationState> state)=>_=InvokeAsync(()=>{
         if(!SameIdentity||!CanRead){ClearView();foreach(var grid in AllGrids)grid.Reset();pending=null;feedback=null;}
@@ -1018,6 +1107,7 @@
             if(!Session.Has("delivery_notes.read"))ResetDocument();
             if(!CanViewCollections){collection=null;if(docPage is not null)docPage=docPage with { Collections=null };if(documentMode=="payment")documentMode=paymentReturnMode;if(documentTab=="payments")documentTab="summary";}
             if(!CanCollect&&documentMode=="payment")documentMode=paymentReturnMode;
+            if(!CanReturnGoods&&documentTab=="returns"){ResetReturn();documentTab="summary";}
             if(!CanSummary)summary=null;if(!CanViewCollections){dashboard=null;rankTop=rankPage=null;paymentReport=null;rankDialog=false;}if(!CanExport&&reportTab=="export")reportTab="sales";
             if(!CanManage){settingsProduct=null;editLot=null;}
         }
@@ -1257,6 +1347,7 @@
         _ when path.EndsWith("/prepare", StringComparison.Ordinal) => new("Confirmar preparación", "El pedido quedará preparado para la entrega.", "Confirmar preparación"),
         _ when path.EndsWith("/cancel", StringComparison.Ordinal) => new("Cancelar reservas pendientes", "Se liberarán las cantidades no entregadas. Las entregas confirmadas se conservan.", "Cancelar pendientes", true),
         _ when path.EndsWith("/deliver", StringComparison.Ordinal) => new("Confirmar entrega y albarán", "Se descontarán las cantidades entregadas del almacén y se generará el albarán comercial.", "Confirmar entrega"),
+        _ when path.EndsWith("/partial-return", StringComparison.Ordinal) => new("Confirmar devolución", $"Se devolverá al almacén la mercancía seleccionada y se emitirá un documento comercial compensatorio. Reembolso registrado: {(payload as PartialReturnInput)?.RefundAmount:N2} €.", "Confirmar devolución", true),
         _ when path.EndsWith("/return", StringComparison.Ordinal) => new("Confirmar devolución completa", "Se generará un documento compensatorio y se devolverá todo el stock apto. Solo se permite sin cobros ni devolución anterior.", "Confirmar devolución", true),
         _ when path.EndsWith("/collections", StringComparison.Ordinal) => new("Registrar cobro", $"Se registrará un cobro de {(payload as CollectionInput)?.Amount:N2} € en este albarán. Confirma solo si has recibido el importe.", "Registrar cobro"),
         _ => new("Confirmar operación", "Se guardarán los cambios indicados.", "Confirmar")
@@ -1265,14 +1356,24 @@
     private async Task Retry()
     {
         if(busy||!CanRead||pending is not { } operation)return;
-        busy=true;lastDelivered=false;var confirmed=false;
+        busy=true;lastDelivered=false;var confirmed=false;var sent=false;
         try
         {
+            var entry=JournalEntry.Create(Area,operation.Path,operation.Payload,operation.Message);
+            var scope=JournalScope;
+            if(!await Journal.TryAddAsync(scope,entry))
+            {
+                feedback=new(Severity.Warning,"Otra operación pendiente","Hay una operación no resuelta en otra pestaña o sesión local.","Resuélvela allí antes de reintentar. No se ha enviado esta solicitud.");
+                return;
+            }
+            if(!SameIdentity)return;
+            sent=true;
             using var r=await Session.SendAsync(HttpMethod.Post,Root+"/"+operation.Path,operation.Payload,expectedUserId:userId,expectedTenantId:tenantId,expectedPlatformSession:false);
             if(!SameIdentity){pending=null;return;}
             if(!r.IsSuccessStatusCode)
             {
-                if((int)r.StatusCode>=500){ShowPendingFeedback();return;}
+                if((int)r.StatusCode>=500||(int)r.StatusCode is 401 or 403 or 408 or 429){ShowPendingFeedback();return;}
+                await Journal.RemoveAsync(scope,entry.OperationId);
                 pending=null;
                 if(operation.Path=="order-drafts/save"&&r.StatusCode==System.Net.HttpStatusCode.Conflict)draftConflict=true;
                 string? message=null;
@@ -1291,7 +1392,18 @@
                 }
                 return;
             }
-            confirmed=true;pending=null;
+            confirmed=true;
+            await Journal.RemoveAsync(scope,entry.OperationId);
+            pending=null;
+            if(operation.Recovered)
+            {
+                ClearView();
+                if(Area=="orders")orderTab=operation.Path=="order-drafts/save"?"drafts":"list";
+                if(Area=="inventory")inventoryTab=operation.Path.Contains("receipt")?"receipts":"products";
+                await LoadCurrent();
+                if(SameIdentity)feedback=new(Severity.Success,"Operación recuperada",operation.Message);
+                return;
+            }
             var delivered=Area=="orders"&&(operation.Path.EndsWith("/deliver",StringComparison.Ordinal)||operation.Path.EndsWith("/direct-sale",StringComparison.Ordinal));
             var collected=operation.Path.EndsWith("/collections",StringComparison.Ordinal);
             if(collected){collection=null;documentMode=paymentReturnMode;paymentFromList=false;documentTab="payments";}
@@ -1329,7 +1441,8 @@
         {
             if(SameIdentity)
             {
-                if(confirmed)feedback=new(Severity.Warning,"Operación confirmada",operation.Message,"No se pudo actualizar la pantalla. Actualiza antes de continuar; no repitas la operación.");
+                if(confirmed)feedback=new(Severity.Warning,"Operación confirmada",operation.Message,"No se pudo liberar el registro local o actualizar la pantalla. Reintenta únicamente la misma operación pendiente si aparece; no crees otra.");
+                else if(!sent)feedback=new(Severity.Warning,"No se pudo guardar la solicitud local","No se ha enviado esta solicitud. Comprueba el almacenamiento protegido y la conexión antes de reintentar.");
                 else ShowPendingFeedback();
             }
         }
@@ -1340,7 +1453,7 @@
     {
         if(pending is not null&&CanRead)
             feedback=new(Severity.Warning,"Confirmación pendiente","No se ha podido comprobar si la operación se registró.",
-                "Reintenta la misma operación cuando recuperes la conexión. Se conserva su identificador para evitar duplicados.");
+                "Reintenta la misma operación cuando recuperes la conexión. Si el registro local se guardó, podrás recuperarla al volver a abrir un módulo operativo. No se confirma nada sin el servidor.");
     }
     private sealed record Problem(string? Title);
     private sealed record ConfirmedDocument(Guid? Id);
@@ -1586,7 +1699,7 @@
         var loaded=await Get<DocumentDetails>($"documents/{id}");
         if(!CanOpenDocument||Area!=area||loaded.Document.Id!=id)return;
         if(document?.Document.Id!=id){paymentGrid.Reset();documentLineGrid.Reset();}
-        document=loaded;collection=null;
+        document=loaded;collection=null;ResetReturn();if(documentTab=="returns")documentTab="summary";
         if(CanViewCollections)await LoadPayments(id);
     }
     private async Task LoadPayments(Guid id)
@@ -1622,7 +1735,7 @@
         catch{if(CanOpenDocument)feedback=new(Severity.Error,"No se pudo actualizar el albarán","Comprueba la conexión e inténtalo de nuevo.");}
         finally{busy=false;}
     }
-    private void ResetDocument(){document=null;collection=null;documentMode=paymentReturnMode="detail";paymentFromList=false;documentTab="summary";paymentGrid.Reset();documentLineGrid.Reset();}
+    private void ResetDocument(){ResetReturn();document=null;collection=null;documentMode=paymentReturnMode="detail";paymentFromList=false;documentTab="summary";paymentGrid.Reset();documentLineGrid.Reset();}
     private void CloseDocument(){if(Locked)return;ResetDocument();}
     private void ShowDocumentDetail(){if(!Locked){documentMode="detail";documentTab="summary";}}
     private void BeginPayment(){if(!Locked&&CanCollect&&document is not null&&collection is { Returned:false,Pending:>0 }){paymentReturnMode=documentMode;paymentFromList=false;documentMode="payment";}}

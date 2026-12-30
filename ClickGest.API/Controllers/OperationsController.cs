@@ -92,6 +92,9 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
     public async Task<IActionResult> Document(Guid id)=>await store.Document(tenant.TenantId,id) is { } result?Ok(result):NotFound();
     [HttpPost("documents/{id:guid}/return"),Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.DeliveryNotesManage)]
     public async Task<IActionResult> Return(Guid id,OrderActionInput input)=>Result(await store.Return(tenant.TenantId,tenant.UserId,id,input));
+
+    [HttpPost("documents/{id:guid}/partial-return"),Authorize(Policy=PermissionCodes.OrdersRead),Authorize(Policy=PermissionCodes.OrdersManage),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.DeliveryNotesManage),Authorize(Policy=PermissionCodes.CollectionsRead),Authorize(Policy=PermissionCodes.CollectionsManage)]
+    public async Task<IActionResult> PartialReturn(Guid id,PartialReturnInput input)=>Result(await store.PartialReturn(tenant.TenantId,tenant.UserId,id,input));
     [HttpGet("documents/{id:guid}/pdf"),Authorize(Policy=PermissionCodes.DeliveryNotesRead)]
     public async Task<IActionResult> Pdf(Guid id)
     {

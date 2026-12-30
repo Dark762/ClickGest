@@ -37,6 +37,7 @@ public static class MauiProgram
         builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, PlatformAccessHandler>();
         builder.Services.AddCascadingAuthenticationState();
         builder.Services.AddScoped<ISessionStore, App.Mobile.MauiSessionStore>();
+        builder.Services.AddScoped<IOperationJournal,App.Mobile.MauiOperationJournal>();
         builder.Services.AddHttpClient("ClickGest", client => client.BaseAddress = new Uri(apiBaseUrl));
         builder.Services.AddScoped(sp => new AuthSession(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ClickGest"), sp.GetRequiredService<ISessionStore>(), platform: sp.GetRequiredService<AppearancePlatform>()));
         builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<AuthSession>());

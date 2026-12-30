@@ -107,12 +107,7 @@ public sealed partial class OperationsStore
             AND collected_at<CAST(@Until AS timestamp) AT TIME ZONE 'Europe/Madrid' GROUP BY method ORDER BY sum(amount) DESC,method
             """,a,tx)).ToArray();
         var outstanding=await c.ExecuteScalarAsync<decimal>("""
-            SELECT coalesce(sum(greatest(d.total-coalesce(p.amount,0),0)),0)
-            FROM Management.commercial_documents d LEFT JOIN (
-                SELECT document_id,sum(amount) AS amount FROM Management.commercial_collections WHERE tenant_id=@TenantId GROUP BY document_id
-            ) p ON p.document_id=d.id
-            WHERE d.tenant_id=@TenantId AND d.original_id IS NULL
-            AND NOT EXISTS(SELECT 1 FROM Management.commercial_documents r WHERE r.tenant_id=d.tenant_id AND r.original_id=d.id)
+            SELECT coalesce(sum(greatest(pending,0)),0) FROM Management.commercial_document_balances WHERE tenant_id=@TenantId
             """,a,tx);
         tx.Commit();return new(methods,outstanding);
     }
@@ -124,9 +119,8 @@ public sealed partial class OperationsStore
             WHERE tenant_id=@TenantId AND issued_at>=CAST(@From AS timestamp) AT TIME ZONE 'Europe/Madrid'
             AND issued_at<CAST(@Until AS timestamp) AT TIME ZONE 'Europe/Madrid'
             AND (@Status='all' OR
-                (@Status='returned' AND (original_id IS NOT NULL OR EXISTS(SELECT 1 FROM Management.commercial_documents r WHERE r.tenant_id=d.tenant_id AND r.original_id=d.id))) OR
-                (@Status IN ('paid','pending') AND original_id IS NULL AND NOT EXISTS(SELECT 1 FROM Management.commercial_documents r WHERE r.tenant_id=d.tenant_id AND r.original_id=d.id)
-                 AND (total=coalesce((SELECT sum(p.amount) FROM Management.commercial_collections p WHERE p.tenant_id=d.tenant_id AND p.document_id=d.id),0))=(@Status='paid')))
+                (@Status='returned' AND (SELECT b.returned FROM Management.commercial_document_balances b WHERE b.tenant_id=d.tenant_id AND b.document_id=d.id)) OR
+                (@Status IN ('paid','pending') AND original_id IS NULL AND EXISTS(SELECT 1 FROM Management.commercial_document_balances b WHERE b.tenant_id=d.tenant_id AND b.document_id=d.id AND NOT b.returned AND (b.pending=0)=(@Status='paid'))))
             """;
         var docs=(await c.QueryAsync<DocumentRow>(DocFields+" d "+filter+" ORDER BY issued_at,id LIMIT 5001",a,tx)).ToArray();
         if(docs.Length>5000)return null;
@@ -146,12 +140,10 @@ public sealed partial class OperationsStore
             """,new {TenantId=tenant,Ids=lineIds},tx)).ToDictionary(x=>x.Id,x=>x.ProductId):new Dictionary<Guid,Guid>();
         var export=lines.Select(l=>new DocumentLineExport(refs[l.Id],l,string.Join(" | ",lots[l.Id].Select(x=>$"{(x.LotCode.Length==0?"Sin código de lote":x.LotCode)} ({x.BaseQuantity}, {x.ExpiresOn:yyyy-MM-dd})")),productIds.TryGetValue(l.Id,out var productId)?productId:null)).ToArray();
         var payments=(await c.QueryAsync<DocumentPaymentExport>("""
-            SELECT d.id AS DocumentId,coalesce(sum(p.amount),0) AS Collected,
-             CASE WHEN d.original_id IS NOT NULL OR EXISTS(SELECT 1 FROM Management.commercial_documents r WHERE r.tenant_id=d.tenant_id AND r.original_id=d.id) THEN 0 ELSE d.total-coalesce(sum(p.amount),0) END AS Pending,
-             coalesce(string_agg(DISTINCT p.method,', '),'') AS Methods,
-             (d.original_id IS NOT NULL OR EXISTS(SELECT 1 FROM Management.commercial_documents r WHERE r.tenant_id=d.tenant_id AND r.original_id=d.id)) AS Returned
-            FROM Management.commercial_documents d LEFT JOIN Management.commercial_collections p ON p.tenant_id=d.tenant_id AND p.document_id=d.id
-            WHERE d.tenant_id=@TenantId AND d.id=ANY(@Ids) GROUP BY d.id,d.tenant_id,d.original_id,d.total
+            SELECT b.document_id AS DocumentId,b.collected AS Collected,b.pending AS Pending,
+             coalesce((SELECT string_agg(DISTINCT p.method,', ') FROM Management.commercial_collections p WHERE p.tenant_id=b.tenant_id AND p.document_id=b.document_id),'') AS Methods,
+             b.returned AS Returned
+            FROM Management.commercial_document_balances b WHERE b.tenant_id=@TenantId AND b.document_id=ANY(@Ids)
             """,new {TenantId=tenant,Ids=ids},tx)).ToArray();
         ManagementExportData? extra=null;
         if(management)
@@ -168,11 +160,7 @@ public sealed partial class OperationsStore
                 """,a,tx)).ToArray();
             if(collected.Length>20000)return null;
             var outstanding=await c.ExecuteScalarAsync<decimal>("""
-                SELECT coalesce(sum(greatest(d.total-coalesce(p.amount,0),0)),0)
-                FROM Management.commercial_documents d LEFT JOIN (
-                    SELECT document_id,sum(amount) AS amount FROM Management.commercial_collections WHERE tenant_id=@TenantId GROUP BY document_id
-                ) p ON p.document_id=d.id WHERE d.tenant_id=@TenantId AND d.original_id IS NULL
-                AND NOT EXISTS(SELECT 1 FROM Management.commercial_documents r WHERE r.tenant_id=d.tenant_id AND r.original_id=d.id)
+                SELECT coalesce(sum(greatest(pending,0)),0) FROM Management.commercial_document_balances WHERE tenant_id=@TenantId
                 """,a,tx);
             var company=await c.ExecuteScalarAsync<string>("SELECT commercial_name FROM Management.tenants WHERE id=@TenantId",a,tx);
             var asOf=await c.ExecuteScalarAsync<DateTime>("SELECT now()",transaction:tx);
