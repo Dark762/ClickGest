@@ -2,9 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-using global::App.Shared.Services;
-
-namespace ClickGest.App.Native;
+namespace App.Shared.Services;
 
 /// <summary>A bounded encrypted single-page cache. Key and lease are process-only:
 /// a restart cannot restore an offline identity or decrypt a previous page.</summary>

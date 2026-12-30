@@ -1,4 +1,4 @@
-using ClickGest.App.Native;
+using App.Shared.Services;
 using Xunit;
 
 namespace ClickGest.WebAPI.FunctionalTests;
