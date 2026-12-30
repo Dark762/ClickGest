@@ -4,6 +4,7 @@ using ClickGest.Domain.CommercialDocuments;
 using ClickGest.Domain.Inventory;
 using ClickGest.Domain.Orders;
 using ClickGest.Domain.Parties;
+using ClickGest.Domain.Subscriptions;
 using ClickGest.Application.Features.Operations;
 using Xunit;
 using DomainLot=ClickGest.Domain.Inventory.StockLot;
@@ -129,4 +130,18 @@ public class CommercialDomainTests
         Assert.False(OperationCommandRules.ValidOrderDraft(new(id,Guid.Empty,0,null,[])));
         Assert.True(OperationCommandRules.ValidReceiptDraft(new(id,id,0,null,null,[])));
     }
+    [Fact]
+    public void Plan_capacity_preserves_existing_limit_semantics()
+    {
+        Assert.True(new PlanCapacity(2).CanAddProducts(1,1));
+        Assert.False(new PlanCapacity(2).CanAddProducts(2,1));
+        Assert.True(new PlanCapacity(0).CanAddProducts(100,100));
+        Assert.False(new PlanCapacity(null).CanAddProducts(0,1));
+        Assert.False(new PlanCapacity(-1).CanAddProducts(0,1));
+        Assert.False(new PlanCapacity(2).HasLegacySeat(2));
+        Assert.True(new PlanCapacity(0).HasLegacySeat(100));
+        Assert.True(new PlanCapacity(-1).HasLegacySeat(100));
+        Assert.False(new PlanCapacity(null).HasLegacySeat(0));
+    }
+
 }

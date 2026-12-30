@@ -1,6 +1,7 @@
 using ClickGest.Shared.Inventory;
 using System.Data;
 using ClickGest.Application.Features.Catalog;
+using ClickGest.Domain.Subscriptions;
 using ClickGest.Shared.Abstractions;
 using Dapper;
 using Npgsql;
@@ -93,7 +94,7 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
         int? capacity=await c.ExecuteScalarAsync<int?>(Plan,args,tx);
         int used=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.products WHERE tenant_id=@TenantId",args,tx);
         var errors=parsed.Errors.ToList();
-        if(capacity is null or <0 || capacity>0 && (long)used+parsed.Rows.Length>capacity)errors.Add("La importación supera el cupo disponible del plan.");
+        if(!new PlanCapacity(capacity).CanAddProducts(used,parsed.Rows.Length))errors.Add("La importación supera el cupo disponible del plan.");
         var rows=parsed.Rows.Select(row=>{
             var issues=row.Errors.ToList();
             if(row.Sku is not null&&skus.Contains(row.Sku))issues.Add("SKU ya registrado en esta empresa.");
@@ -211,9 +212,10 @@ public sealed class CatalogStore(IDbConnectionFactory factory) : ICatalogStore
             if(!id.HasValue)
             {
                 int? capacity=await c.ExecuteScalarAsync<int?>(Plan,args,tx);
-                if(capacity is null or <0) return new(CatalogIssue.Unavailable);
+                var limit=new PlanCapacity(capacity);
+                if(!limit.IsConfigured) return new(CatalogIssue.Unavailable);
                 var used=await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.products WHERE tenant_id=@TenantId",args,tx);
-                if(capacity>0 && used>=capacity) return new(CatalogIssue.Capacity);
+                if(!limit.CanAddProducts(used,1)) return new(CatalogIssue.Capacity);
                 await c.ExecuteAsync("""
                     INSERT INTO Management.products(id,tenant_id,name,sku,category_id,unit_code,base_price,tax_percentage,is_active)
                     VALUES(@Id,@TenantId,@Name,@Sku,@CategoryId,@UnitCode,@BasePrice,@TaxPercentage,@IsActive)

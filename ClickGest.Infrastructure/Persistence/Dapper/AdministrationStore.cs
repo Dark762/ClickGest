@@ -1,4 +1,5 @@
 using ClickGest.Application.Features.Administration;
+using ClickGest.Domain.Subscriptions;
 using ClickGest.Domain.Constants;
 using ClickGest.Shared.Abstractions;
 using ClickGest.Shared.Common;
@@ -485,7 +486,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
                        AND NOT EXISTS(SELECT 1 FROM Security.tenant_users tu JOIN Security.users u ON u.id=tu.user_id
                            WHERE tu.tenant_id=i.tenant_id AND lower(btrim(u.email))=i.email)))::int
                 """, new { TenantId = tenantId }, tx);
-            if (allocated >= max.Value) return new(null, InvitationIssue.CapacityReached);
+            if (!new PlanCapacity(max).HasLegacySeat(allocated)) return new(null, InvitationIssue.CapacityReached);
         }
         var id = Guid.NewGuid(); var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)); var expires = DateTimeOffset.UtcNow.AddDays(2);
         await c.ExecuteAsync("""
@@ -576,7 +577,7 @@ public sealed class AdministrationStore(IDbConnectionFactory factory, IPasswordH
         }
         if (await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM Security.tenant_users WHERE tenant_id=@TenantId AND user_id=@UserId)", new { invite.TenantId, UserId = userId }, tx)) return InvitationIssue.Invalid;
         var count = await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Security.tenant_users WHERE tenant_id=@TenantId", new { invite.TenantId }, tx);
-        if (max.Value > 0 && count >= max.Value) return InvitationIssue.CapacityReached;
+        if (!new PlanCapacity(max).HasLegacySeat(count)) return InvitationIssue.CapacityReached;
         await c.ExecuteAsync("INSERT INTO Security.tenant_users(tenant_id,user_id,role_id) VALUES(@TenantId,@UserId,@RoleId)", new { invite.TenantId, UserId = userId, invite.RoleId }, tx);
         // New invitations are delivered only to the recipient email, unlike historical shared codes.
         if (invite.DeliveredByEmail)

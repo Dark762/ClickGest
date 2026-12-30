@@ -1,4 +1,5 @@
 using ClickGest.Application.Features.Accounts;
+using ClickGest.Domain.Subscriptions;
 using ClickGest.Domain.Constants;
 using ClickGest.Domain.Entities;
 using ClickGest.Domain.Interfaces;
@@ -141,7 +142,7 @@ public sealed class MyAccountStore(IDbConnectionFactory factory, IUnitOfWork uow
                 """, new { userId, currentTenant }, tx);
             if (scope is null) { await uow.RollbackAsync(); return new(null,"forbidden"); }
             var count = await c.ExecuteScalarAsync<int>("SELECT count(*)::int FROM Management.tenants WHERE customer_id=@Id", new { scope.Id }, tx);
-            if (scope.MaxTenants is null || (scope.MaxTenants>0 && count>=scope.MaxTenants.Value))
+            if (!new PlanCapacity(scope.MaxTenants).HasLegacySeat(count))
             { await uow.RollbackAsync(); return new(null,"tenant_capacity_reached"); }
             if (!await c.ExecuteScalarAsync<bool>("""
                 SELECT EXISTS(SELECT 1 FROM Management.countries WHERE id=@CountryId)
