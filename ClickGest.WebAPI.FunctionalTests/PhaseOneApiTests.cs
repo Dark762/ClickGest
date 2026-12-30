@@ -1577,6 +1577,35 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.Equal(6.14m,reportPayments.Outstanding);Assert.Equal(3m,reportPayments.Methods.Single(x=>x.Method=="CARD").Amount);
         var foreignPayments=(await other.GetFromJsonAsync<Ops.CommercialPaymentReport>(paymentPath))!;
         Assert.Empty(foreignPayments.Methods);Assert.Equal(0m,foreignPayments.Outstanding);
+        var managementPath=root+$"/reports/export?from={from}&to={today}";
+        const string sections="dashboard,sales,products,clients,payments,documents,lines,taxes,inventory,suppliers";
+        using(var managed=await owner.GetAsync(managementPath+"&format=xlsx&sections="+sections))
+        {
+            Assert.Equal(HttpStatusCode.OK,managed.StatusCode);
+            using var zip=new ZipArchive(new MemoryStream(await managed.Content.ReadAsByteArrayAsync()),ZipArchiveMode.Read);
+            Assert.NotNull(zip.GetEntry("xl/charts/chart1.xml"));
+            using var workbook=zip.GetEntry("xl/workbook.xml")!.Open();
+            var workbookXml=XDocument.Load(workbook);
+            XNamespace ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            Assert.Contains(workbookXml.Descendants(ns+"sheet"),x=>(string?)x.Attribute("name")=="Lotes actuales");
+            Assert.Contains(workbookXml.Descendants(ns+"sheet"),x=>(string?)x.Attribute("name")=="Recepciones");
+            using var products=zip.GetEntry("xl/worksheets/sheet3.xml")!.Open();
+            Assert.Contains("OPS-1",XDocument.Load(products).ToString());
+        }
+        using(var foreign=await other.GetAsync(managementPath+"&format=data&sections=products"))
+        {
+            Assert.Equal(HttpStatusCode.OK,foreign.StatusCode);
+            using var zip=new ZipArchive(new MemoryStream(await foreign.Content.ReadAsByteArrayAsync()),ZipArchiveMode.Read);
+            using var products=zip.GetEntry("xl/worksheets/sheet2.xml")!.Open();
+            Assert.DoesNotContain("OPS-1",XDocument.Load(products).ToString());
+        }
+        using(var managementPdf=await owner.GetAsync(managementPath+"&format=pdf&sections=dashboard,inventory,suppliers"))
+        {
+            Assert.Equal(HttpStatusCode.OK,managementPdf.StatusCode);
+            Assert.Contains("DOCUMENTO COMERCIAL NO FISCAL",System.Text.Encoding.Latin1.GetString(await managementPdf.Content.ReadAsByteArrayAsync()));
+        }
+        Assert.Equal(HttpStatusCode.BadRequest,(await owner.GetAsync(managementPath+"&format=xlsx&sections=invalid")).StatusCode);
+
         var image=Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDkaKKK+8Ef/9k=");
         Assert.NotNull(Ops.DocumentLogo.Parse(image));
         await Post(owner,root+"/branding",new Ops.LogoInput(Guid.NewGuid(),image));

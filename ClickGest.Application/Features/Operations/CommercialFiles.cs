@@ -1,8 +1,6 @@
 using System.Globalization;
 using ClickGest.Shared.Time;
-using System.IO.Compression;
 using System.Text;
-using System.Xml.Linq;
 
 namespace ClickGest.Application.Features.Operations;
 
@@ -184,37 +182,15 @@ public static class CommercialFiles
     }
     private static byte[] Workbook(List<object[]> headers,List<object[]> lines)
     {
-        XNamespace main="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-        XNamespace rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-        XNamespace pkg="http://schemas.openxmlformats.org/package/2006/relationships";
-        XNamespace ct="http://schemas.openxmlformats.org/package/2006/content-types";
-        using var buffer=new MemoryStream();
-        using(var archive=new ZipArchive(buffer,ZipArchiveMode.Create,true))
+        static List<object[]> Styled(List<object[]> rows)
         {
-            void Entry(string path,XElement xml){using var stream=archive.CreateEntry(path).Open();new XDocument(xml).Save(stream);}
-            Entry("[Content_Types].xml",new XElement(ct+"Types",
-                new XElement(ct+"Default",new XAttribute("Extension","rels"),new XAttribute("ContentType","application/vnd.openxmlformats-package.relationships+xml")),
-                new XElement(ct+"Default",new XAttribute("Extension","xml"),new XAttribute("ContentType","application/xml")),
-                new XElement(ct+"Override",new XAttribute("PartName","/xl/workbook.xml"),new XAttribute("ContentType","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")),
-                Enumerable.Range(1,2).Select(i=>new XElement(ct+"Override",new XAttribute("PartName",$"/xl/worksheets/sheet{i}.xml"),new XAttribute("ContentType","application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml")))));
-            Entry("_rels/.rels",new XElement(pkg+"Relationships",new XElement(pkg+"Relationship",new XAttribute("Id","rId1"),new XAttribute("Type",rel.NamespaceName+"/officeDocument"),new XAttribute("Target","xl/workbook.xml"))));
-            Entry("xl/workbook.xml",new XElement(main+"workbook",new XAttribute(XNamespace.Xmlns+"r",rel),new XElement(main+"sheets",
-                new XElement(main+"sheet",new XAttribute("name","Cabeceras"),new XAttribute("sheetId",1),new XAttribute(rel+"id","rId1")),
-                new XElement(main+"sheet",new XAttribute("name","Lineas"),new XAttribute("sheetId",2),new XAttribute(rel+"id","rId2")))));
-            Entry("xl/_rels/workbook.xml.rels",new XElement(pkg+"Relationships",Enumerable.Range(1,2).Select(i=>new XElement(pkg+"Relationship",new XAttribute("Id",$"rId{i}"),new XAttribute("Type",rel.NamespaceName+"/worksheet"),new XAttribute("Target",$"worksheets/sheet{i}.xml")))));
-            void Sheet(int index,List<object[]> rows)
-            {
-                XElement Cell(object v)
-                {
-                    if(v is decimal dec)return new XElement(main+"c",new XElement(main+"v",dec.ToString(Inv)));
-                    if(v is int integer)return new XElement(main+"c",new XElement(main+"v",integer.ToString(Inv)));
-                    return new XElement(main+"c",new XAttribute("t","inlineStr"),new XElement(main+"is",new XElement(main+"t",Safe(v.ToString()))));
-                }
-                var data=new XElement(main+"sheetData",rows.Select((r,i)=>new XElement(main+"row",new XAttribute("r",i+1),r.Select(Cell))));
-                Entry($"xl/worksheets/sheet{index}.xml",new XElement(main+"worksheet",data));
-            }
-            Sheet(1,headers);Sheet(2,lines);
+            var names=rows[0].Select(x=>x.ToString()??"").ToArray();
+            return [rows[0],..rows.Skip(1).Select(row=>row.Select((v,i)=>v is decimal d
+                ? names[i] is "Descuento %" or "IVA %" or "RE %"?ReportWorkbook.Percent(d)
+                    : names[i] is "Cantidad" or "Cantidad base"?v:ReportWorkbook.Money(d)
+                : v).ToArray())];
         }
-        return buffer.ToArray();
+        // Keep the historical column order, text identifiers and date strings for accounting imports.
+        return ReportWorkbook.Write([new("Cabeceras",Styled(headers)),new("Lineas",Styled(lines))]);
     }
 }

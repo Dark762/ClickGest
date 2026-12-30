@@ -60,8 +60,10 @@ public sealed record CommercialPaymentReport(PaymentMethodTotal[] Methods,decima
 public sealed record DashboardOrderCounts(int PeriodOrders,int PendingOrders);
 public sealed record DashboardInventoryCounts(int LowStock,int Expiring,int Expired);
 public sealed record ReportSummary(int PendingOrders,int ExpiringLots,decimal DeliveredTotal,decimal Collected,decimal Pending);
-public sealed record ReportData(DocumentRow[] Documents,DocumentLineExport[] Lines,DocumentPaymentExport[] Payments);
-public sealed record DocumentLineExport(Guid DocumentId,DocumentLine Line,string Lots);
+public sealed record ReportData(DocumentRow[] Documents,DocumentLineExport[] Lines,DocumentPaymentExport[] Payments,ManagementExportData? Management=null);
+public sealed record ReportPaymentRow(Guid Id,string Reference,string Customer,string TaxId,decimal Amount,string Method,string? PaymentReference,DateTime CollectedAt);
+public sealed record ManagementExportData(string Company,DateTime AsOf,ReportPaymentRow[] Payments,decimal Outstanding,StockProduct[] Stock,StockLot[] Lots,InventoryReceiptRow[] Receipts);
+public sealed record DocumentLineExport(Guid DocumentId,DocumentLine Line,string Lots,Guid? ProductId=null);
 public sealed record DocumentPaymentExport(Guid DocumentId,decimal Collected,decimal Pending,string Methods,bool Returned);
 public sealed record OperationResult(Guid? Id,string? Error,int Status=200);
 public interface IOperationsStore
@@ -111,7 +113,7 @@ public interface IOperationsStore
  Task<DashboardOrderCounts> DashboardOrders(Guid tenant,DateOnly from,DateOnly to);
  Task<DashboardInventoryCounts> DashboardInventory(Guid tenant);
  Task<OperationResult> DirectSale(Guid tenant,Guid actor,Guid id,DirectSaleInput input);
- Task<ReportData?> Report(Guid tenant,DateOnly from,DateOnly to,string status);
+ Task<ReportData?> Report(Guid tenant,DateOnly from,DateOnly to,string status,bool management=false,bool inventory=false,bool suppliers=false);
 }
 
 public sealed record AlertMailClaim(Guid Id,Guid ClaimId);
