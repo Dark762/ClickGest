@@ -11,12 +11,8 @@ public enum PartyIssue { None, Invalid, Duplicate, NotFound, Conflict, Unavailab
 public sealed record PartyResult(PartyIssue Issue,Guid? Id=null);
 public static class PartyValidation
 {
-    public static bool IsValid(PartyInput x) => !string.IsNullOrWhiteSpace(x.Name) && x.Name.Trim().Length<=150 &&
-        Length(x.DocumentTypeId,10) && Length(x.TaxId,20) &&
-        (string.IsNullOrWhiteSpace(x.DocumentTypeId)||!string.IsNullOrWhiteSpace(x.TaxId)) &&
-        Length(x.ContactName,150)&&Length(x.Email,254)&&Length(x.Phone,40)&&Length(x.Address,300)&&
-        (string.IsNullOrWhiteSpace(x.Email)||MailAddress.TryCreate(x.Email.Trim(),out var address)&&address.Address==x.Email.Trim());
-    private static bool Length(string? value,int max)=>(value?.Trim().Length??0)<=max && !(value?.Contains('\0')??false);
+    public static bool IsValid(PartyInput x) => new ClickGest.Domain.Parties.PartyDetails(
+        x.Name,x.DocumentTypeId,x.TaxId,x.ContactName,x.Email,x.Phone,x.Address).IsValid;
 }
 public interface IPartyStore
 {

@@ -72,7 +72,7 @@ En la revisión previa se observaron los siguientes componentes (confirma si han
 - `App/App.Web`, `App/App.Web.Client`, `App/App.Shared` y `App/App.Mobile`, con Blazor/MudBlazor y MAUI Hybrid.
 - `ClickGest.Application/Features/Customer/Commands/CreateCustomerCommandHandler.cs`: onboarding de cliente SaaS, tenant, usuario y membresía, con validación y Unit of Work.
 - `ClickGest.API/Controllers/RegistrationController.cs`: registro progresivo y sesión limitada; el POST anónimo legado de Customers queda retirado.
-- `ClickGest.Domain/Entities`: Customer, Tenant, User, TenantUser, Role, Permission y AuditLog.
+- `ClickGest.Domain`: entidades agrupadas por Identity, Tenancy y Audit; módulos comerciales con reglas y objetos de dominio (ADR 0005).
 - `ClickGest.Infrastructure/Scripts/Postgres/DB.SQL`: esquema relacional inicial de Management y Security, con tablas SaaS, catálogos, seguridad, ventas, stock y notificaciones.
 - `App/App.Shared/Pages/Public/Home.razor`: landing comercial ERP generalista; `Login.razor` y página privada Main inicialmente esqueléticas.
 - Proyectos de pruebas unitarias, de integración y funcionales. Confirmar casos realmente escritos, compilados y ejecutados.
