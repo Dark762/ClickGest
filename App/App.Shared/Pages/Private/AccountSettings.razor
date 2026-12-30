@@ -14,7 +14,7 @@
     @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert> }
     @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
     @if (Session.IsBillingOnly)
-    { <MudAlert Severity="Severity.Info" Class="mt-4">Renueva la suscripción para recuperar el acceso.</MudAlert><MudButton Href="/settings/subscription" Class="cg-action cg-action-secondary" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Subscription">Mi suscripción</MudButton> }
+    { <MudAlert Severity="Severity.Info" Class="mt-4">Renueva la suscripción para recuperar el acceso.</MudAlert><MudButton Href="/settings/subscription" Class="cg-action cg-action-secondary" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Subscription">@(Session.IsWebHost ? "Mi suscripción" : "Mi suscripción (web)")</MudButton> }
     else
     {
         <nav class="cg-team-tabs cg-account-tabs" aria-label="Configuración de cuenta">
@@ -45,7 +45,7 @@
                     <a class="cg-account-link" href="/settings/companies"><div class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Business" /></div><div><strong>Mis empresas</strong><p class="cg-team-muted">Consulta y accede a tus empresas.</p></div><MudIcon Icon="@Icons.Material.Filled.ChevronRight" /></a>
                     @if (Session.CanManageSubscription)
                     {
-                        <a class="cg-account-link" href="/settings/subscription"><div class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.CreditCard" /></div><div><strong>Mi suscripción</strong><p class="cg-team-muted">Consulta tu plan y su capacidad.</p></div><MudIcon Icon="@Icons.Material.Filled.ChevronRight" /></a>
+                        <a class="cg-account-link" href="/settings/subscription"><div class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.CreditCard" /></div><div><strong>@(Session.IsWebHost ? "Mi suscripción" : "Mi suscripción (web)")</strong><p class="cg-team-muted">Consulta tu plan y su capacidad.</p></div><MudIcon Icon="@Icons.Material.Filled.ChevronRight" /></a>
                     }
                 </div>
             </section>

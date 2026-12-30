@@ -86,3 +86,56 @@ Los jobs comprueban compilación, empaquetado, identidad y firma (APK mediante a
 MSIX presencia de firma). La instalación, ejecución, conexión, permisos multiempresa y
 datos offline deben verificarse con dispositivos reales. No se considera completada
 la distribución pública ni la automatización de actualización. No hay migración de BD.
+
+## Descarga desde el portal web
+
+La opción **Aplicaciones → Descargar aplicaciones** y el menú de usuario enlazan a
+`/settings/downloads` tras iniciar sesión. Android se anuncia como futuro lanzamiento
+en Google Play: el APK de pruebas sigue siendo exclusivamente un artefacto privado.
+No se incluyen archivos binarios ni certificados en el repositorio.
+
+Para probar Windows desde la web, descarga el artefacto ZIP de una ejecución correcta
+del flujo Native test installers y guárdalo, sin extraerlo, como
+`ClickGest-Test-Windows-x64.zip` en una carpeta fuera de wwwroot. Con la API local
+ejecutándose, configura y arranca la web (PowerShell):
+
+```powershell
+$env:NativeDownloads__Windows__DevelopmentDirectory = "C:\ClickGest\Instaladores"
+$env:ApiBaseUrl = "http://localhost:5073/"
+dotnet run --project App/App.Web/App.Web.csproj --launch-profile https
+```
+
+En https://localhost:7226/settings/downloads, inicia sesión y descarga el ZIP.
+El endpoint exige una sesión web vigente y no acepta rutas ni URLs del navegador.
+El fichero local solo está habilitado en Development; el ZIP mantiene las
+advertencias de firma temporal y API local descritas arriba.
+
+Para publicar Windows en un entorno comercial, configurar conjuntamente
+`NativeDownloads__Windows__ReleaseUrl` (HTTPS directo a MSIX, MSIXBundle o ZIP),
+`NativeDownloads__Windows__Version` y `NativeDownloads__Windows__Sha256`
+(hash del archivo servido, 64 caracteres hexadecimales). La aplicación no genera
+la firma ni aloja ese paquete: el operador publica un instalador firmado en un
+origen HTTPS bajo su control. El endpoint autenticado redirige al archivo;
+el origen de descarga debe gestionar su propia política de acceso si el binario
+no debe ser público. Sin configuración válida se muestra que no hay versión
+disponible. No publicar los paquetes QA como versiones comerciales.
+
+## Experiencia de acceso nativa
+
+Windows y Android abren el login directamente (sin landing comercial).
+Una sesión recuperable desde SecureStorage se restaura con la API y dirige al
+espacio apropiado; una sesión revocada vuelve al login. Selección de empresa,
+permisos, recuperación por correo y módulos operativos mantienen su lógica.
+No se garantiza acceso offline al iniciar sin una sesión restaurable.
+
+Registro, verificación, onboarding, aceptación de invitaciones, restablecimiento
+mediante enlace de correo y gestión de suscripción se completan en el navegador.
+Los enlaces nativos solo utilizan un origen HTTPS configurado, sin transferir
+tokens, credenciales ni sesión: se inicia sesión por separado en la web.
+La restricción es de navegación, no sustituye la autorización de la API.
+Configurar `ClickGestWebBaseUrl` en la compilación nativa, por ejemplo
+`-p:ClickGestWebBaseUrl=https://portal.example.com/`, usando el dominio real
+de despliegue. Windows QA/Debug usa https://localhost:7226/ por defecto;
+Android QA no presupone que el localhost de la web sea accesible.
+La publicación comercial requerirá también configurar el endpoint HTTPS de
+la API, firma estable y distribución real. No se ha publicado una versión comercial.

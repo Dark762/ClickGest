@@ -13,6 +13,7 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <ProjectReference Include="../ClickGest.API/ClickGest.API.csproj" />
     <ProjectReference Include="../App/App.Shared/App.Shared.csproj" />
+    <Compile Include="../App/App.Web/Services/NativeWindowsDownloads.cs" Link="NativeWindowsDownloads.cs" />
     <Compile Include="../tests/Shared/IsolatedPostgres.cs" Link="IsolatedPostgres.cs" />
     <None Include="../ClickGest.Infrastructure/Scripts/Postgres/DB.SQL" Link="Sql/DB.SQL" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../ClickGest.Infrastructure/Scripts/Postgres/Migrations/*.sql" Link="Sql/Migrations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

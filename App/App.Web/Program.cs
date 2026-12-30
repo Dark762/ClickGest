@@ -21,6 +21,9 @@ builder.Services.AddRazorComponents()
 
 builder.Services.AddMudServices();
 builder.Services.AddSingleton(new AppearancePlatform("web"));
+builder.Services.AddSingleton(new NativeWebPortal());
+builder.Services.AddSingleton<NativeWindowsDownloads>();
+builder.Services.AddSingleton(sp => new ApplicationDownloads(() => sp.GetRequiredService<NativeWindowsDownloads>().Resolve()?.Info));
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -77,6 +80,18 @@ app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+
+// Installer delivery is separate from public static assets. No request-derived path or redirect.
+app.MapGet(NativeWindowsDownloads.DownloadRoute, (HttpContext context, NativeWindowsDownloads downloads, WebSessionRegistry registry) =>
+{
+    context.Response.Headers.CacheControl = "private, no-store";
+    if (registry.Resolve(context.User) is null) return Results.Unauthorized();
+    var package = downloads.Resolve();
+    if (package is null) return Results.NotFound();
+    if (package.LocalPath is { } localPath)
+        return Results.File(localPath, "application/zip", NativeWindowsDownloads.TestFileName, enableRangeProcessing: true);
+    return Results.Redirect(package.ReleaseUri!.AbsoluteUri);
+}).RequireAuthorization();
 
 // The grant is random, single-use, short-lived, and generated only after API login.
 app.MapPost("/session/establish", async (HttpContext context, WebSessionGrant request, WebSessionRegistry registry) =>

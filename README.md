@@ -249,3 +249,7 @@ reflejan sus respectivos cortes históricos, no el estado nuevo.
 ## Apariencia y estrategia offline
 
 Consulta [diseño, persistencia y alcance offline](docs/guias/apariencia-y-offline.md). La migración 0008 añade preferencias independientes para web/móvil/escritorio. No reemplaza las migraciones anteriores. El soporte offline de negocio debe implementarse por módulo con sincronización y seguridad explícitas.
+
+### Acceso y distribución por plataforma
+
+La web ofrece registro, suscripciones y el apartado autenticado **Descargar aplicaciones**. Windows y Android iniciarán directamente en el login, restaurando la sesión cuando sea válida. La distribución y configuración de Windows, la prueba privada de Android y las restricciones por canal se detallan en [Instaladores nativos](docs/guias/instaladores-nativos.md). Google Play queda pendiente.

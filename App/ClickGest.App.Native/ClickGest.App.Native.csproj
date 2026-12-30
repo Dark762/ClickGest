@@ -61,6 +61,10 @@
     <RuntimeIdentifier>$(RuntimeIdentifierOverride)</RuntimeIdentifier>
   </PropertyGroup>
 
+  <ItemGroup Condition="'$(ClickGestWebBaseUrl)' != ''">
+    <AssemblyMetadata Include="ClickGestWebBaseUrl" Value="$(ClickGestWebBaseUrl)" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- App Icon -->
     <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#4338CA" />

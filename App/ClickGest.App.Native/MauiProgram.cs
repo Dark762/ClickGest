@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using global::App.Shared.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Maui.ApplicationModel;
 using MudBlazor.Services;
 
 namespace ClickGest.App.Native;
@@ -25,6 +26,17 @@ public static class MauiProgram
             DeviceInfo.Platform == DevicePlatform.MacCatalyst ? "desktop" : "mobile",
             DeviceInfo.Platform == DevicePlatform.WinUI ? "Windows" : DeviceInfo.Platform == DevicePlatform.MacCatalyst ? "macOS" :
             DeviceInfo.Platform == DevicePlatform.Android ? "Android" : DeviceInfo.Platform == DevicePlatform.iOS ? "iOS" : null));
+
+        var webOrigin = builder.Configuration["ClickGestWebBaseUrl"] ??
+            typeof(MauiProgram).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+                .OfType<System.Reflection.AssemblyMetadataAttribute>().FirstOrDefault(x => x.Key == "ClickGestWebBaseUrl")?.Value;
+#if DEBUG || CLICKGEST_TEST_INSTALLER
+        if (string.IsNullOrWhiteSpace(webOrigin) && DeviceInfo.Platform == DevicePlatform.WinUI)
+            webOrigin = "https://localhost:7226/";
+#endif
+        builder.Services.AddSingleton(new NativeWebPortal(webOrigin, uri =>
+            Microsoft.Maui.ApplicationModel.Browser.Default.OpenAsync(uri, Microsoft.Maui.ApplicationModel.BrowserLaunchMode.External)));
+        builder.Services.AddSingleton(new ApplicationDownloads());
 
         // Aspire injects ApiBaseUrl with the API endpoint when the app is launched from
         // the AppHost. Standalone runs fall back to the API launch profile port. The

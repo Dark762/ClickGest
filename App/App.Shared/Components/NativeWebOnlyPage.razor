@@ -1,0 +1,46 @@
+@inject AuthSession Session
+@inject NavigationManager Nav
+<AuthShell>
+    <div class="cg-native-web-icon"><MudIcon Icon="@Icons.Material.Filled.Language" Size="Size.Large" /></div>
+    <h2>@Title</h2>
+    <p class="cg-subtitle">@Description</p>
+    <NativeWebAction Destination="@Destination" Label="Abrir en el navegador" />
+    @if (Session.HasOnboarding || Session.IsBillingOnly)
+    {
+        <MudButton FullWidth="true" Variant="Variant.Text" Color="Color.Default" Class="cg-action cg-action-neutral mt-3" OnClick="Logout" Disabled="@busy">Cerrar sesión</MudButton>
+    }
+    else
+    {
+        <MudButton FullWidth="true" Variant="Variant.Text" Color="Color.Default" Class="cg-action cg-action-neutral mt-3" Href="@(Session.User is null ? "/login" : "/main")">@(Session.User is null ? "Volver al inicio de sesión" : "Volver a mi espacio de trabajo")</MudButton>
+    }
+</AuthShell>
+@code {
+    [Parameter] public WebPortalDestination Destination { get; set; }
+    private bool busy;
+    protected override async Task OnInitializedAsync() => await Session.GetAuthenticationStateAsync();
+    private string Title => Destination switch
+    {
+        WebPortalDestination.Subscription => "Gestiona tu suscripción en la web",
+        WebPortalDestination.Onboarding => "Completa tu cuenta en la web",
+        WebPortalDestination.Invitation => "Acepta tu invitación en la web",
+        WebPortalDestination.Verification => "Verifica tu correo en la web",
+        WebPortalDestination.ResetPassword => "Recupera tu contraseña en la web",
+        WebPortalDestination.Downloads => "Descarga las aplicaciones desde la web",
+        _ => "Crea tu cuenta en la web"
+    };
+    private string Description => Destination switch
+    {
+        WebPortalDestination.Subscription => "Los planes, cambios y renovaciones se gestionan desde el portal web. Inicia sesión allí con tu cuenta. Si tu acceso está restringido, vuelve a iniciar sesión aquí cuando se active la suscripción.",
+        WebPortalDestination.ResetPassword => "Abre el enlace original de recuperación recibido por correo en tu navegador. No se transferirá el enlace desde esta aplicación.",
+        WebPortalDestination.Invitation => "Abre el enlace original que recibiste por correo en tu navegador. Después inicia sesión aquí.",
+        WebPortalDestination.Onboarding => "Inicia sesión en la web y termina de configurar tu cuenta y tu empresa. Después vuelve a esta aplicación.",
+        _ => "Utiliza el portal web para completar este proceso. Después podrás utilizar ClickGest con la misma cuenta."
+    };
+    private async Task Logout()
+    {
+        if (busy) return;
+        busy = true;
+        try { await Session.LogoutAsync(); } catch { }
+        finally { Nav.NavigateTo("/login", replace: true); busy = false; }
+    }
+}

@@ -1,0 +1,8 @@
+@inject NavigationManager Nav
+<div class="cg-native-entry" role="status"><MudProgressCircular Indeterminate="true" Color="Color.Primary" /><p>Iniciando ClickGest…</p></div>
+@code {
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) Nav.NavigateTo("/login", replace: true);
+    }
+}

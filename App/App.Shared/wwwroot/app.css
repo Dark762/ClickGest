@@ -1770,3 +1770,24 @@ button, input, select, textarea { font-family:var(--cg-font); }
 @media(max-width:760px){
     .cg-team-table td.cg-lot-breakdown-cell{width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 }
+
+/* Native sign-in is deliberately focused on access, not marketing. */
+.cg-auth-native { grid-template-columns:1fr; min-height:calc(100vh - 70px); background:var(--cg-bg); }
+.cg-auth-native .cg-mobile-mark { display:flex; margin-bottom:28px; }
+.cg-auth-native .cg-mobile-mark .cg-mark { background:var(--cg-primary); color:#fff; }
+.cg-auth-native .cg-auth-content { max-width:440px; }
+.cg-auth-native .cg-auth-panel { padding:clamp(24px,5vw,56px); }
+.cg-native-entry { display:grid; justify-items:center; align-content:center; min-height:55vh; gap:16px; color:var(--cg-muted); }
+.cg-native-web-icon { margin-bottom:14px; color:var(--cg-primary); }
+.cg-download-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:20px; }
+.cg-download-card { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.cg-download-head { display:flex; align-items:center; gap:14px; }
+.cg-download-head h2, .cg-download-head p { margin:0; }
+.cg-download-card > p { line-height:1.55; margin:0; color:var(--cg-muted); }
+.cg-download-meta { display:flex; flex-direction:column; gap:4px; padding:14px; border:1px solid var(--cg-border); border-radius:12px; }
+.cg-download-meta span { font-size:var(--cg-type-body); color:var(--cg-muted); }
+.cg-download-button { display:inline-flex; align-items:center; justify-content:center; gap:9px; padding:13px 18px; border-radius:10px; background:var(--cg-primary); color:white; font-weight:var(--cg-weight-semibold); text-decoration:none; margin-top:auto; }
+.cg-download-button:hover { color:white; filter:brightness(.92); }
+.cg-download-button:focus-visible { outline:3px solid var(--cg-link); outline-offset:3px; }
+.cg-download-hash code { overflow-wrap:anywhere; display:block; margin-top:8px; }
+.cg-download-steps { padding-left:22px; line-height:1.8; margin-bottom:0; }
