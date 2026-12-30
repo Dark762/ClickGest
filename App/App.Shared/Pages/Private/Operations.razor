@@ -50,26 +50,42 @@
             @if(inventoryTab=="alerts"&&inventoryAlerts is { } alerts)
             {
                 <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>Alertas de inventario</h2><p>El servicio revisa el almacén periódicamente. Verifica las existencias antes de operar.</p></div></div>
+                    <div class="cg-team-panel-head"><div><h2>Alertas de inventario</h2><p>Consulta avisos por falta de existencias y caducidad.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Notifications" /></span></div>
                     @if(alertPrefs is not null)
                     {
-                        <div class="cg-receipt-block">
-                            <h3>Preferencias de alertas</h3>
-                            <div class="cg-operations-fields">
-                                <label>Avisar antes de caducidad (días)<input type="number" min="1" max="365" step="1" @bind="alertDays" disabled="@(Locked||!CanAlertSettings)" /></label>
-                                <label class="cg-ops-check"><input type="checkbox" @bind="alertEmail" disabled="@(Locked||!CanAlertSettings)" /><span><strong>Resumen diario por correo</strong><small>Propietario y administradores con correo verificado y permiso de inventario. Requiere SMTP configurado.</small></span></label>
+                        <section class="cg-ops-settings" aria-label="Preferencias de alertas">
+                            <div class="cg-receipt-heading"><span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.Settings" /></span><div><h3>Preferencias de alertas</h3><small>Define cuándo recibir avisos de tu almacén.</small></div></div>
+                            <div class="cg-ops-settings-grid">
+                                <div class="cg-ops-setting-card">
+                                    <div class="cg-receipt-field">
+                                        <label for="alert-expiry-days">Avisar antes de la caducidad</label>
+                                        <div class="cg-ops-unit-input"><input id="alert-expiry-days" type="number" min="1" max="365" step="1" @bind="alertDays" disabled="@(Locked||!CanAlertSettings)" aria-describedby="alert-expiry-help" /><span>días</span></div>
+                                        <small id="alert-expiry-help">Entre 1 y 365 días antes del vencimiento de un lote.</small>
+                                    </div>
+                                </div>
+                                <label class="cg-ops-choice cg-ops-setting-card">
+                                    <input type="checkbox" @bind="alertEmail" disabled="@(Locked||!CanAlertSettings)" aria-describedby="alert-mail-help" />
+                                    <span class="cg-ops-choice-copy"><strong>Resumen diario por correo</strong><small id="alert-mail-help">Envía avisos al propietario y a los administradores con correo verificado y permiso de inventario. Requiere el servidor de correo configurado.</small></span>
+                                </label>
                             </div>
-                            <p class="cg-team-muted">Configura el mínimo de cada producto desde Existencias → Configurar. Cero avisa cuando no hay stock disponible.</p>
-                            @if(CanAlertSettings){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Save" Disabled="@(Locked||alertDays<1||alertDays>365)" OnClick="SaveAlertSettings" Class="cg-action cg-action-primary">Guardar preferencias</MudButton>}
-                        </div>
+                            <div class="cg-ops-inline-note"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>El stock mínimo se configura por producto en <strong>Existencias → Configurar</strong>. Un mínimo de cero avisa cuando no quedan existencias disponibles.</span></div>
+                            @if(CanAlertSettings)
+                            {
+                                <div class="cg-ops-settings-actions"><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Save" Disabled="@(Locked||alertDays<1||alertDays>365)" OnClick="SaveAlertSettings" Class="cg-action cg-action-primary">Guardar preferencias</MudButton></div>
+                            }
+                        </section>
                     }
-                    @if(alerts.Total==0){<p>No hay alertas registradas en la última consulta. Si acabas de iniciar el servicio, espera a la primera revisión.</p>}
+                    <div class="cg-team-panel-head"><div><h3>Alertas registradas</h3><p>@alerts.Total avisos · comprueba las existencias antes de operar.</p></div></div>
+                    @if(alerts.Total==0)
+                    {
+                        <div class="cg-order-empty"><MudIcon Icon="@Icons.Material.Filled.Notifications" Size="Size.Large" /><strong>No hay alertas registradas</strong><span>Si acabas de iniciar el servicio, espera a la primera revisión del almacén.</span></div>
+                    }
                     else
                     {
                         <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Situación</th><th>Caducidad</th><th>Última revisión</th><th>Acción</th></tr></thead><tbody>
                         @foreach(var alert in alerts.Rows)
                         {
-                            <tr><td>@alert.ProductName</td><td><span class="cg-team-pill @(alert.Kind=="EXPIRING"?"cg-team-pill-ended":"cg-team-pill-danger")">@(alert.Kind switch {"ZERO_STOCK"=>"Sin stock disponible","LOW_STOCK"=>"Stock mínimo alcanzado","EXPIRED"=>"Lote caducado",_=>"Próximo a caducar"})</span></td><td>@(alert.Expiry?.ToString("dd/MM/yyyy")??"—")</td><td>@BusinessTime.Format(alert.LastSeen)</td><td><IconAction Label="Consultar alerta" Icon="@ActionIcons.View" OnClick="@(()=>SelectInventoryTab((alert.Kind is "ZERO_STOCK" or "LOW_STOCK")?"products":"lots"))" Disabled="@Locked" /></td></tr>
+                            <tr><td data-label="Producto"><strong>@alert.ProductName</strong></td><td data-label="Situación"><span class="cg-team-pill cg-ops-alert-pill @(alert.Kind is "ZERO_STOCK" or "EXPIRED"?"cg-ops-alert-critical":"cg-team-pill-pending")"><MudIcon Icon="@(alert.Kind is "ZERO_STOCK" or "EXPIRED"?Icons.Material.Filled.Warning:Icons.Material.Filled.Schedule)" Size="Size.Small" />@(alert.Kind switch {"ZERO_STOCK"=>"Sin stock disponible","LOW_STOCK"=>"Stock mínimo alcanzado","EXPIRED"=>"Lote caducado",_=>"Próximo a caducar"})</span></td><td data-label="Caducidad">@(alert.Expiry?.ToString("dd/MM/yyyy")??"—")</td><td data-label="Última revisión">@BusinessTime.Format(alert.LastSeen)</td><td data-label="Acción"><IconAction Label="Consultar alerta" Icon="@ActionIcons.View" OnClick="@(()=>SelectInventoryTab((alert.Kind is "ZERO_STOCK" or "LOW_STOCK")?"products":"lots"))" Disabled="@Locked" /></td></tr>
                         }
                         </tbody></table></div>
                         @Pagination(alertGrid,alerts.Total)
@@ -456,11 +472,30 @@
                                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@ActionIcons.Confirm" Disabled="@(Locked||!OrderReady)" OnClick="CreateOrder" Class="cg-action cg-action-primary">Confirmar pedido y reservar</MudButton></div>
                                     @if(CanDeliver&&CanCollect)
                                     {
-                                        <div class="cg-team-panel" style="margin-top:16px"><h3>Venta directa / mostrador</h3><p>Entrega y registra el cobro completo en una sola operación. No emite factura ni ticket fiscal.</p>
-                                            @if(OrderClient is null){<label class="cg-ops-check"><input type="checkbox" @bind="directAnonymous" disabled="@Locked" /><span><strong>Venta a consumidor final sin identificar</strong><small>Emite el documento fiscal en tu sistema externo y registra su referencia aquí. No se crea un cliente ficticio.</small></span></label>}
-                                            <div class="cg-operations-fields"><label>Medio de cobro<select @bind="directMethod" disabled="@Locked"><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label><label>@(OrderClient is null?"Referencia fiscal externa obligatoria":"Referencia de cobro (opcional)")<input maxlength="150" @bind="directReference" @bind:event="oninput" disabled="@Locked" /></label></div>
-                                            <MudButton Color="Color.Success" Variant="Variant.Filled" StartIcon="@ActionIcons.Payment" Disabled="@(Locked||!DirectReady)" OnClick="DirectSale" Class="cg-action cg-action-success">Registrar venta y cobro</MudButton>
-                                        </div>
+                                        <section class="cg-ops-settings cg-ops-counter-sale" aria-label="Venta directa / mostrador">
+                                            <div class="cg-receipt-heading"><span class="cg-receipt-icon"><MudIcon Icon="@ActionIcons.Payment" /></span><div><h3>Venta directa / mostrador</h3><small>Entrega y registra el cobro completo en una sola operación.</small></div></div>
+                                            @if(OrderClient is null)
+                                            {
+                                                <label class="cg-ops-choice cg-ops-setting-card">
+                                                    <input type="checkbox" @bind="directAnonymous" disabled="@Locked" aria-describedby="direct-anonymous-help" />
+                                                    <span class="cg-ops-choice-copy"><strong>Venta a consumidor final sin identificar</strong><small id="direct-anonymous-help">Continúa sin crear una ficha de cliente. Registra la referencia del documento fiscal externo.</small></span>
+                                                </label>
+                                            }
+                                            else
+                                            {
+                                                <div class="cg-ops-inline-note"><MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" /><span>Venta a <strong>@OrderClient.Name</strong></span></div>
+                                            }
+                                            <div class="cg-ops-settings-grid">
+                                                <div class="cg-receipt-field"><label for="direct-method">Medio de cobro</label><select id="direct-method" @bind="directMethod" disabled="@Locked"><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></div>
+                                                <div class="cg-receipt-field"><label for="direct-reference">@(OrderClient is null?"Referencia fiscal externa":"Referencia de cobro") <span class="@(OrderClient is null?"cg-receipt-required":"cg-receipt-optional")">@(OrderClient is null?"Obligatoria":"Opcional")</span></label><input id="direct-reference" maxlength="150" @bind="directReference" @bind:event="oninput" disabled="@Locked" placeholder="@(OrderClient is null?"Ej. número del documento":"Ej. referencia de la operación")" /></div>
+                                            </div>
+                                            <div class="cg-ops-inline-note"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>ClickGest registra la venta comercial y el cobro; no emite factura ni ticket fiscal. Emite el documento fiscal en tu sistema externo.</span></div>
+                                            @if(!DirectReady&&!Locked)
+                                            {
+                                                <div class="cg-ops-inline-note cg-ops-inline-warning" role="status"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>@(draftLines.Count==0?"Añade al menos un producto al pedido.":draftLines.Count>100?"El pedido no puede superar las 100 líneas.":draftVersion<=0||draftDirty?"Espera a que el borrador se guarde antes de registrar la venta.":OrderClient is null&&!directAnonymous?"Selecciona un cliente o marca la venta sin identificar.":OrderClient is null&&string.IsNullOrWhiteSpace(directReference)?"Introduce la referencia fiscal externa.":OrderClient is null&&draftLines.Any(l=>l.Input.SurchargeRate!=0)?"La venta sin identificar no admite recargo de equivalencia.":"Comprueba los permisos y los datos del pedido.")</span></div>
+                                            }
+                                            <div class="cg-ops-settings-actions"><MudButton Color="Color.Success" Variant="Variant.Filled" StartIcon="@ActionIcons.Payment" Disabled="@(Locked||!DirectReady)" OnClick="DirectSale" Class="cg-action cg-action-success">Registrar venta y cobro</MudButton></div>
+                                        </section>
                                     }
                                     <small>@(OrderClient is null?"Selecciona un cliente para reservar, o confirma una venta de mostrador.":draftLines.Count==0?"Añade al menos un producto.":"Al confirmar se reservan las cantidades del pedido.")</small>
                                 </div>
