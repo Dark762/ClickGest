@@ -146,3 +146,6 @@ Organización física por funcionalidad, con DTOs, interfaces, validaciones y se
 - Experiencia por canal: login nativo directo y recuperación de sesión existente; alta, enlaces de correo y suscripciones gestionados en web. Área autenticada de descargas con Windows configurable (QA solo Development) y Android reservado para Google Play. Sin publicación comercial, cambios de permisos ni migraciones; aceptación en dispositivo real pendiente. Véase [guía](../../guias/instaladores-nativos.md).
 
 - Distribución y compatibilidad: migración 0034, historial de versiones por plataforma/canal y observaciones agregadas, panel exclusivo SaaS, aviso nativo (obligatoriedad opt-in con recuperación del diario) y generador App Installer. Google Play sigue pendiente de publicación y prueba real; conservar contratos de API compatibles y validar actualización con firma definitiva. Véase [guía](../../guias/instaladores-nativos.md).
+
+
+**Seguridad offline — refuerzo 2.8:** anillo Data Protection persistente configurable con PFX, migración transaccional IndexedDB v2 a clave seudonimizada y catálogo MAUI temporal cifrado con clave volátil. Sin cierre de A5: no hay reapertura privada Web offline ni sincronización incremental o edición desconectada completa; véase [estrategia offline](04-estrategia-offline.md).

@@ -178,6 +178,7 @@
     private CatalogPage? data;
     private sealed record NativeSnapshot(CatalogPage Page,string Search,string State,int Offset,int PageSize,DateTimeOffset Captured,DateTimeOffset Until,long Started,TimeSpan Duration);
     private NativeSnapshot? snapshot,offlineView;
+    private string CacheContext => System.Text.Json.JsonSerializer.Serialize(new { userId, tenantId, appliedSearch, appliedState, offset, pageSize });
     private readonly string webKey=Guid.NewGuid().ToString("N");
     private CancellationTokenSource? expiry;
     private bool CanUseSnapshot(NativeSnapshot value)=>SameIdentity&&CanRead&&
@@ -211,9 +212,10 @@
         if(Session.NativeCatalogReadUntil(userId,tenantId) is not { } until)return;
         var now=DateTimeOffset.UtcNow;var duration=until-now;
         if(duration<=TimeSpan.Zero)return;
-        // Bound memory and private data exposure. No disk, no IndexedDB.
+        // Bound the encrypted native snapshot; no browser storage or persistent key.
         var limited=page with {Products=page.Products.Take(25).ToArray(),Categories=page.Categories.Take(250).ToArray()};
         var entry=new NativeSnapshot(limited,appliedSearch,appliedState,offset,pageSize,now,until,System.Diagnostics.Stopwatch.GetTimestamp(),duration);
+        Session.CatalogCache?.Remember(CacheContext,entry,until);
         snapshot=entry;expiry=new CancellationTokenSource();
         _=ExpireSnapshot(entry,expiry.Token);
     }
@@ -221,7 +223,8 @@
     {
         try
         {
-            await Task.Delay(entry.Duration,token);
+            var remaining=entry.Duration-System.Diagnostics.Stopwatch.GetElapsedTime(entry.Started);
+            if(remaining>TimeSpan.Zero)await Task.Delay(remaining,token);
             if(!disposed)await InvokeAsync(()=>{if(ReferenceEquals(snapshot,entry)){ClearSnapshot();StateHasChanged();}});
         }
         catch(OperationCanceledException){}
@@ -302,15 +305,21 @@
             {
                 data=result;
                 if(result is not null){categoryOffset=Math.Min(categoryOffset,LastOffset(result.Categories.Length,categoryPageSize));await Remember(result);}
-                else ClearSnapshot();
+                else { ClearSnapshot(); Session.CatalogCache?.Clear(); }
             }
         }
         catch(HttpRequestException ex) when(ex.StatusCode is null)
         {
-            if(snapshot is { } cached&&CanUseSnapshot(cached))offlineView=cached;
+            var cached=snapshot;
+            if(cached is null || !CanUseSnapshot(cached))cached=Session.CatalogCache?.Read<NativeSnapshot>(CacheContext);
+            if(cached is not null && CanUseSnapshot(cached))
+            {
+                ClearSnapshot();snapshot=offlineView=cached;expiry=new CancellationTokenSource();
+                _=ExpireSnapshot(cached,expiry.Token);
+            }
             else {ClearSnapshot();if(SameIdentity)error="Sin conexión. No hay una consulta temporal autorizada disponible.";}
         }
-        catch { ClearSnapshot();if(SameIdentity)error="No se pudo consultar el catálogo. Comprueba tu conexión y tus permisos."; }
+        catch { ClearSnapshot();Session.CatalogCache?.Clear();if(SameIdentity)error="No se pudo consultar el catálogo. Comprueba tu conexión y tus permisos."; }
         finally {busy=false;}
     }
     private void NewProduct(){CloseEditor();error=notice=null;productId=null;name=sku=category=unit="";price=0;tax=null;version=0;productActive=true;productEditor=true;}
@@ -328,7 +337,7 @@
         if(busy||data is null||!CanManage||!SameIdentity)return;
         action ??= new(path.Contains("/products")?"Guardar producto":"Guardar categoría",path.Contains("/products")?$"Se guardará la ficha de {name}.":$"Se guardará la categoría {categoryName}.","Guardar");
         if(confirmDialog is null||!await confirmDialog.AskAsync(action)||busy||data is null||!CanManage||!SameIdentity)return;
-        busy=true;error=notice=null;ClearSnapshot();await ClearWebSnapshot();
+        busy=true;error=notice=null;ClearSnapshot();Session.CatalogCache?.Clear();await ClearWebSnapshot();
         bool saved=false;
         try
         {
