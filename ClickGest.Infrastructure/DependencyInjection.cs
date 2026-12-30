@@ -48,6 +48,7 @@ namespace ClickGest.Infrastructure
             builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
             builder.Services.AddScoped<ClickGest.Application.Features.Preferences.IUserAppearanceStore, UserAppearanceStore>();
             builder.Services.AddScoped<ClickGest.Application.Features.Administration.IAdministrationStore, AdministrationStore>();
+            builder.Services.AddScoped<ClickGest.Application.Features.Distribution.IReleaseStore, ReleaseStore>();
             builder.Services.AddScoped<ClickGest.Application.Features.Accounts.IAccountRecovery, AccountRecovery>();
             builder.Services.AddScoped<ClickGest.Application.Features.Accounts.IMyAccountStore, MyAccountStore>();
             builder.Services.AddScoped<ClickGest.Application.Features.Accounts.IProgressiveRegistration, ProgressiveRegistration>();

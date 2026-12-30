@@ -30,7 +30,7 @@ public sealed class NativeWindowsDownloads(IConfiguration configuration, IHostEn
             !Uri.TryCreate(configuration["NativeDownloads:Windows:ReleaseUrl"], UriKind.Absolute, out var url) ||
             url.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(url.Host) || url.IsLoopback ||
             !string.IsNullOrEmpty(url.UserInfo) || !string.IsNullOrEmpty(url.Query) || !string.IsNullOrEmpty(url.Fragment) ||
-            !new[] { ".msix", ".msixbundle", ".zip" }.Contains(Path.GetExtension(url.AbsolutePath), StringComparer.OrdinalIgnoreCase))
+            !new[] { ".msix", ".msixbundle", ".zip", ".appinstaller" }.Contains(Path.GetExtension(url.AbsolutePath), StringComparer.OrdinalIgnoreCase))
             return null;
         return new(new(version, false, digest.ToUpperInvariant()), null, url);
     }

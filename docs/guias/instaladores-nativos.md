@@ -139,3 +139,82 @@ de despliegue. Windows QA/Debug usa https://localhost:7226/ por defecto;
 Android QA no presupone que el localhost de la web sea accesible.
 La publicación comercial requerirá también configurar el endpoint HTTPS de
 la API, firma estable y distribución real. No se ha publicado una versión comercial.
+
+## Versiones, actualizaciones y compatibilidad
+
+Migración nueva: `0034_client_releases.sql`. Aplicar antes de desplegar API/Web.
+Desde el panel SaaS, **Versiones y actualizaciones** (`/admin/platform/releases`),
+seleccionar plataforma y canal (producción / pruebas), consultar historial y registrar
+una versión numérica creciente `MAJOR.MINOR.PATCH`, versión mínima y notas. La
+publicación de metadatos NO compila, firma, publica ni sube automáticamente un binario;
+primero verificar que el archivo o despliegue real está disponible. Las cuentas
+empresa no pueden publicar ni consultar el historial o las estadísticas.
+Las observaciones autenticadas cuentan la última versión declarada por cuenta/canal/
+plataforma durante 30 días (no dispositivos, ni telemetría exacta); solo se conservan
+los últimos datos por cuenta y objetivo. Las filas se eliminan al borrar la cuenta;
+si se requiere retención física menor, programar limpieza administrativa.
+
+La API responde a la comprobación de versión desde clientes autenticados al entrar
+al espacio operativo y, al navegar, como máximo cada cinco minutos (o manualmente).
+La versión mínima `0.0.0` significa opcional. Pruebas y web siempre opcionales.
+La obligatoriedad en producción está **desactivada por defecto** hasta verificar la
+distribución; habilitar `ClientReleases__EnforceMinimum=true` en la API únicamente
+cuando el paquete esté disponible para todos. Para desbloquear una publicación
+equivocada, desactivar esa variable y reiniciar la API. El cliente no bloquea al
+operador SaaS, configuración personal ni cambio de empresa. Si existe un diario
+pendiente en la empresa activa (o no puede leerse), permite recuperación antes de
+actualizar. Si la comprobación falla, no presume incompatibilidad. No es una política
+de seguridad de API: clientes antiguos no implementan el aviso, y debe mantenerse
+compatibilidad de contratos durante el despliegue. No se ofrece sincronización
+offline integral ni se borran datos locales.
+
+### Windows: App Installer
+
+Usar una firma estable y un Publisher definitivo (el manifest de pruebas usa
+`CN=ClickGest Test`; ajustar la identidad del manifest de producción antes de
+firmar con ese certificado, conservarla en versiones siguientes). Compilar sin
+`ClickGestTestInstaller` con `-p:ClickGestReleaseVersion=1.1.0` y un número de
+compilación creciente `-p:ClickGestBuildNumber=2`. Configurar el origen web HTTPS
+`-p:ClickGestWebBaseUrl=https://portal.example.com/` y API HTTPS
+`-p:ClickGestApiBaseUrl=https://api.example.com/` (dominios ilustrativos).
+No distribuir la compilación con una API de localhost.
+
+Después de firmar y verificar el MSIX x64 de producción, ejecutar en Windows con
+SignTool del Windows SDK (o pasar su ruta con -SignTool):
+
+```powershell
+.\scripts\new-windows-appinstaller.ps1 -Package .\ClickGest.msix -PackageUrl https://downloads.example.com/ClickGest-1.1.0.msix -InstallerUrl https://downloads.example.com/ClickGest.appinstaller -Output .\ClickGest.appinstaller
+```
+
+El script inspecciona el MSIX, exige firma válida e identidad no QA, y genera el
+descriptor App Installer 2021 con comprobación al abrir (cada 4 h) y tarea en
+segundo plano. No fuerza el reinicio desde Windows; ClickGest avisa de versión
+mínima desde la API. Publicar primero el MSIX versionado y después el descriptor
+en la URL estable HTTPS, con el tipo MIME apropiado. Configurar la descarga web
+`NativeDownloads__Windows__ReleaseUrl` apuntando al .appinstaller, su versión y
+`Sha256` del descriptor. El descriptor dirige a paquetes firmados: el sistema
+operativo verifica integridad y firma. Mantener el dominio accesible sin cookies
+para App Installer; los paquetes no contienen datos de usuarios ni secretos.
+Una instalación inicial mediante .appinstaller queda asociada al canal de
+actualizaciones del sistema. Los ZIP QA no se transforman en versiones comerciales.
+
+### Android
+
+Generar el AAB de producción usando la misma identidad `com.clickgest.mobile`,
+versión semántica y código de versión creciente, y la firma de subida de Play.
+Publicar con Play Console y habilitar actualizaciones automáticas según el
+dispositivo. La app enlaza a su ficha oficial de Play; no instala APKs desde
+servidores ni integra todavía Play Core In-App Updates. No activar obligatoriedad
+hasta que la versión esté accesible a todos los dispositivos compatibles. El APK
+QA sigue separado. Configurar API y portal HTTPS igual que Windows.
+
+### Aceptación
+
+Verificar instalación y actualización real de dos versiones consecutivas con la
+misma firma/identidad, persistencia de sesión, diario de operaciones, borradores,
+reconexión, reversión de la política mínima y despliegue con API compatible.
+La firma comercial, alojamiento de los artefactos, entrega de Play y pruebas físicas
+no se consideran completados por CI. No borrar ni reinstalar una aplicación real
+para actualizarla.
+
+El workflow QA admite inputs `version` y `build_number` al ejecutarlo manualmente; conserva la firma temporal y no publica automáticamente en el catálogo SaaS.

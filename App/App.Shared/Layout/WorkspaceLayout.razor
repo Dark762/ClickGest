@@ -49,6 +49,7 @@
                                 <Authorized>
                                     <div class="cg-workspace-label">Plataforma SaaS</div>
                                     @MenuLink("/admin/platform", "Administración SaaS", Icons.Material.Filled.AdminPanelSettings)
+                                    @MenuLink("/admin/platform/releases", "Versiones y actualizaciones", Icons.Material.Filled.Download)
                                 </Authorized>
                             </AuthorizeView>
                         }
@@ -85,7 +86,7 @@
                     </header>
                     <div class="cg-offline-notice" role="status">Sin conexión. Las operaciones que requieren el servidor no están disponibles.</div>
                     @if (accessNotice is not null) { <div class="cg-workspace-notice" role="status">@accessNotice <button @onclick="() => accessNotice = null" aria-label="Cerrar aviso">×</button></div> }
-                    <div class="cg-workspace-content">@Body</div>
+                    <div class="cg-workspace-content"><ClientReleaseNotice>@Body</ClientReleaseNotice></div>
                 </div>
                 <nav class="cg-workspace-bottom" aria-label="Navegación móvil">
                     @MenuLink("/main", "Dashboard", Icons.Material.Filled.Dashboard)

@@ -1,0 +1,125 @@
+@implements IDisposable
+@inject ClientReleaseIdentity Client
+@inject AuthSession Session
+@inject NavigationManager Nav
+@inject IOperationJournal Journal
+
+@if (release is not null && (Status is "available" or "required"))
+{
+    <section class="cg-team-panel mb-3" aria-label="Actualización de ClickGest">
+        <div class="cg-team-panel-head">
+            <div>
+                <h2><MudIcon Icon="@Icons.Material.Filled.Download" Color="Color.Primary" /> @(Required ? "Actualización necesaria" : "Nueva versión disponible")</h2>
+                <p>Versión instalada: @Client.Version · Disponible: @release.Version</p>
+            </div>
+            <MudChip T="string" Color="@(Required ? Color.Warning : Color.Info)" Size="Size.Small">@(Required ? "Obligatoria" : "Opcional")</MudChip>
+        </div>
+        <p class="cg-team-muted">@release.Notes</p>
+        @if (Required && recoveryPending)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">Revisa y sincroniza las operaciones pendientes en tu empresa antes de actualizar. No se elimina ningún registro local.</MudAlert>
+        }
+        else if (Required)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">Actualiza ClickGest para continuar con los módulos operativos. Tus datos sincronizados se conservan.</MudAlert>
+        }
+        @if (message is not null) { <MudAlert Severity="Severity.Info" Dense="true">@message</MudAlert> }
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            @if (Client.OpenUpdate is not null)
+            {
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Download" Class="cg-action cg-action-primary" Disabled="@(busy || (Required && recoveryPending))" OnClick="Open">Actualizar</MudButton>
+            }
+            else
+            {
+                <span class="cg-team-muted">@(Client.Platform=="web" ? "Recarga la página para obtener el despliegue más reciente." : "Consulta el canal de distribución de tu instalación.")</span>
+            }
+            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Refresh" Class="cg-action cg-action-secondary" Disabled="@busy" OnClick="Reload">Comprobar versión</MudButton>
+            @if (!Required)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Default" Class="cg-action cg-action-neutral" OnClick="Dismiss">Más tarde</MudButton>
+            }
+        </div>
+    </section>
+}
+@if (initialCheck && Client.CanRequireUpdate)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (!Blocked)
+{
+    @ChildContent
+}
+else
+{
+    <section class="cg-team-panel"><h2>Actualiza para seguir trabajando</h2><p>Tu cuenta y empresa siguen disponibles. Puedes cambiar de empresa o cerrar sesión desde el menú.</p></section>
+}
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private ReleaseInfo? release;
+    private Guid? checkedUser, checkedTenant;
+    private string? dismissed, message;
+    private bool busy, recoveryPending, disposed, initialCheck=true;
+    private DateTimeOffset nextCheck;
+    private string Status => release?.Version == dismissed && ReleasePolicy.Status(Client.Version,release)!="required" ? "current" :
+        ReleasePolicy.Status(Client.Version,release);
+    private bool Required => Client.CanRequireUpdate && Status=="required" && !Session.IsPlatformSession;
+    private bool SafeRoute => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0] is "settings/companies" or "settings/account" or "settings/subscription" or "settings/downloads";
+    private bool Blocked => Required && !recoveryPending && !SafeRoute;
+    protected override void OnInitialized() { Nav.LocationChanged += LocationChanged; Session.AuthenticationStateChanged+=SessionChanged; }
+    private void SessionChanged(Task<AuthenticationState> state)
+    {
+        if (!disposed && (checkedUser!=Session.User?.Id || checkedTenant!=Session.Tenant?.Id))
+            _=InvokeAsync(async ()=>{ await Check(false); if(!disposed) StateHasChanged(); });
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) { try { await Check(false); } finally { initialCheck=false; if(!disposed) StateHasChanged(); } }
+    }
+    private void LocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        if (!disposed) _ = InvokeAsync(async () => { await Check(false); if(!disposed) StateHasChanged(); });
+    }
+    private Task Reload() => Check(true);
+    private async Task Check(bool manual)
+    {
+        if (busy || disposed || Client.Report is not { } report || Session.User is not { } user || Session.IsBillingOnly) return;
+        var tenant = Session.Tenant?.Id;
+        if (checkedUser!=user.Id || checkedTenant!=tenant) { release=null; dismissed=null; nextCheck=default; }
+        busy=true;
+        try
+        {
+            if (manual || DateTimeOffset.UtcNow>=nextCheck)
+            {
+                nextCheck=DateTimeOffset.UtcNow.AddMinutes(5);
+                checkedUser=user.Id; checkedTenant=tenant;
+                using var response=await Session.SendAsync(HttpMethod.Post,"api/client-releases/check",report,expectedUserId:user.Id,expectedTenantId:tenant,expectedPlatformSession:Session.IsPlatformSession);
+                response.EnsureSuccessStatusCode();
+                var result=await response.Content.ReadFromJsonAsync<ReleaseInfo>();
+                release=Session.User?.Id==user.Id && Session.Tenant?.Id==tenant && result?.Platform==report.Platform && result.Channel==report.Channel ? result : null;
+                if(manual) message=release is null ? "Todavía no hay una versión publicada para este canal." : "Versión comprobada.";
+            }
+            recoveryPending=false;
+            if(Required && tenant is { } id)
+            {
+                // Journal scope is shared across inventory/orders/documents.
+                try { recoveryPending=await Journal.ReadAsync(JournalEntry.Scope(user.Id,id,"orders")) is not null; }
+                catch { recoveryPending=true; } // Never lock users out of journal recovery.
+            }
+        }
+        catch
+        {
+            // An unavailable or old API is not evidence that a client is incompatible.
+            release=null;
+            if(manual) message="No se pudo comprobar la versión.";
+        }
+        finally { busy=false; if(!disposed) StateHasChanged(); }
+    }
+    private void Dismiss() => dismissed=release?.Version;
+    private async Task Open()
+    {
+        if (Client.OpenUpdate is null || busy || (Required && recoveryPending)) return;
+        try { message=await Client.OpenUpdate() ? "Sigue las indicaciones del instalador o la tienda." : "No se pudo abrir la distribución. Inténtalo desde el navegador."; }
+        catch { message="No se pudo abrir la distribución."; }
+    }
+    public void Dispose() { disposed=true; Nav.LocationChanged-=LocationChanged; Session.AuthenticationStateChanged-=SessionChanged; }
+}

@@ -22,6 +22,7 @@
         <div class="cg-team-organization"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /><span>Solo operadores</span></div>
     </header>
     <div class="d-flex flex-wrap gap-2 mt-3 justify-end">
+        <MudButton Href="/admin/platform/releases" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Download" Class="cg-action cg-action-secondary">Versiones y actualizaciones</MudButton>
         <MudButton Href="/settings/account" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@ActionIcons.Account" Class="cg-action cg-action-secondary">Mi cuenta</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@ActionIcons.Login" Disabled="@switching" OnClick="EnterCompany" Class="cg-action cg-action-primary">Acceder a una empresa</MudButton>
         <MudButton Variant="Variant.Outlined" Color="Color.Default" StartIcon="@ActionIcons.Logout" Disabled="@switching" OnClick="ExitPlatform" Class="cg-action cg-action-neutral">Cerrar sesión</MudButton>
