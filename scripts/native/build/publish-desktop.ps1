@@ -35,7 +35,7 @@ if (($Environment -eq 'Test' -and $cert.Subject -ne 'CN=ClickGest Test') -or
 $out = New-ReleaseDirectory $OutputDirectory
 $stage = Join-Path $out 'package-build'
 New-Item -ItemType Directory -Path $stage | Out-Null
-$target = 'net10.0-windows10.0.19041.0'
+$target = 'net11.0-windows10.0.19041.0'
 Push-Location $RepoRoot
 try {
     $args = @('publish',$NativeProject,'-c','Release','-f',$target,"-p:ClickGestNativeTarget=$target",

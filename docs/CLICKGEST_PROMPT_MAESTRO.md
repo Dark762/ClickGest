@@ -45,7 +45,7 @@ Ofrecer un sistema sencillo de usar, sin comisiones por venta, con importación 
 
 | Capa | Tecnología y decisión |
 | --- | --- |
-| Backend | C#, .NET 10 como referencia actual del repositorio, ASP.NET Core Web API y API REST; verifica versiones y dependencias al comenzar |
+| Backend | C#, .NET 11 como referencia actual del repositorio (ADR 0007; SDK fijado en global.json), ASP.NET Core Web API y API REST; verifica versiones y dependencias al comenzar |
 | Arquitectura | Monolito modular, Clean Architecture, DDD pragmático, SOLID, DI y vertical slices cuando aporten valor |
 | Aplicación | MediatR, commands/queries, FluentValidation, DTOs, autorización de casos de uso y eventos internos |
 | Persistencia | PostgreSQL, Npgsql, Dapper, repositorios específicos y Unit of Work; SQL parametrizado y migraciones versionadas |

@@ -53,7 +53,7 @@ try {
         $keyPass = $storePass = 'env:CLICKGEST_TEST_SIGNING_PASS'
     }
     $format = if ($Environment -eq 'Test') { 'apk' } else { 'aab' }
-    $target = 'net10.0-android'
+    $target = 'net11.0-android'
     $args = @('publish',$NativeProject,'-c','Release','-f',$target,'-o',$stage,"-p:ClickGestNativeTarget=$target",
         "-p:AndroidPackageFormats=$format",'-p:AndroidKeyStore=true',"-p:AndroidSigningKeyStore=$KeyStore",
         "-p:AndroidSigningKeyAlias=$KeyAlias","-p:AndroidSigningKeyPass=$keyPass","-p:AndroidSigningStorePass=$storePass",
