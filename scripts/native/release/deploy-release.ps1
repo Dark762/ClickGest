@@ -8,7 +8,7 @@ param(
     [string]$SignTool = 'signtool.exe'
 )
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot/native-common.ps1"
+. "$PSScriptRoot/../common/native-common.ps1"
 Assert-ReleaseUrl $DownloadBaseUrl
 if (!$IsWindows) { throw 'Windows with SignTool is required.' }
 $src = (Resolve-Path -LiteralPath $ReleaseDirectory).Path

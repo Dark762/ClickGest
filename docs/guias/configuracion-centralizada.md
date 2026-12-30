@@ -19,8 +19,8 @@ compatible, luego User Secrets (Development), entorno y CLI. Los archivos privad
 opcionales heredados no son el flujo recomendado ni se publican.
 
 ## Desarrollo
-Si utilizas el clúster aislado creado por `scripts/postgres-local.ps1 init`, ejecuta
-`scripts/postgres-local.ps1 settings`. Genera una clave JWT aleatoria si no existe un
+Si utilizas el clúster aislado creado por `scripts/database/postgres-local.ps1 init`, ejecuta
+`scripts/database/postgres-local.ps1 settings`. Genera una clave JWT aleatoria si no existe un
 User Secret válido, configura ambas conexiones sin mostrarlas y no modifica Git.
 Para una base ya existente especifica tú la conexión correcta en User Secrets de
 ClickGest.API y ClickGest.AppHost; no uses settings del clúster aislado si tu BD es otra.

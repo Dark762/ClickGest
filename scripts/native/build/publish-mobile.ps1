@@ -15,7 +15,7 @@ param(
     [string]$JavaSdk = $env:JAVA_HOME
 )
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot/native-common.ps1"
+. "$PSScriptRoot/../common/native-common.ps1"
 Initialize-NativeRelease $Version $BuildNumber $Environment $ApiUrl $WebUrl
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $RepoRoot "artifacts/$Environment/$Version-$BuildNumber/mobile" }
 if (!$AndroidSdk) { $AndroidSdk = $env:ANDROID_SDK_ROOT }

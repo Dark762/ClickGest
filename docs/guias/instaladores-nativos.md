@@ -183,7 +183,7 @@ Después de firmar y verificar el MSIX x64 de producción, ejecutar en Windows c
 SignTool del Windows SDK (o pasar su ruta con -SignTool):
 
 ```powershell
-.\scripts\new-windows-appinstaller.ps1 -Package .\ClickGest.msix -PackageUrl https://downloads.example.com/ClickGest-1.1.0.msix -InstallerUrl https://downloads.example.com/ClickGest.appinstaller -Output .\ClickGest.appinstaller
+.\scripts\native\release\new-windows-appinstaller.ps1 -Package .\ClickGest.msix -PackageUrl https://downloads.example.com/ClickGest-1.1.0.msix -InstallerUrl https://downloads.example.com/ClickGest.appinstaller -Output .\ClickGest.appinstaller
 ```
 
 El script inspecciona el MSIX, exige firma válida e identidad no QA, y genera el
@@ -234,10 +234,10 @@ dotnet build App/ClickGest.App.Native/ClickGest.App.Native.csproj -t:InstallAndr
 Definir ANDROID_HOME y JAVA_HOME con las rutas del SDK instalado. Desde la raíz:
 
 ```powershell
-./scripts/publish-desktop.ps1 -Version 1.2.0 -BuildNumber 3
-./scripts/publish-mobile.ps1 -Version 1.2.0 -BuildNumber 3
+./scripts/native/build/publish-desktop.ps1 -Version 1.2.0 -BuildNumber 3
+./scripts/native/build/publish-mobile.ps1 -Version 1.2.0 -BuildNumber 3
 # Alternativa a los dos comandos anteriores, en Windows:
-./scripts/publish-all.ps1 -Version 1.2.0 -BuildNumber 3
+./scripts/native/build/publish-all.ps1 -Version 1.2.0 -BuildNumber 3
 ```
 
 Por defecto es Test (identidad QA y API local). Cada ejecución produce archivos
@@ -258,7 +258,7 @@ confiable en el proceso de firma comercial antes de distribuir; comprobar si el
 proveedor de firma requiere integración adicional. Ejemplo (dominios ilustrativos):
 
 ```powershell
-./scripts/publish-desktop.ps1 -Environment Production -Version 1.2.0 -BuildNumber 3 -ApiUrl https://api.example.com/ -WebUrl https://portal.example.com/ -DownloadBaseUrl https://downloads.example.com/windows -CertificateThumbprint YOUR_THUMBPRINT -SignTool "C:\ruta\signtool.exe"
+./scripts/native/build/publish-desktop.ps1 -Environment Production -Version 1.2.0 -BuildNumber 3 -ApiUrl https://api.example.com/ -WebUrl https://portal.example.com/ -DownloadBaseUrl https://downloads.example.com/windows -CertificateThumbprint YOUR_THUMBPRINT -SignTool "C:\ruta\signtool.exe"
 ```
 
 Producción Android: AAB firmado con la clave de subida de Play (no APK de QA).
@@ -267,7 +267,7 @@ solo para el operador; MSBuild recibe referencias a archivos, no valores literal
 No guardar logs de diagnóstico con secretos. Subir el AAB desde Play Console:
 
 ```powershell
-./scripts/publish-mobile.ps1 -Environment Production -Version 1.2.0 -BuildNumber 3 -ApiUrl https://api.example.com/ -WebUrl https://portal.example.com/ -KeyStore "D:\firmas\clickgest.jks" -KeyAlias clickgest -KeyPasswordFile "D:\firmas\key-pass.txt" -StorePasswordFile "D:\firmas\store-pass.txt"
+./scripts/native/build/publish-mobile.ps1 -Environment Production -Version 1.2.0 -BuildNumber 3 -ApiUrl https://api.example.com/ -WebUrl https://portal.example.com/ -KeyStore "D:\firmas\clickgest.jks" -KeyAlias clickgest -KeyPasswordFile "D:\firmas\key-pass.txt" -StorePasswordFile "D:\firmas\store-pass.txt"
 ```
 
 El número de compilación debe crecer en cada entrega; no reutilizar versiones.
@@ -275,7 +275,7 @@ Para automatizar la copia Windows a un NAS/directorio montado que sirva el VPS,
 usar el script de despliegue. Primero simulación:
 
 ```powershell
-./scripts/deploy-release.ps1 -ReleaseDirectory artifacts/Production/1.2.0-3/desktop -HostingDirectory "Z:\downloads\windows" -DownloadBaseUrl https://downloads.example.com/windows -WhatIf
+./scripts/native/release/deploy-release.ps1 -ReleaseDirectory artifacts/Production/1.2.0-3/desktop -HostingDirectory "Z:\downloads\windows" -DownloadBaseUrl https://downloads.example.com/windows -WhatIf
 ```
 
 Quitar -WhatIf y confirmar solo después de comprobar origen y destino. El script

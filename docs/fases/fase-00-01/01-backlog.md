@@ -9,7 +9,7 @@ mejora verificable. Estados: `Hecho`, `En curso`, `Pendiente`, `Bloqueado`.
 | --- | --- | --- | --- | --- |
 | F0-01 | P0 | Hecho | Sacar secretos de `appsettings*.json` versionados | Solo quedan placeholders; la cadena real se carga por User Secrets o variables de entorno |
 | F0-02 | P0 | Hecho | Añadir plantillas inocuas para API y AppHost | `appsettings.Example.json` no contiene credenciales reales |
-| F0-03 | P0 | Hecho | Escaneo de secretos reproducible | `scripts/check-secrets.ps1` sale con código distinto de 0 ante un hallazgo y no imprime el valor |
+| F0-03 | P0 | Hecho | Escaneo de secretos reproducible | `scripts/security/check-secrets.ps1` sale con código distinto de 0 ante un hallazgo y no imprime el valor |
 | F0-04 | P0 | Hecho | CI de backend | Build de API + tests unitarios + escaneo en cada push/PR a `develop`/`main` |
 | F0-05 | P0 | Hecho | Corregir Dockerfile modular | Copia todos los `.csproj` referenciados antes de `restore` |
 | F0-06 | P1 | Hecho | Primera migración incremental | `0001_roles_tenant_name_unique.sql` es idempotente y no destructiva |
@@ -17,7 +17,7 @@ mejora verificable. Estados: `Hecho`, `En curso`, `Pendiente`, `Bloqueado`.
 | F0-08 | P0 | Pendiente | Rotar credenciales expuestas | El propietario confirma que las contraseñas antiguas ya no son válidas |
 | F0-09 | P2 | Hecho | Evaluar `NU1902`/`NU1903` de `Microsoft.OpenApi` 2.0.0 y `System.Security.Cryptography.Pkcs` 9.0.13 | Actualizados OpenApi 10.0.16 (`Microsoft.OpenApi` >= 2.13), Pkcs 9.0.23, WebAssembly 10.0.16 y Aspire 13.6.5; build sin warnings |
 | F0-10 | P1 | Hecho | Eliminar dependencias ASP.NET Core 2.x de `ClickGest.Shared` | `Shared` compila sin warnings y no arrastra `Microsoft.AspNetCore.Mvc.*` 2.3.9 |
-| F0-11 | P1 | Hecho | Entorno local reproducible con AppHost y PostgreSQL aislado | API + web arrancan; MAUI opt-in por flags; `scripts/postgres-local.ps1` crea/opera el clúster del puerto 55432 |
+| F0-11 | P1 | Hecho | Entorno local reproducible con AppHost y PostgreSQL aislado | API + web arrancan; MAUI opt-in por flags; `scripts/database/postgres-local.ps1` crea/opera el clúster del puerto 55432 |
 
 ## Fase 1 — Fundamentos SaaS
 

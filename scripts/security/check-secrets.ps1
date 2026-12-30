@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 if ([string]::IsNullOrWhiteSpace($Root)) {
-    $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+    $Root = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
 }
 
 Push-Location $Root
@@ -28,7 +28,7 @@ try {
 
     # El propio escaner contiene patrones que parecen secretos.
     $skip = @(
-        'scripts/check-secrets.ps1'
+        'scripts/security/check-secrets.ps1'
     )
 
 

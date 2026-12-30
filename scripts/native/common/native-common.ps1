@@ -1,7 +1,7 @@
 # Shared release helpers. No GitHub dependency.
 function Initialize-NativeRelease {
     param([string]$Version, [int]$BuildNumber, [string]$Environment, [string]$ApiUrl, [string]$WebUrl)
-    $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+    $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
     $script:NativeProject = Join-Path $RepoRoot 'App/ClickGest.App.Native/ClickGest.App.Native.csproj'
     if ($Version -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -or
         ($Version.Split('.') | Where-Object { [int]$_ -gt 65535 }) -or $Version -eq '0.0.0') { throw 'Invalid MAJOR.MINOR.PATCH version.' }

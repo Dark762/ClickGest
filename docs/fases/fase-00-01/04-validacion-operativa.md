@@ -7,13 +7,13 @@
 ## Antes de cambiar la BD local
 1. Para tu PostgreSQL existente, configura ConnectionStrings:clickgest mediante User Secrets
    en API y AppHost. No ejecutar reset ni DB.SQL. Si usas el clúster aislado de ClickGest,
-   `scripts/postgres-local.ps1 settings` configura los User Secrets sin tocar Git.
+   `scripts/database/postgres-local.ps1 settings` configura los User Secrets sin tocar Git.
 2. Detén la aplicación, crea un backup con el cliente nativo PostgreSQL. Configura PGHOST,
    PGPORT, PGUSER y PGPASSFILE/credenciales del usuario en el equipo, sin incluir secretos en Git.
-   `pwsh -File scripts/postgres-backup.ps1 -Action backup -File C:\backups\clickgest.dump -Database clickgest`
+   `pwsh -File scripts/database/postgres-backup.ps1 -Action backup -File C:\backups\clickgest.dump -Database clickgest`
 3. Restaura a una base de nombre nuevo `clickgest_restore_fase01`. El comando nunca elimina
    una base existente:
-   `pwsh -File scripts/postgres-backup.ps1 -Action restore -File C:\backups\clickgest.dump -RestoreDatabase clickgest_restore_fase01`
+   `pwsh -File scripts/database/postgres-backup.ps1 -Action restore -File C:\backups\clickgest.dump -RestoreDatabase clickgest_restore_fase01`
 4. Apunta la conexión de API a esa copia y ejecuta `dotnet run --project ClickGest.API -- --cg-migrate`.
    Repite: debe informar 0 nuevas migraciones. Verifica Security.schema_migrations (0001–0015).
    Si hay discrepancias, detenerse, no resetear la base. Solo aplica luego a tu BD real

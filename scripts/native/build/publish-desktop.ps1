@@ -13,7 +13,7 @@ param(
     [string]$TimestampServer = 'http://timestamp.digicert.com'
 )
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot/native-common.ps1"
+. "$PSScriptRoot/../common/native-common.ps1"
 Initialize-NativeRelease $Version $BuildNumber $Environment $ApiUrl $WebUrl
 if (!$IsWindows) { throw 'Windows is required for MSIX packaging.' }
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $RepoRoot "artifacts/$Environment/$Version-$BuildNumber/desktop" }
@@ -71,7 +71,7 @@ if ($Environment -eq 'Test') {
 } else {
     Invoke-Checked $SignTool @('verify','/pa','/tw',(Join-Path $out $name))
     $base = $DownloadBaseUrl.TrimEnd('/')
-    & "$PSScriptRoot/new-windows-appinstaller.ps1" -Package (Join-Path $out $name) -PackageUrl "$base/$name" -InstallerUrl "$base/ClickGest.appinstaller" -Output (Join-Path $out 'ClickGest.appinstaller') -SignTool $SignTool
+    & "$PSScriptRoot/../release/new-windows-appinstaller.ps1" -Package (Join-Path $out $name) -PackageUrl "$base/$name" -InstallerUrl "$base/ClickGest.appinstaller" -Output (Join-Path $out 'ClickGest.appinstaller') -SignTool $SignTool
     $names += 'ClickGest.appinstaller'
 }
 Remove-Item -LiteralPath $stage -Recurse -Force
