@@ -22,6 +22,7 @@
 
 ## Guías técnicas
 
+- [Endurecimiento de seguridad](guias/seguridad-y-hardening.md)
 - [Configuración centralizada](guias/configuracion-centralizada.md)
 - [Apariencia y estrategia offline](guias/apariencia-y-offline.md)
 - [Navegación del ERP](guias/navegacion-erp.md)

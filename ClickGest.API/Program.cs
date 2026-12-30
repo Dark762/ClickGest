@@ -5,6 +5,7 @@ using ClickGest.Infrastructure;
 using ClickGest.Infrastructure.Errors;
 using ClickGest.Infrastructure.Security;
 using ClickGest.Shared.Extensions;
+using ClickGest.ServiceDefaults.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -24,6 +25,7 @@ var builder = WebApplication.CreateBuilder(args.Where(x => x != "--cg-migrate" &
 // 1. CONFIGURACIONES Y SERVICIOS BASE (La Infraestructura Primero)
 // -------------------------------------------------------------
 builder.AddSharedSettings("API");
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
 if (migrate || initialize)
 {
@@ -199,6 +201,8 @@ Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
 // CONSTRUCCIÓN DEL PIPELINE DE LA APLICACIÓN
 // =============================================================
 var app = builder.Build();
+app.UseClickGestTrustedProxy();
+app.UseClickGestSecurityHeaders(web: false);
 
 if (app.Environment.IsDevelopment())
 {
@@ -214,6 +218,7 @@ if (app.Environment.IsDevelopment())
 // redirect is only enabled outside Development.
 if (!app.Environment.IsDevelopment())
 {
+    app.UseHsts();
     app.UseHttpsRedirection();
 }
 
