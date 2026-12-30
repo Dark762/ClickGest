@@ -1,4 +1,4 @@
-# Instaladores de prueba de ClickGest
+# Instaladores nativos de ClickGest
 
 El único proyecto nativo es `App/ClickGest.App.Native/ClickGest.App.Native.csproj`.
 Este circuito genera paquetes de **prueba privada**, no versiones de producción:
@@ -111,7 +111,7 @@ El fichero local solo está habilitado en Development; el ZIP mantiene las
 advertencias de firma temporal y API local descritas arriba.
 
 Para publicar Windows en un entorno comercial, configurar conjuntamente
-`NativeDownloads__Windows__ReleaseUrl` (HTTPS directo a MSIX, MSIXBundle o ZIP),
+`NativeDownloads__Windows__ReleaseUrl` (HTTPS directo a MSIX, MSIXBundle, App Installer o ZIP),
 `NativeDownloads__Windows__Version` y `NativeDownloads__Windows__Sha256`
 (hash del archivo servido, 64 caracteres hexadecimales). La aplicación no genera
 la firma ni aloja ese paquete: el operador publica un instalador firmado en un
@@ -218,3 +218,74 @@ no se consideran completados por CI. No borrar ni reinstalar una aplicación rea
 para actualizarla.
 
 El workflow QA admite inputs `version` y `build_number` al ejecutarlo manualmente; conserva la firma temporal y no publica automáticamente en el catálogo SaaS.
+
+## Generación local reproducible (sin GitHub)
+
+Requisitos: PowerShell 7, .NET 10 y workloads MAUI. Windows x64 requiere Windows SDK,
+WebView2 y Visual Studio / herramientas de compilación; Android necesita Java 21,
+Android SDK con build-tools y las licencias aceptadas. Instalar según plataforma:
+
+```powershell
+dotnet workload install maui-windows
+dotnet workload install maui-android
+dotnet build App/ClickGest.App.Native/ClickGest.App.Native.csproj -t:InstallAndroidDependencies -f net10.0-android -p:ClickGestNativeTarget=net10.0-android -p:AcceptAndroidSDKLicenses=true
+```
+
+Definir ANDROID_HOME y JAVA_HOME con las rutas del SDK instalado. Desde la raíz:
+
+```powershell
+./scripts/publish-desktop.ps1 -Version 1.2.0 -BuildNumber 3
+./scripts/publish-mobile.ps1 -Version 1.2.0 -BuildNumber 3
+# Alternativa a los dos comandos anteriores, en Windows:
+./scripts/publish-all.ps1 -Version 1.2.0 -BuildNumber 3
+```
+
+Por defecto es Test (identidad QA y API local). Cada ejecución produce archivos
+en artifacts/Test/1.2.0-3/desktop o mobile con release.json y SHA256SUMS.txt.
+Los scripts rechazan sobreescritura. Puedes proporcionar -OutputDirectory a cada
+script individual. Por defecto QA genera claves temporales; para pruebas de
+actualización usar el mismo certificado QA mediante -CertificateThumbprint y
+el mismo keystore QA mediante -KeyStore, -KeyAlias y archivos de contraseña
+externos. No reutilizar claves de producción en pruebas. Los runners siguen
+creando firmas desechables. No versionar certificados privados, contraseñas ni
+binarios. No hay publicación automática ni cambios en la BD.
+
+Producción Windows: configurar el Publisher definitivo en el manifest del
+checkout de publicación (no cambiar el manifest QA del repositorio), instalar el
+certificado de firma confiable con clave privada en CurrentUser/My, disponer de
+SignTool del Windows SDK y fijar los dominios reales. Usar sellado de tiempo
+confiable en el proceso de firma comercial antes de distribuir; comprobar si el
+proveedor de firma requiere integración adicional. Ejemplo (dominios ilustrativos):
+
+```powershell
+./scripts/publish-desktop.ps1 -Environment Production -Version 1.2.0 -BuildNumber 3 -ApiUrl https://api.example.com/ -WebUrl https://portal.example.com/ -DownloadBaseUrl https://downloads.example.com/windows -CertificateThumbprint YOUR_THUMBPRINT -SignTool "C:\ruta\signtool.exe"
+```
+
+Producción Android: AAB firmado con la clave de subida de Play (no APK de QA).
+Guardar el keystore y los dos archivos de contraseña fuera del repo, con permisos
+solo para el operador; MSBuild recibe referencias a archivos, no valores literales.
+No guardar logs de diagnóstico con secretos. Subir el AAB desde Play Console:
+
+```powershell
+./scripts/publish-mobile.ps1 -Environment Production -Version 1.2.0 -BuildNumber 3 -ApiUrl https://api.example.com/ -WebUrl https://portal.example.com/ -KeyStore "D:\firmas\clickgest.jks" -KeyAlias clickgest -KeyPasswordFile "D:\firmas\key-pass.txt" -StorePasswordFile "D:\firmas\store-pass.txt"
+```
+
+El número de compilación debe crecer en cada entrega; no reutilizar versiones.
+Para automatizar la copia Windows a un NAS/directorio montado que sirva el VPS,
+usar el script de despliegue. Primero simulación:
+
+```powershell
+./scripts/deploy-release.ps1 -ReleaseDirectory artifacts/Production/1.2.0-3/desktop -HostingDirectory "Z:\downloads\windows" -DownloadBaseUrl https://downloads.example.com/windows -WhatIf
+```
+
+Quitar -WhatIf y confirmar solo después de comprobar origen y destino. El script
+comprueba hashes y firma, rechaza regresiones o cambio de identidad y publica
+el MSIX antes de sustituir el descriptor estable. Ejecutar un solo publicador a la
+vez. No configura SFTP/SSH, el servidor web, certificados TLS, MIME ni Play Console;
+si el host no está montado, transferir manualmente primero el MSIX y luego el
+descriptor. Verificar los archivos por HTTPS, configurar la descarga web y
+registrar la versión en el panel SaaS. El panel no se modifica desde los scripts.
+Las dependencias MSIX que pudieran existir deben validarse en una instalación limpia
+antes de usar el descriptor en producción; comprobar WebView2 y las actualizaciones
+entre versiones. No se considera completado el circuito real hasta disponer de
+firma definitiva, hosting y dispositivos con operaciones offline.

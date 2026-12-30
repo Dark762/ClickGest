@@ -7,6 +7,7 @@ on:
       - 'App/App.Shared/**'
       - 'ClickGest.Shared/**'
       - 'Directory.Build.*'
+      - 'scripts/**'
       - '.github/workflows/native-installers.yml'
   workflow_dispatch:
     inputs:
@@ -47,35 +48,20 @@ jobs:
           if ($env:RELEASE_VERSION -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -or ($env:RELEASE_VERSION.Split('.') | Where-Object { [int]$_ -gt 65535 })) { throw 'Invalid version' }
           if ($env:RELEASE_BUILD -notmatch '^[1-9][0-9]{0,4}$' -or [int]$env:RELEASE_BUILD -gt 65535) { throw 'Invalid build number' }
           dotnet --info
+      - name: Validate release script syntax
+        shell: pwsh
+        run: |
+          Get-ChildItem scripts -Filter *.ps1 | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors) { throw "$($_.Name): $errors" }
+          }
       - name: Install Windows MAUI workload
         run: dotnet workload install maui-windows --skip-manifest-update
       - name: Build signed MSIX and verify contents
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=ClickGest Test' -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(90)
-          $out = Join-Path $PWD 'artifacts/native/windows'
-          New-Item -ItemType Directory -Force $out | Out-Null
-          Export-Certificate -Cert $cert -FilePath (Join-Path $out 'ClickGest-Test.cer') | Out-Null
-          $thumb = $cert.Thumbprint
-          dotnet publish $env:NATIVE_PROJECT -c Release -f net10.0-windows10.0.19041.0 -p:ClickGestNativeTarget=net10.0-windows10.0.19041.0 -p:ClickGestTestInstaller=true "-p:ClickGestReleaseVersion=$env:RELEASE_VERSION" "-p:ClickGestBuildNumber=$env:RELEASE_BUILD" -p:WindowsPackageType=MSIX -p:RuntimeIdentifierOverride=win-x64 -p:AppxPackageSigningEnabled=true "-p:PackageCertificateThumbprint=$thumb" -p:AppxBundle=Never -p:GenerateAppxPackageOnBuild=true -p:SelfContained=true -p:WindowsAppSDKSelfContained=true
-          if ($LASTEXITCODE -ne 0) { throw 'MSIX publish failed' }
-          $packages = @(Get-ChildItem (Join-Path (Split-Path $env:NATIVE_PROJECT) 'bin/Release') -Recurse -Filter *.msix | Where-Object { $_.FullName -match 'AppPackages' -and $_.FullName -notmatch '[\\/]Dependencies[\\/]' })
-          if ($packages.Count -ne 1) { throw "Expected one app MSIX, found $($packages.Count)" }
-          $package = $packages[0]
-          $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
-          try {
-            if (-not $zip.GetEntry('AppxSignature.p7x')) { throw 'MSIX signature missing' }
-            $reader = [IO.StreamReader]::new($zip.GetEntry('AppxManifest.xml').Open())
-            try { [xml]$manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ($manifest.Package.Identity.Name -ne 'com.clickgest.mobile.qa' -or $manifest.Package.Identity.Publisher -ne $cert.Subject) { throw 'Unexpected MSIX identity' }
-          } finally { $zip.Dispose() }
-          Copy-Item $package.FullName (Join-Path $out 'ClickGest-Test-win-x64.msix')
-          $dependencies = Join-Path $package.Directory.FullName 'Dependencies'
-          if (Test-Path $dependencies) { Copy-Item $dependencies $out -Recurse }
-          $thumb | Set-Content (Join-Path $out 'certificate-thumbprint.txt')
-          Get-FileHash (Join-Path $out 'ClickGest-Test-win-x64.msix') -Algorithm SHA256 | ForEach-Object Hash | Set-Content (Join-Path $out 'SHA256.txt')
-          Copy-Item docs/guias/instaladores-nativos.md $out
+        run: ./scripts/publish-desktop.ps1 -Version $env:RELEASE_VERSION -BuildNumber ([int]$env:RELEASE_BUILD) -OutputDirectory artifacts/native/windows
       - uses: actions/upload-artifact@v4
         with:
           name: ClickGest-Test-Windows-x64
@@ -110,25 +96,8 @@ jobs:
           dotnet workload install maui-android --skip-manifest-update
           dotnet build "$NATIVE_PROJECT" -t:InstallAndroidDependencies -f net10.0-android -p:ClickGestNativeTarget=net10.0-android -p:AcceptAndroidSDKLicenses=true -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
       - name: Build signed APK and verify package
-        shell: bash
-        run: |
-          set -euo pipefail
-          signing_dir="$(mktemp -d)"
-          trap 'rm -rf "$signing_dir"' EXIT
-          export CLICKGEST_TEST_SIGNING_PASS="$(openssl rand -hex 24)"
-          echo "::add-mask::$CLICKGEST_TEST_SIGNING_PASS"
-          keytool -genkeypair -keystore "$signing_dir/test.keystore" -storepass:env CLICKGEST_TEST_SIGNING_PASS -keypass:env CLICKGEST_TEST_SIGNING_PASS -alias clickgest-test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=ClickGest Test" -storetype PKCS12
-          dotnet publish "$NATIVE_PROJECT" -c Release -f net10.0-android -r android-arm64 -p:ClickGestNativeTarget=net10.0-android -p:ClickGestTestInstaller=true -p:ClickGestReleaseVersion="$RELEASE_VERSION" -p:ClickGestBuildNumber="$RELEASE_BUILD" -p:AndroidPackageFormats=apk -p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$signing_dir/test.keystore" -p:AndroidSigningKeyAlias=clickgest-test -p:AndroidSigningKeyPass=env:CLICKGEST_TEST_SIGNING_PASS -p:AndroidSigningStorePass=env:CLICKGEST_TEST_SIGNING_PASS -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
-          mapfile -t apks < <(find "$(dirname "$NATIVE_PROJECT")/bin/Release/net10.0-android" -path '*/publish/*' -name '*-Signed.apk' -type f)
-          test "${#apks[@]}" -eq 1
-          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-          out="artifacts/native/android"
-          mkdir -p "$out"
-          cp "${apks[0]}" "$out/ClickGest-Test-Android.apk"
-          "$build_tools/apksigner" verify --verbose --print-certs "$out/ClickGest-Test-Android.apk" | tee "$out/signing-info.txt"
-          "$build_tools/aapt" dump badging "$out/ClickGest-Test-Android.apk" | grep -F "package: name='com.clickgest.mobile.qa'"
-          (cd "$out" && sha256sum ClickGest-Test-Android.apk > SHA256.txt)
-          cp docs/guias/instaladores-nativos.md "$out/"
+        shell: pwsh
+        run: ./scripts/publish-mobile.ps1 -Version $env:RELEASE_VERSION -BuildNumber ([int]$env:RELEASE_BUILD) -OutputDirectory artifacts/native/android
       - uses: actions/upload-artifact@v4
         with:
           name: ClickGest-Test-Android
