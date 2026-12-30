@@ -22,6 +22,7 @@ foreach ($file in @($name,$descriptor)) {
     $record = @($meta.files | Where-Object name -eq $file)
     if ($record.Count -ne 1 -or (Get-FileHash -LiteralPath (Join-Path $src $file)).Hash -ne $record[0].sha256) { throw "Missing or invalid checksum: $file." }
 }
+Invoke-Checked $SignTool @('verify','/pa','/tw',(Join-Path $src $name)) | Out-Null
 # Rebuild the descriptor from the verified signed package before publishing.
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "clickgest-$([guid]::NewGuid()).appinstaller"
 $base = $DownloadBaseUrl.TrimEnd('/')

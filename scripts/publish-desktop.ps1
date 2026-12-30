@@ -43,7 +43,7 @@ try {
         "-p:PackageCertificateThumbprint=$($cert.Thumbprint)",'-p:AppxBundle=Never','-p:GenerateAppxPackageOnBuild=true',
         '-p:SelfContained=true','-p:WindowsAppSDKSelfContained=true',"-p:AppxPackageDir=$stage/") + $BuildArgs
     if ($Environment -eq 'Production') {
-        $args += @("-p:AppxPackageSigningTimestampServer=$TimestampServer",'-p:AppxPackageSigningTimestampDigestAlgorithm=SHA256')
+        $args += @("-p:AppxPackageSigningTimestampServerUrl=$TimestampServer",'-p:AppxPackageSigningTimestampDigestAlgorithm=SHA256')
     }
     Invoke-Checked dotnet $args
 } finally { Pop-Location }
@@ -69,6 +69,7 @@ if ($Environment -eq 'Test') {
     (Get-FileHash -LiteralPath (Join-Path $out $name)).Hash | Set-Content (Join-Path $out 'SHA256.txt')
     $names += 'ClickGest-Test.cer'
 } else {
+    Invoke-Checked $SignTool @('verify','/pa','/tw',(Join-Path $out $name))
     $base = $DownloadBaseUrl.TrimEnd('/')
     & "$PSScriptRoot/new-windows-appinstaller.ps1" -Package (Join-Path $out $name) -PackageUrl "$base/$name" -InstallerUrl "$base/ClickGest.appinstaller" -Output (Join-Path $out 'ClickGest.appinstaller') -SignTool $SignTool
     $names += 'ClickGest.appinstaller'
