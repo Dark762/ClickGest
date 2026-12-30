@@ -707,6 +707,13 @@
                             {
                                 <span class="cg-team-muted">@SelectedExportSections.Length secciones seleccionadas</span>
                                 <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Download" Disabled="@(Locked||!ValidExportRange||SelectedExportSections.Length==0)" OnClick="ExportManagement" Class="cg-action cg-action-primary">@(exportKind=="pdf"?"Descargar PDF":exportKind=="data"?"Descargar datos Excel":"Descargar informe Excel")</MudButton>
+                                @if(exportKind=="data")
+                                {
+                                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||!ValidExportRange)" OnClick="@(()=>ExportAnalysisCsv("headers"))" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Download">CSV operaciones</MudButton>
+                                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||!ValidExportRange)" OnClick="@(()=>ExportAnalysisCsv("lines"))" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Download">CSV detalle</MudButton>
+                                    <p class="cg-team-muted">Los CSV contienen todas las operaciones o líneas del período; la selección de secciones se aplica al Excel.</p>
+                                }
+
                             }
                         </div>
                     </section>
@@ -1659,6 +1666,7 @@
         var kind=exportKind=="data"?"datos":"informe";
         return Download($"reports/export?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&format={exportKind}&sections={Uri.EscapeDataString(string.Join(",",SelectedExportSections))}",$"clickgest-{kind}-{from:yyyyMMdd}-{to:yyyyMMdd}.{ext}",ext=="pdf"?"application/pdf":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     }
+    private Task ExportAnalysisCsv(string format)=>Download($"export?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&status=all&format={format}",$"clickgest-{format}-{from:yyyyMMdd}-{to:yyyyMMdd}.csv","text/csv;charset=utf-8");
     private Task Export(string format)=>Download($"export?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&status={reportStatus}&format={format}",format=="xlsx"?"clickgest-operaciones.xlsx":$"clickgest-{format}.csv",format=="xlsx"?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"text/csv;charset=utf-8");
     private async Task Download(string path,string file,string mime)
     {
