@@ -39,6 +39,8 @@
 - [0002 — Identidad, autenticación y sesión](adr/0002-identity.md)
 - [0003 — Multi-tenancy y aislamiento](adr/0003-tenancy.md)
 - [0004 — Ejecutor de migraciones](adr/0004-migraciones.md)
+- [0005 — Consolidación incremental del dominio](adr/0005-domain-consolidation.md)
+- [0006 — Organización de Application por funcionalidad](adr/0006-application-feature-organization.md)
 
 ## Convenciones
 

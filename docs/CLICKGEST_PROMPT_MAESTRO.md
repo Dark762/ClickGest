@@ -70,7 +70,7 @@ En la revisión previa se observaron los siguientes componentes (confirma si han
 
 - `ClickGest.slnx`; proyectos Domain, Application, Infrastructure, API, Shared, AppHost, ServiceDefaults y Watchdog.
 - `App/App.Web`, `App/App.Web.Client`, `App/App.Shared` y `App/App.Mobile`, con Blazor/MudBlazor y MAUI Hybrid.
-- `ClickGest.Application/Features/Customer/Commands/CreateCustomerCommandHandler.cs`: onboarding de cliente SaaS, tenant, usuario y membresía, con validación y Unit of Work.
+- `ClickGest.Application/Features/Customers/Commands/CreateCustomerCommandHandler.cs`: onboarding de cliente SaaS, tenant, usuario y membresía, con validación y Unit of Work.
 - `ClickGest.API/Controllers/RegistrationController.cs`: registro progresivo y sesión limitada; el POST anónimo legado de Customers queda retirado.
 - `ClickGest.Domain`: entidades agrupadas por Identity, Tenancy y Audit; módulos comerciales con reglas y objetos de dominio (ADR 0005).
 - `ClickGest.Infrastructure/Scripts/Postgres/DB.SQL`: esquema relacional inicial de Management y Security, con tablas SaaS, catálogos, seguridad, ventas, stock y notificaciones.
@@ -615,3 +615,7 @@ El backlog de Fase 02 y [los límites fiscales de documentos y mostrador](fases/
 ### Fase 02 — consolidación 2.8–2.10
 
 Registro durable protegido de operaciones pendientes en Web y MAUI, con reintento explícito e idempotente tras autenticación; no equivale a edición offline integral. Migración 0033: documentos compensatorios parciales por lote y reembolso comercial registrado, saldos e informes ajustados. Véase backlog, estrategia offline y criterios de aceptación. Mantener checklist pendiente hasta pruebas de plataforma y piloto; no emitir facturas ni ejecutar pagos externos.
+
+### Organización de Application — ADR 0006
+
+`ClickGest.Application` se organiza por funcionalidad: DTOs, Commands, Queries, Interfaces, Validators y Services únicamente cuando existan archivos reales. Los namespaces históricos y contratos públicos se conservan; no se modifican los puertos transaccionales, el esquema ni la seguridad multi-tenant. Véase [ADR 0006](adr/0006-application-feature-organization.md). Esta reorganización no altera el estado funcional ni la aceptación de Fase 02.
