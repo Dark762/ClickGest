@@ -203,7 +203,7 @@
             </div>
         </div>
         <div class="cg-account-dates"><div><span class="cg-team-muted">@(row.StartedAt.HasValue ? "Inicio de sesión" : "Registro de sesión")</span><strong>@DateLabel(row.StartedAt ?? row.CreatedAt)</strong></div><div><span class="cg-team-muted">Vencimiento</span><strong>@DateLabel(row.ExpiresAt)</strong></div></div>
-        <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@busy" OnClick="@(() => Confirm(row))" Class="cg-action cg-action-danger" StartIcon="@ActionIcons.Logout">@(row.Current ? "Cerrar mi sesión" : "Cerrar sesión")</MudButton>
+        <IconAction Label="@(row.Current ? "Cerrar mi sesión" : "Cerrar sesión")" Icon="@ActionIcons.Logout" OnClick="@(() => Confirm(row))" Disabled="@busy" Tone="danger" />
     </div>;
     private async Task Load()
     {

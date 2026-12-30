@@ -52,7 +52,7 @@
                         @foreach(var item in d.Presentations.Skip(presentationOffset).Take(presentationSize))
                         {
                             <tr @key="item.Id"><td><strong>@item.Name</strong><small>@UnitLabel(item.UnitCode)</small></td><td class="cg-number">@item.BaseQuantity.ToString("0.######") @UnitLabel(d.BaseUnit)</td><td class="cg-number">@item.Price.ToString("N2") €</td><td>@(item.Barcode??"—")</td><td><span class="cg-catalog-status @(item.IsActive && d.ProductActive?"enabled":"")">@(item.IsActive?(d.ProductActive?"Activa":"Producto archivado"):"Archivada")</span></td>
-                            @if(CanManage){<td><button class="cg-catalog-secondary cg-action cg-action-secondary cg-action-compact" type="button" @onclick="() => Edit(item)" disabled="@busy"><MudIcon Icon="@ActionIcons.Edit" Size="Size.Small" /> Editar</button></td>}</tr>
+                            @if(CanManage){<td><IconAction Label="Editar presentación" Icon="@ActionIcons.Edit" OnClick="@(() => Edit(item))" Disabled="@busy" /></td>}</tr>
                         }
                     </tbody></table></div>
                     <GridPaginator Label="Paginación de presentaciones" Total="@d.Presentations.Length" Offset="@presentationOffset" PageSize="@presentationSize" Disabled="@busy" PageChanged="@(n => presentationOffset = n)" PageSizeChanged="@(n => { presentationSize = n; presentationOffset = 0; })" />

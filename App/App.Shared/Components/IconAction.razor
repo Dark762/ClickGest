@@ -1,0 +1,28 @@
+@namespace App.Shared.Components
+
+<MudTooltip Text="@Label" Placement="Placement.Top" ShowOnHover="true" ShowOnFocus="true" ShowOnClick="false">
+    @if (!string.IsNullOrEmpty(Href) && !Disabled)
+    {
+        <a class="@CssClass" href="@Href" aria-label="@Label">
+            <MudIcon Icon="@Icon" Size="Size.Small" aria-hidden="true" />
+        </a>
+    }
+    else
+    {
+        <button type="button" class="@CssClass" aria-label="@Label" aria-expanded="@(Expanded.HasValue ? (Expanded.Value ? "true" : "false") : null)" disabled="@Disabled" @onclick="OnClick">
+            <MudIcon Icon="@Icon" Size="Size.Small" aria-hidden="true" />
+        </button>
+    }
+</MudTooltip>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter] public string Tone { get; set; } = "secondary";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool? Expanded { get; set; }
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    private string CssClass => $"cg-action-icon cg-action-{Tone}";
+}

@@ -146,9 +146,9 @@
                                                     <div class="cg-team-row-actions">
                                                         @if (AssignableRoles.Any())
                                                         {
-                                                            <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Edit" Disabled="@(busy || loading)" OnClick="@(() => BeginAssign(member))" Class="cg-action cg-action-secondary cg-action-compact">Asignar roles</MudButton>
+                                                            <IconAction Label="Asignar roles" Icon="@ActionIcons.Edit" OnClick="@(() => BeginAssign(member))" Disabled="@(busy || loading)" />
                                                         }
-                                                        @if (!member.IsBillingHolder) { <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined" StartIcon="@ActionIcons.RemoveUser" Disabled="@(busy || loading)" OnClick="@(() => BeginRemove(member))" Class="cg-action cg-action-danger cg-action-compact">Revocar</MudButton> }
+                                                        @if (!member.IsBillingHolder) { <IconAction Label="Revocar acceso" Icon="@ActionIcons.RemoveUser" OnClick="@(() => BeginRemove(member))" Disabled="@(busy || loading)" Tone="danger" /> }
                                                     </div>
                                                 }
                                                 else
@@ -246,10 +246,10 @@
                                 <p>@role.Description</p>
                                 @RoleMeta(role)
                                 <div class="cg-team-actions">
-                                    <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" OnClick="@(() => ToggleRoleDetails(role.Id))" Class="cg-action cg-action-secondary cg-action-compact" StartIcon="@ActionIcons.View">@(viewRoleId == role.Id ? "Ocultar permisos" : "Ver permisos")</MudButton>
+                                    <IconAction Label="@(viewRoleId == role.Id ? "Ocultar permisos" : "Ver permisos")" Icon="@(viewRoleId == role.Id ? ActionIcons.Close : ActionIcons.View)" OnClick="@(() => ToggleRoleDetails(role.Id))" Expanded="@(viewRoleId == role.Id)" />
                                     @if (CanManageRoles && role.TemplateCode != "owner" && role.IsActive)
                                     {
-                                        <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Duplicate" Disabled="@(busy || loading || !fresh)" OnClick="@(() => BeginRole(role, false))" Class="cg-action cg-action-secondary cg-action-compact">Duplicar</MudButton>
+                                        <IconAction Label="Duplicar rol" Icon="@ActionIcons.Duplicate" OnClick="@(() => BeginRole(role, false))" Disabled="@(busy || loading || !fresh)" />
                                     }
                                 </div>
                                 @if (viewRoleId == role.Id)
@@ -415,7 +415,7 @@
                                                 <td data-label="Acciones">
                                                     @if (CanManageUsers && invitation.Status == "PENDING" && (IsOwner || roles.FirstOrDefault(r => r.Id == invitation.RoleId)?.TemplateCode != "administrator"))
                                                     {
-                                                        <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined" Disabled="@(busy || loading)" OnClick="@(() => CancelInvitation(invitation))" Class="cg-action cg-action-danger cg-action-compact" StartIcon="@ActionIcons.CancelOperation">Cancelar</MudButton>
+                                                        <IconAction Label="Cancelar invitación" Icon="@ActionIcons.CancelOperation" OnClick="@(() => CancelInvitation(invitation))" Disabled="@(busy || loading)" Tone="danger" />
                                                     }
                                                     else { <span class="cg-team-muted">—</span> }
                                                 </td>
@@ -561,10 +561,10 @@
     private void CloseCustomRoleDetails() { customRoleDetailsDialog = false; customViewRoleId = null; }
     private RenderFragment CustomRoleBadge(Role role) => @<span class="cg-team-pill @(role.IsActive ? "cg-team-pill-good" : "cg-team-pill-ended")">@(role.IsActive ? "Activo" : "Archivado")</span>;
     private RenderFragment CustomRoleActions(Role role) => @<text>
-        <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" OnClick="@(() => OpenCustomRoleDetails(role.Id))" Class="cg-action cg-action-secondary cg-action-compact" StartIcon="@ActionIcons.View">Ver permisos</MudButton>
+        <IconAction Label="Ver permisos" Icon="@ActionIcons.View" OnClick="@(() => OpenCustomRoleDetails(role.Id))" />
         @if (CanManageRoles)
         {
-            <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Edit" Disabled="@(busy || loading || !fresh)" OnClick="@(() => BeginRole(role, true))" Class="cg-action cg-action-secondary cg-action-compact">Editar</MudButton>
+            <IconAction Label="Editar rol" Icon="@ActionIcons.Edit" OnClick="@(() => BeginRole(role, true))" Disabled="@(busy || loading || !fresh)" />
         }
     </text>;
     private RenderFragment RoleMenu(Role role) => @<text>

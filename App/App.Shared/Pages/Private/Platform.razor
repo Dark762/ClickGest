@@ -198,8 +198,8 @@
                                     <td data-label="Suscripción"><div class="cg-platform-subscription-state"><ContextHelp Label="@StatusLabel(customer.StatusId)" Text="@PlanStateHelp(customer.StatusId)"><span class="cg-team-pill @StatusClass(customer.StatusId)">@StatusLabel(customer.StatusId)</span></ContextHelp><span class="cg-team-muted">@ExpiryLabel(CurrentExpiry(customer))</span></div></td>
                                     <td data-label="Acceso"><span class="cg-team-pill @(customer.IsActive ? "cg-team-pill-good" : "cg-team-pill-ended")">@(customer.IsActive ? "Activo" : "Suspendido")</span></td>
                                     <td data-label="Acciones"><div class="cg-team-row-actions">
-                                        <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Edit" Disabled="@(busy || loading || stale)" OnClick="@(() => Choose(customer))" Class="cg-action cg-action-secondary cg-action-compact">Suscripción</MudButton>
-                                        <MudButton Size="Size.Small" Color="@(customer.IsActive?Color.Error:Color.Primary)" Variant="Variant.Outlined" StartIcon="@(customer.IsActive?ActionIcons.Suspend:ActionIcons.Restore)" Disabled="@(busy || loading || stale)" OnClick="@(() => ConfirmToggle(customer))" Class="@(customer.IsActive?"cg-action cg-action-compact cg-action-danger":"cg-action cg-action-compact cg-action-secondary")">@(customer.IsActive ? "Suspender" : "Activar")</MudButton>
+                                        <IconAction Label="Gestionar suscripción" Icon="@ActionIcons.Edit" OnClick="@(() => Choose(customer))" Disabled="@(busy || loading || stale)" />
+                                        <IconAction Label="@(customer.IsActive ? "Suspender cliente" : "Activar cliente")" Icon="@(customer.IsActive?ActionIcons.Suspend:ActionIcons.Restore)" OnClick="@(() => ConfirmToggle(customer))" Disabled="@(busy || loading || stale)" Tone="@(customer.IsActive?"danger":"secondary")" />
                                     </div></td>
                                 </tr>
                             }

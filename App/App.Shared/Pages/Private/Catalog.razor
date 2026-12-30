@@ -88,7 +88,7 @@
                 <div><h2>@(tab=="products"?"Productos":"Categorías")</h2>
                     <p class="cg-catalog-muted">@(tab=="products"?"Consulta y organiza las referencias de tu empresa.":"Agrupa productos para encontrarlos fácilmente.")</p></div>
                 <div class="cg-catalog-actions">
-                    <button class="cg-catalog-secondary cg-action cg-action-secondary" type="button" @onclick="Reload" disabled="@busy"><MudIcon Icon="@ActionIcons.Refresh" Size="Size.Small" /> Actualizar</button>
+                    <IconAction Label="Actualizar catálogo" Icon="@ActionIcons.Refresh" OnClick="Reload" Disabled="@busy" />
                     @if (CanManage && data is not null)
                     {
                         @if(tab=="products") { <button class="cg-catalog-primary cg-action cg-action-primary" type="button" @onclick="NewProduct" disabled="@(busy||!CanAdd)"><MudIcon Icon="@ActionIcons.New" Size="Size.Small" /> Nuevo producto</button> }
@@ -139,7 +139,7 @@
                             @foreach(var p in listing.Products)
                             {
                                 <tr @key="p.Id"><td><strong>@p.Name</strong>@if(!string.IsNullOrWhiteSpace(p.Sku)){<small>@p.Sku</small>}</td><td>@(p.CategoryName??"Sin categoría")</td><td>@UnitLabel(p.UnitCode)</td><td class="cg-number">@p.BasePrice.ToString("N2") €</td><td class="cg-number">@(p.TaxPercentage is decimal rate?$"{rate:0.##}%":"Pendiente")</td><td><span class="cg-catalog-status @(p.IsActive?"enabled":"")">@(p.IsActive?"Activo":"Archivado")</span></td>
-                                <td><div class="cg-catalog-actions"><a class="cg-catalog-secondary cg-catalog-link cg-action cg-action-secondary cg-action-compact" href="@($"/catalog/products/{p.Id}/presentations")"><MudIcon Icon="@ActionIcons.Inventory" Size="Size.Small" /> Presentaciones</a>@if(CanManage){<button type="button" class="cg-catalog-secondary cg-action cg-action-secondary cg-action-compact" @onclick="() => EditProduct(p)" disabled="@busy"><MudIcon Icon="@ActionIcons.Edit" Size="Size.Small" /> Editar</button><button type="button" class="@(p.IsActive?"cg-catalog-secondary cg-action cg-action-warning cg-action-compact":"cg-catalog-secondary cg-action cg-action-secondary cg-action-compact")" @onclick="() => AskProduct(p)" disabled="@busy"><MudIcon Icon="@(p.IsActive?ActionIcons.Archive:ActionIcons.Restore)" Size="Size.Small" /> @(p.IsActive?"Archivar":"Reactivar")</button>}</div></td></tr>
+                                <td><div class="cg-catalog-actions"><IconAction Label="@($"Presentaciones de {p.Name}")" Icon="@ActionIcons.Inventory" Href="@($"/catalog/products/{p.Id}/presentations")" />@if(CanManage){<IconAction Label="@($"Editar producto: {p.Name}")" Icon="@ActionIcons.Edit" OnClick="@(() => EditProduct(p))" Disabled="@busy" /><IconAction Label="@(p.IsActive?$"Archivar producto: {p.Name}":$"Reactivar producto: {p.Name}")" Icon="@(p.IsActive?ActionIcons.Archive:ActionIcons.Restore)" OnClick="@(() => AskProduct(p))" Disabled="@busy" Tone="@(p.IsActive?"warning":"secondary")" />}</div></td></tr>
                             }
                         </tbody></table></div>
                     }
@@ -152,7 +152,7 @@
                         @foreach(var c in listing.Categories.Skip(categoryOffset).Take(categoryPageSize))
                         {
                             <tr @key="c.Id"><td><strong>@c.Name</strong></td><td><span class="cg-catalog-status @(c.IsActive?"enabled":"")">@(c.IsActive?"Activa":"Archivada")</span></td>
-                            @if(CanManage){<td><div class="cg-catalog-actions"><button type="button" class="cg-catalog-secondary cg-action cg-action-secondary cg-action-compact" @onclick="() => EditCategory(c)" disabled="@busy"><MudIcon Icon="@ActionIcons.Edit" Size="Size.Small" /> Editar</button><button type="button" class="@(c.IsActive?"cg-catalog-secondary cg-action cg-action-warning cg-action-compact":"cg-catalog-secondary cg-action cg-action-secondary cg-action-compact")" @onclick="() => AskCategory(c)" disabled="@busy"><MudIcon Icon="@(c.IsActive?ActionIcons.Archive:ActionIcons.Restore)" Size="Size.Small" /> @(c.IsActive?"Archivar":"Reactivar")</button></div></td>}</tr>
+                            @if(CanManage){<td><div class="cg-catalog-actions"><IconAction Label="@($"Editar categoría: {c.Name}")" Icon="@ActionIcons.Edit" OnClick="@(() => EditCategory(c))" Disabled="@busy" /><IconAction Label="@(c.IsActive?$"Archivar categoría: {c.Name}":$"Reactivar categoría: {c.Name}")" Icon="@(c.IsActive?ActionIcons.Archive:ActionIcons.Restore)" OnClick="@(() => AskCategory(c))" Disabled="@busy" Tone="@(c.IsActive?"warning":"secondary")" /></div></td>}</tr>
                         }
                     </tbody></table></div> }
                     <GridPaginator Label="Paginación de categorías" Total="@listing.Categories.Length" Offset="@categoryOffset" PageSize="@categoryPageSize" Disabled="@busy" PageChanged="GoCategoryPage" PageSizeChanged="ChangeCategoryPageSize" />
