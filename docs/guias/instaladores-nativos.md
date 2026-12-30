@@ -250,6 +250,59 @@ externos. No reutilizar claves de producción en pruebas. Los runners siguen
 creando firmas desechables. No versionar certificados privados, contraseñas ni
 binarios. No hay publicación automática ni cambios en la BD.
 
+
+### Referencia de parámetros de los scripts de compilación
+
+Desde `scripts/native/build`, PowerShell ofrece la ayuda integrada de cada script sin ejecutar la compilación:
+
+```powershell
+Get-Help .\publish-all.ps1 -Full
+Get-Help .\publish-desktop.ps1 -Examples
+Get-Help .\publish-mobile.ps1 -Parameter KeyStore
+```
+
+Los scripts `desktop` y `all` requieren Windows; `mobile` también puede ejecutarse en Linux con las herramientas Android. Los parámetros no se intercambian entre scripts: `publish-all.ps1` transmite los comunes y los de cada plataforma, pero **no admite `-OutputDirectory`**.
+
+| Parámetro | Scripts (`publish-*.ps1`) | Obligatorio | Valor por defecto | Finalidad y restricciones |
+| --- | --- | --- | --- | --- |
+| `-Version` | all, desktop, mobile | Sí | `—` | Versión comercial MAJOR.MINOR.PATCH, tres enteros de 0 a 65535 sin ceros iniciales (excepto 0); no admite 0.0.0 ni sufijos como beta. |
+| `-BuildNumber` | all, desktop, mobile | No | `1` | Número de compilación entero de 1 a 65535. Incrementarlo en cada entrega para evitar regresiones de actualización. |
+| `-Environment` | all, desktop, mobile | No | `Test` | Test genera paquetes de QA para API local; Production genera MSIX y/o AAB para distribución comercial. No publica automáticamente. |
+| `-OutputDirectory` | desktop, mobile | No | `artifacts/<Environment>/<Version>-<BuildNumber>/<desktop o mobile>` | Ruta de salida nueva (relativa a la carpeta actual o absoluta). Se rechaza cualquier ruta existente, aunque esté vacía. |
+| `-ApiUrl` | all, desktop, mobile | Solo Production | `—` | URL HTTPS absoluta de la API, no loopback; sin credenciales, consulta, fragmento, espacios, coma ni punto y coma. En Test debe omitirse. |
+| `-WebUrl` | all, desktop, mobile | Solo Production | `—` | URL HTTPS absoluta del portal web con las mismas restricciones que ApiUrl. En Test debe omitirse. |
+| `-DownloadBaseUrl` | all, desktop | Solo Production (Windows) | `—` | URL base HTTPS de descarga de Windows, con las mismas restricciones que ApiUrl. Se usa para las referencias del .appinstaller; no sube archivos. En Test no se usa. |
+| `-CertificateThumbprint` | all, desktop | Solo Production (Windows) | `Certificado QA nuevo en Test` | Huella hexadecimal de 40 caracteres de un certificado en Cert:\CurrentUser\My con clave privada vigente. El Subject debe coincidir con Publisher del manifest. En Test debe ser CN=ClickGest Test; en Production no puede ser esa identidad. |
+| `-SignTool` | all, desktop | No | `signtool.exe` | Nombre en PATH o ruta completa de SignTool del Windows SDK. En Production verifica el MSIX y participa en la generación del descriptor; en Test no se usa. |
+| `-TimestampServer` | all, desktop | No | `http://timestamp.digicert.com` | Servidor de sellado de tiempo para la firma MSIX de Production. En Test no se usa. |
+| `-KeyStore` | all, mobile | Production; opcional en Test | `Keystore temporal en Test` | Ruta del almacén de claves Android. Si se aporta, también se requieren KeyAlias, KeyPasswordFile y StorePasswordFile. Mantener fuera del repositorio y no incluir comas ni punto y coma en la ruta. |
+| `-KeyAlias` | all, mobile | Si se usa KeyStore | `clickgest-test (clave temporal QA)` | Alias de la clave de firma dentro del keystore. Usar el mismo alias y clave al probar una actualización; no reutilizar la clave de producción para QA. |
+| `-KeyPasswordFile` | all, mobile | Si se usa KeyStore | `—` | Ruta al fichero local que contiene la contraseña de la clave (no la contraseña literal). Fuera del repo, sin comas ni punto y coma; acceso restringido. |
+| `-StorePasswordFile` | all, mobile | Si se usa KeyStore | `—` | Ruta al fichero local que contiene la contraseña del almacén (no la contraseña literal). Fuera del repo, sin comas ni punto y coma; acceso restringido. |
+| `-AndroidSdk` | all, mobile | No, si está configurado | `$env:ANDROID_HOME; fallback ANDROID_SDK_ROOT` | Ruta del SDK Android instalado, con build-tools. Si no se aporta ni se resuelve por variables de entorno, falla. |
+| `-JavaSdk` | all, mobile | No, si está configurado | `$env:JAVA_HOME` | Ruta del JDK instalado (Java 21 según la guía). Debe contener keytool y jarsigner. Si no se aporta ni existe JAVA_HOME, falla. |
+
+#### Ejecución desde la propia carpeta (QA local)
+
+```powershell
+Set-Location 'D:\proyectos\ClickGest\scripts\native\build'
+# Windows y Android, en orden:
+.\publish-all.ps1 -Version '1.2.1' -BuildNumber 4
+# Alternativas individuales (no repetir si la salida ya existe):
+.\publish-desktop.ps1 -Version '1.2.2' -BuildNumber 5
+.\publish-mobile.ps1 -Version '1.2.2' -BuildNumber 5
+```
+
+La versión visible es `1.2.1` y el número de compilación es `4`; Windows forma la identidad de versión del paquete con los cuatro componentes y Android usa el número como versionCode. Incrementar ambos de forma coherente con la última entrega. El script valida los rangos, no consulta el historial de versiones. `publish-all.ps1` puede dejar la salida Windows creada si Android falla: no repetir el conjunto sobre la misma salida existente; ejecutar solo la plataforma pendiente tras revisar la salida parcial o utilizar una nueva versión/build.
+
+Rutas de salida por defecto (desde la raíz del repo):
+
+- Windows: `artifacts/Test/1.2.1-4/desktop/ClickGest-Test-win-x64.msix`.
+- Android: `artifacts/Test/1.2.1-4/mobile/ClickGest-Test-Android.apk`.
+- Producción: `artifacts/Production/<versión>-<build>/desktop/` o `mobile/`, con MSIX versionado y `.appinstaller` o AAB versionado respectivamente.
+
+Si falla la detección del SDK de .NET, ejecutar desde la raíz `dotnet --version` (debe indicar 11.0.x), `dotnet --list-sdks` y `dotnet workload list`. Si Android no encuentra sus herramientas, comprobar `$env:ANDROID_HOME` y `$env:JAVA_HOME` o pasar `-AndroidSdk` y `-JavaSdk`. No introducir contraseñas en la línea de comandos ni en la documentación; los ejemplos de firma comercial usan rutas de archivos protegidos. Para ensayar actualizaciones QA sin perder datos, conservar una clave de prueba estable independiente de producción (véase la sección anterior y la prueba de actualización al final de esta guía).
+
 Producción Windows: configurar el Publisher definitivo en el manifest del
 checkout de publicación (no cambiar el manifest QA del repositorio), instalar el
 certificado de firma confiable con clave privada en CurrentUser/My, disponer de
