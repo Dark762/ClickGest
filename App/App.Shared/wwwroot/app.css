@@ -1716,3 +1716,7 @@ button, input, select, textarea { font-family:var(--cg-font); }
         font-size:var(--cg-type-subtitle);
     }
 }
+
+/* Shared icon-only contextual actions: aligned, accessible and touch-sized. */
+.cg-action-icon.cg-action-icon[class] { display:inline-flex; align-items:center; justify-content:center; vertical-align:middle; white-space:nowrap; }
+.cg-catalog-actions,.cg-team-row-actions,.cg-doc-row-actions { gap:6px; flex-wrap:wrap; }

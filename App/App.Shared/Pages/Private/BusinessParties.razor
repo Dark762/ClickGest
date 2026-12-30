@@ -51,7 +51,7 @@
                     <div class="cg-catalog-table"><table><thead><tr><th>Nombre</th><th>Documento</th><th>Contacto</th><th>Estado</th>@if(CanManage){<th>Acciones</th>}</tr></thead><tbody>
                         @foreach(var row in d.Rows)
                         {
-                            <tr @key="row.Id"><td><strong>@row.Name</strong><small>@row.Address</small></td><td>@(row.DocumentTypeId??"") @(row.TaxId??"—")</td><td>@(row.ContactName??"")<small>@row.Email</small><small>@row.Phone</small></td><td><span class="cg-catalog-status @(row.IsActive?"enabled":"")">@(row.IsActive?"Activo":"Archivado")</span></td>@if(CanManage){<td><button type="button" class="cg-catalog-secondary cg-action cg-action-secondary cg-action-compact" disabled="@busy" @onclick="()=>Edit(row)"><MudIcon Icon="@ActionIcons.Edit" Size="Size.Small" /> Editar</button></td>}</tr>
+                            <tr @key="row.Id"><td><strong>@row.Name</strong><small>@row.Address</small></td><td>@(row.DocumentTypeId??"") @(row.TaxId??"—")</td><td>@(row.ContactName??"")<small>@row.Email</small><small>@row.Phone</small></td><td><span class="cg-catalog-status @(row.IsActive?"enabled":"")">@(row.IsActive?"Activo":"Archivado")</span></td>@if(CanManage){<td><IconAction Label="@($"Editar ficha de {row.Name}")" Icon="@ActionIcons.Edit" OnClick="@(()=>Edit(row))" Disabled="@busy" /></td>}</tr>
                         }
                     </tbody></table></div>
                     <GridPaginator Label="Paginación del directorio" Total="@d.Total" Offset="@offset" PageSize="@pageSize" Disabled="@busy" PageChanged="GoPage" PageSizeChanged="ResizePage" />
