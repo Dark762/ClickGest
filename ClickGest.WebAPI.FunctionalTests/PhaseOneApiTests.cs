@@ -1599,10 +1599,10 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
             using var products=zip.GetEntry("xl/worksheets/sheet2.xml")!.Open();
             Assert.DoesNotContain("OPS-1",XDocument.Load(products).ToString());
         }
-        using(var pdf=await owner.GetAsync(managementPath+"&format=pdf&sections=dashboard,inventory,suppliers"))
+        using(var managementPdf=await owner.GetAsync(managementPath+"&format=pdf&sections=dashboard,inventory,suppliers"))
         {
-            Assert.Equal(HttpStatusCode.OK,pdf.StatusCode);
-            Assert.Contains("DOCUMENTO COMERCIAL NO FISCAL",System.Text.Encoding.Latin1.GetString(await pdf.Content.ReadAsByteArrayAsync()));
+            Assert.Equal(HttpStatusCode.OK,managementPdf.StatusCode);
+            Assert.Contains("DOCUMENTO COMERCIAL NO FISCAL",System.Text.Encoding.Latin1.GetString(await managementPdf.Content.ReadAsByteArrayAsync()));
         }
         Assert.Equal(HttpStatusCode.BadRequest,(await owner.GetAsync(managementPath+"&format=xlsx&sections=invalid")).StatusCode);
 
