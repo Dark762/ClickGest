@@ -1,4 +1,70 @@
 #requires -Version 7.0
+<#
+.SYNOPSIS
+    Compila un paquete Android firmado de ClickGest.
+.DESCRIPTION
+    En Windows o Linux con .NET 11 y herramientas Android. Test genera un APK ARM64 con identidad QA; Production genera un AAB firmado para Play Console. Ambos generan release.json, SHA256SUMS.txt y signing-info.txt. No instala, sube a Google Play ni registra versiones en SaaS.
+    Ejecutar con PowerShell 7 y .NET 11. Los ejemplos parten de scripts/native/build.
+
+.PARAMETER Version
+    Versión comercial MAJOR.MINOR.PATCH, tres enteros de 0 a 65535 sin ceros iniciales (excepto 0); no admite 0.0.0 ni sufijos como beta.
+    Obligatorio: Sí. Valor predeterminado: —.
+
+.PARAMETER BuildNumber
+    Número de compilación entero de 1 a 65535. Incrementarlo en cada entrega para evitar regresiones de actualización.
+    Obligatorio: No. Valor predeterminado: 1.
+
+.PARAMETER Environment
+    Test genera paquetes de QA para API local; Production genera MSIX y/o AAB para distribución comercial. No publica automáticamente.
+    Obligatorio: No. Valor predeterminado: Test.
+
+.PARAMETER OutputDirectory
+    Ruta de salida nueva (relativa a la carpeta actual o absoluta). Se rechaza cualquier ruta existente, aunque esté vacía.
+    Obligatorio: No. Valor predeterminado: artifacts/<Environment>/<Version>-<BuildNumber>/<desktop|mobile>.
+
+.PARAMETER ApiUrl
+    URL HTTPS absoluta de la API, no loopback; sin credenciales, consulta, fragmento, espacios, coma ni punto y coma. En Test debe omitirse.
+    Obligatorio: Solo Production. Valor predeterminado: —.
+
+.PARAMETER WebUrl
+    URL HTTPS absoluta del portal web con las mismas restricciones que ApiUrl. En Test debe omitirse.
+    Obligatorio: Solo Production. Valor predeterminado: —.
+
+.PARAMETER KeyStore
+    Ruta del almacén de claves Android. Si se aporta, también se requieren KeyAlias, KeyPasswordFile y StorePasswordFile. Mantener fuera del repositorio y no incluir comas ni punto y coma en la ruta.
+    Obligatorio: Production; opcional en Test. Valor predeterminado: Keystore temporal en Test.
+
+.PARAMETER KeyAlias
+    Alias de la clave de firma dentro del keystore. Usar el mismo alias y clave al probar una actualización; no reutilizar la clave de producción para QA.
+    Obligatorio: Si se usa KeyStore. Valor predeterminado: clickgest-test (clave temporal QA).
+
+.PARAMETER KeyPasswordFile
+    Ruta al fichero local que contiene la contraseña de la clave (no la contraseña literal). Fuera del repo, sin comas ni punto y coma; acceso restringido.
+    Obligatorio: Si se usa KeyStore. Valor predeterminado: —.
+
+.PARAMETER StorePasswordFile
+    Ruta al fichero local que contiene la contraseña del almacén (no la contraseña literal). Fuera del repo, sin comas ni punto y coma; acceso restringido.
+    Obligatorio: Si se usa KeyStore. Valor predeterminado: —.
+
+.PARAMETER AndroidSdk
+    Ruta del SDK Android instalado, con build-tools. Si no se aporta ni se resuelve por variables de entorno, falla.
+    Obligatorio: No, si está configurado. Valor predeterminado: $env:ANDROID_HOME; fallback ANDROID_SDK_ROOT.
+
+.PARAMETER JavaSdk
+    Ruta del JDK instalado (Java 21 según la guía). Debe contener keytool y jarsigner. Si no se aporta ni existe JAVA_HOME, falla.
+    Obligatorio: No, si está configurado. Valor predeterminado: $env:JAVA_HOME.
+
+.EXAMPLE
+    .\publish-mobile.ps1 -Version '1.2.1' -BuildNumber 4
+
+.EXAMPLE
+    .\publish-mobile.ps1 -Version '1.2.2' -BuildNumber 5 -AndroidSdk 'D:\SDK\Android' -JavaSdk 'D:\SDK\jdk-21'
+
+.NOTES
+    Guía completa: docs/guias/instaladores-nativos.md.
+    No guardar claves privadas ni contraseñas en Git.
+#>
+
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Version,
