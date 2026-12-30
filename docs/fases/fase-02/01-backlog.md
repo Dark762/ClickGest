@@ -134,3 +134,5 @@ Ciclo de vida de perfiles personalizados, archivo protegido y múltiples roles p
 ### Homologación de Application (ADR 0006)
 
 Organización física por funcionalidad, con DTOs, interfaces, validaciones y servicios donde corresponda; sin carpetas vacías. Se conservan namespaces, contratos y puertos existentes. Sin cambios de lógica o migración. No altera los pendientes de offline y aceptación. Véase [ADR 0006](../../adr/0006-application-feature-organization.md).
+
+- Refinamiento de interfaz: Alertas de inventario y Venta directa/mostrador usan bloques responsivos con controles y textos de ayuda separados, estados de alertas por severidad y explicación contextual de los requisitos pendientes para registrar una venta. Sin alterar permisos, disponibilidad, validaciones, persistencia ni alcance fiscal.
