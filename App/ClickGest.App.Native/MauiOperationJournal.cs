@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using App.Shared.Services;
+using global::App.Shared.Services;
 using Microsoft.Maui.Storage;
 
-namespace App.Mobile;
+namespace ClickGest.App.Native;
 
 /// <summary>Encrypted journal in app-private storage; only the AES key is kept in
 /// native SecureStorage. A lost key or write error blocks the operation.</summary>

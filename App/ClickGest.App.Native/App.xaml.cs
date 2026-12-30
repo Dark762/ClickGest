@@ -1,8 +1,8 @@
-﻿namespace App.Mobile;
+﻿namespace ClickGest.App.Native;
 
-public partial class MobileApp : Application
+public partial class NativeApp : Application
 {
-    public MobileApp()
+    public NativeApp()
     {
         InitializeComponent();
     }

@@ -1,6 +1,6 @@
 ﻿using Foundation;
 
-namespace App.Mobile;
+namespace ClickGest.App.Native;
 
 [Register("AppDelegate")]
 public class AppDelegate : MauiUIApplicationDelegate

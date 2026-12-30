@@ -1,4 +1,4 @@
-﻿namespace App.Mobile;
+﻿namespace ClickGest.App.Native;
 
 public partial class MainPage : ContentPage
 {

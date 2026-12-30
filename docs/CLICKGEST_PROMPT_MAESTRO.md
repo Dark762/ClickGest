@@ -69,7 +69,7 @@ Conserva versiones estables y compatibles y verifica el estado de soporte/licenc
 En la revisión previa se observaron los siguientes componentes (confirma si han cambiado):
 
 - `ClickGest.slnx`; proyectos Domain, Application, Infrastructure, API, Shared, AppHost, ServiceDefaults y Watchdog.
-- `App/App.Web`, `App/App.Web.Client`, `App/App.Shared` y `App/App.Mobile`, con Blazor/MudBlazor y MAUI Hybrid.
+- `App/App.Web`, `App/App.Web.Client`, `App/App.Shared` y `App/ClickGest.App.Native`, con Blazor/MudBlazor y MAUI Hybrid.
 - `ClickGest.Application/Features/Customers/Commands/CreateCustomerCommandHandler.cs`: onboarding de cliente SaaS, tenant, usuario y membresía, con validación y Unit of Work.
 - `ClickGest.API/Controllers/RegistrationController.cs`: registro progresivo y sesión limitada; el POST anónimo legado de Customers queda retirado.
 - `ClickGest.Domain`: entidades agrupadas por Identity, Tenancy y Audit; módulos comerciales con reglas y objetos de dominio (ADR 0005).
@@ -99,7 +99,7 @@ Mantén las capas actuales y organiza funcionalidades por módulos de negocio de
 - **API:** REST, autenticación, extracción segura de contexto de tenant, políticas de autorización, middleware, rate limiting, errores y OpenAPI.
 - **Shared:** conservar componentes verdaderamente transversales; no convertirlo en un contenedor de dependencias de todas las capas. Separar responsabilidades y eliminar referencias cíclicas o acoplamientos de Domain con MVC o persistencia si los hubiera.
 - **App.Shared:** componentes Razor/MudBlazor, modelos de presentación, formularios, clientes tipados y abstracciones de interfaz dependientes de casos de uso, no del acceso directo a datos.
-- **App.Web / App.Web.Client / App.Mobile:** hosts de plataforma, autenticación y servicios adaptados al entorno. Los datos de negocio viajan a través de la API propia.
+- **App.Web / App.Web.Client / ClickGest.App.Native:** hosts de plataforma, autenticación y servicios adaptados al entorno. Los datos de negocio viajan a través de la API propia. `ClickGest.App.Native` es el único host MAUI Blazor Hybrid para Windows, macOS (MacCatalyst), Android e iOS; comparte UI con Web mediante `App.Shared`.
 - **AppHost / ServiceDefaults / Watchdog:** conservar y mejorar orquestación, telemetría, diagnóstico y configuración por entorno.
 
 ### 4.1. Límites de módulos propuestos

@@ -27,7 +27,7 @@ ClickGest.ServiceDefaults/      Telemetría, health checks y resiliencia
 ClickGest.Watchdog/             Panel de health checks
 App/App.Shared/                 Componentes Blazor/MudBlazor compartidos
 App/App.Web/                    Host web Blazor
-App/App.Mobile/                 Host MAUI Blazor Hybrid
+App/ClickGest.App.Native/       Host MAUI Blazor Hybrid (móvil y escritorio)
 scripts/                        Utilidades de desarrollo y CI
 docs/                           Especificación, fases, guías, PostgreSQL y ADRs
 ```
@@ -37,8 +37,8 @@ docs/                           Especificación, fases, guías, PostgreSQL y ADR
 - .NET SDK 10.
 - PostgreSQL 16+ (o un contenedor compatible).
 - Opcional: Seq para logs locales.
-- Opcional: workloads MAUI para compilar la app móvil (`dotnet workload install maui`).
-  La app móvil no se compila en el CI actual.
+- Opcional: workloads MAUI para compilar `ClickGest.App.Native` (`dotnet workload install maui`).
+  El host nativo no se compila en el CI actual.
 
 ## Base de datos local aislada (recomendado)
 
@@ -138,6 +138,22 @@ El AppHost publica las URLs reales en el dashboard. En el entorno local verifica
 responde en `http://localhost:5073` y la web en `http://localhost:5197` (los puertos pueden
 variar). En `Development` la API usa HTTP y expone OpenAPI/Scalar en `/docs`, health checks
 en `/health` y `/alive`.
+
+### Cliente nativo (móvil y escritorio)
+
+El único proyecto MAUI Blazor Hybrid es
+`App/ClickGest.App.Native/ClickGest.App.Native.csproj`. En Visual Studio, seleccionarlo
+como proyecto de inicio y elegir Windows Machine para escritorio Windows; en macOS,
+usar MacCatalyst. Android e iOS siguen en este mismo proyecto. El AppHost ofrece el
+recurso opcional `app-native` y la configuración `ClickGest:Maui` no cambia.
+Mantener API y PostgreSQL disponibles para operaciones conectadas.
+
+`ApplicationTitle=ClickGest` y `ApplicationId=com.clickgest.mobile` se conservan,
+así como las claves de SecureStorage y el diario local. El nombre del ejecutable/ensamblado
+cambia con el proyecto; realizar pruebas de inicio y de recuperación de sesión y diario
+en los dispositivos existentes antes de distribuir. Windows permanece sin empaquetar
+(`WindowsPackageType=None`): no se ha creado un instalador MSIX ni configurado firma o
+actualizaciones automáticas. Los TFM y las dependencias MAUI no cambian.
 
 ### Registro progresivo
 

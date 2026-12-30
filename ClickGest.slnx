@@ -11,7 +11,7 @@
     <Project Path="ClickGest.ServiceDefaults/ClickGest.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/src/Presentation/">
-    <Project Path="App/App.Mobile/App.Mobile.csproj">
+    <Project Path="App/ClickGest.App.Native/ClickGest.App.Native.csproj">
       <Deploy Solution="Debug|*" />
     </Project>
     <Project Path="App/App.Shared/App.Shared.csproj" />
