@@ -58,7 +58,7 @@ public interface IWebSessionBinding
     Task EstablishAsync(AuthSessionSnapshot state);
     void Invalidate(AuthSessionSnapshot state);
 }
-public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessionBinding? web = null, AppearancePlatform? platform = null, IJSRuntime? js = null)
+public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessionBinding? web = null, AppearancePlatform? platform = null, IJSRuntime? js = null, INativeCatalogCache? nativeCatalogCache = null)
     : AuthenticationStateProvider, IHostEnvironmentAuthenticationStateProvider
 {
     private sealed record LoginPayload(string Email, string Password, Guid? TenantId, bool CompanyAccess, string? ClientPlatform, string? ClientOs, string? ClientBrowser);
@@ -98,14 +98,15 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
     public bool HasOnboarding => !string.IsNullOrEmpty(onboardingToken);
     private bool initialized;
     public bool IsWebHost => web is not null;
+    public INativeCatalogCache? CatalogCache => web is null ? nativeCatalogCache : null;
     public bool IsPlatformSession => current?.IsPlatformSession == true;
     public bool CanManageSubscription => current?.CanManageSubscription == true;
     public bool IsBillingOnly => current?.IsBillingOnly == true;
     private sealed record AuthMe(Guid UserId,string Email,string FullName,Guid? TenantId,string? TenantName,Guid? RoleId,string? RoleName,string[] Permissions,bool IsPlatformSession,bool CanManageSubscription,bool IsBillingOnly);
     public AuthTenant? Tenant => current?.Tenant;
     public AuthUser? User => current?.User;
-    // A native, process-memory-only read window. No credentials or private data
-    // are persisted by this lease, and it never authorizes server operations.
+    // Native read lease lives only in memory. It never authorizes server operations
+    // or restores an offline identity after restart.
     public DateTimeOffset? NativeCatalogReadUntil(Guid userId,Guid tenantId)
     {
         var reply=current;
@@ -199,6 +200,7 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
             prior.IsBillingOnly != updated.IsBillingOnly || prior.Tenant?.RoleId != updated.Tenant?.RoleId ||
             prior.Tenant?.RoleName != updated.Tenant?.RoleName || prior.Tenant?.CommercialName != updated.Tenant?.CommercialName ||
             !(prior.Tenant?.Permissions ?? []).SequenceEqual(updated.Tenant?.Permissions ?? []);
+        if (changed) CatalogCache?.Clear();
         current = updated;
         if (notify && changed) NotifyAuthenticationStateChanged(Task.FromResult(State()));
         return true;
@@ -225,12 +227,14 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
     {
         if ((reply.IsPlatformSession == (reply.Tenant is not null)) || string.IsNullOrEmpty(reply.AccessToken) || string.IsNullOrEmpty(reply.RefreshToken)) throw new InvalidOperationException("Sesión no válida.");
         await store.WriteAsync(reply.RefreshToken);
+        CatalogCache?.Clear();
         onboardingToken = null; current = reply; initialized = true;
         if (notify) NotifyAuthenticationStateChanged(Task.FromResult(State()));
     }
     private async Task ClearLocked()
     {
         web?.Invalidate(state);
+        CatalogCache?.Clear();
         onboardingToken = null; current = null; initialized = true;
         try { await store.WriteAsync(null); } finally { NotifyAuthenticationStateChanged(Task.FromResult(Anonymous)); }
     }
@@ -263,6 +267,7 @@ public sealed class AuthSession(HttpClient http, ISessionStore store, IWebSessio
             {
                 if (string.IsNullOrEmpty(reply.OnboardingToken)) throw new InvalidOperationException("Sesión limitada no válida.");
                 web?.Invalidate(state);
+                CatalogCache?.Clear();
                 await store.WriteAsync(null); current = null; onboardingToken = reply.OnboardingToken; initialized = true;
                 NotifyAuthenticationStateChanged(Task.FromResult(Anonymous));
             }

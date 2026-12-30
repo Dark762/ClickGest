@@ -63,8 +63,9 @@ public static class MauiProgram
         builder.Services.AddCascadingAuthenticationState();
         builder.Services.AddScoped<ISessionStore, MauiSessionStore>();
         builder.Services.AddScoped<IOperationJournal,MauiOperationJournal>();
+        builder.Services.AddScoped(_ => new NativeCatalogCache(Path.Combine(Microsoft.Maui.Storage.FileSystem.CacheDirectory, "cg-catalog-v1.bin")));
         builder.Services.AddHttpClient("ClickGest", client => client.BaseAddress = new Uri(apiBaseUrl));
-        builder.Services.AddScoped(sp => new AuthSession(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ClickGest"), sp.GetRequiredService<ISessionStore>(), platform: sp.GetRequiredService<AppearancePlatform>()));
+        builder.Services.AddScoped(sp => new AuthSession(sp.GetRequiredService<IHttpClientFactory>().CreateClient("ClickGest"), sp.GetRequiredService<ISessionStore>(), platform: sp.GetRequiredService<AppearancePlatform>(), nativeCatalogCache: sp.GetRequiredService<NativeCatalogCache>()));
         builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<AuthSession>());
 
 #if DEBUG

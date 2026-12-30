@@ -50,7 +50,7 @@ builder.Services.AddAuthorization(options => options.AddPolicy(PlatformAccessReq
 builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, PlatformAccessHandler>();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<ISessionStore, VolatileSessionStore>();
-builder.Services.AddDataProtection();
+JournalDataProtection.Configure(builder.Services, builder.Configuration);
 builder.Services.AddScoped<IOperationJournal,WebOperationJournal>();
 builder.Services.AddSingleton<WebSessionRegistry>();
 builder.Services.AddScoped<IWebSessionBinding, WebSessionBinding>();

@@ -6,7 +6,7 @@ using Microsoft.JSInterop;
 namespace App.Web.Services;
 
 /// <summary>IndexedDB contains only authenticated ciphertext and an opaque operation identifier.
-/// The protector purpose includes user, tenant and module; no browser-side decryption key.</summary>
+/// The protector purpose includes user and tenant; modules share the journal. No browser-side decryption key.</summary>
 public sealed class WebOperationJournal(IDataProtectionProvider provider,IJSRuntime js):IOperationJournal
 {
     private IDataProtector Protector(string scope)=>provider.CreateProtector("ClickGest.OperationJournal.v1",scope);
