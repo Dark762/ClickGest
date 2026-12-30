@@ -12,12 +12,12 @@
     {
         <h2>Configura tu cuenta</h2>
         <p class="cg-subtitle">Inicia sesión con tu correo verificado para continuar.</p>
-        <MudButton Href="/login" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">Iniciar sesión</MudButton>
+        <MudButton Href="/login" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.Login">Iniciar sesión</MudButton>
     }
     else if(!loaded)
     {
         <h2>No se pudo cargar tu cuenta</h2>
-        <MudButton OnClick="Load" Color="Color.Primary" Variant="Variant.Filled">Reintentar</MudButton>
+        <MudButton OnClick="Load" Color="Color.Primary" Variant="Variant.Outlined" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Refresh">Reintentar</MudButton>
     }
     else if(!profileSaved)
     {
@@ -25,14 +25,14 @@
         <p class="cg-subtitle">Tu correo está verificado. Solo necesitamos saber cómo llamarte.</p>
         <MudTextField T="string" Value="@email" Label="Correo verificado" Variant="Variant.Outlined" ReadOnly="true" />
         <MudTextField T="string" @bind-Value="fullName" Label="Nombre y apellidos" Variant="Variant.Outlined" MaxLength="100" Class="mt-3" Required="true" Disabled="@busy" />
-        <MudButton OnClick="SaveProfile" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="cg-primary mt-5" Disabled="@(busy||string.IsNullOrWhiteSpace(fullName))">Guardar y continuar</MudButton>
+        <MudButton OnClick="SaveProfile" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="cg-action cg-action-primary cg-primary mt-5" Disabled="@(busy||string.IsNullOrWhiteSpace(fullName))" StartIcon="@ActionIcons.Save">Guardar y continuar</MudButton>
     }
     else if(!business)
     {
         <h2>Bienvenido, @fullName</h2>
         <p class="cg-subtitle">Tu cuenta está lista. Para acceder a la gestión comercial, configura tu negocio. Si te han invitado a una empresa, abre el enlace que recibiste por correo.</p>
-        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Class="cg-primary" OnClick="OpenBusiness" Disabled="@busy">Configurar mi negocio</MudButton>
-        <MudButton FullWidth="true" OnClick="@(() => profileSaved=false)" Class="mt-3">Editar mi perfil</MudButton>
+        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary" Class="cg-action cg-action-primary cg-primary" OnClick="OpenBusiness" Disabled="@busy" StartIcon="@ActionIcons.Settings">Configurar mi negocio</MudButton>
+        <MudButton FullWidth="true" OnClick="@(() => profileSaved=false)" Class="cg-action cg-action-secondary mt-3" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Edit">Editar mi perfil</MudButton>
     }
     else
     {
@@ -48,12 +48,12 @@
             </MudSelect>
             <MudTextField T="string" @bind-Value="documentNumber" Label="Número de documento / identificación fiscal" Variant="Variant.Outlined" Required="true" MaxLength="20" Class="mt-3" Disabled="@busy" />
             <MudTextField T="string" @bind-Value="legalName" Label="Razón social (si es distinta)" Variant="Variant.Outlined" MaxLength="150" Class="mt-3" Disabled="@busy" />
-            <MudButton OnClick="CreateBusiness" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Class="cg-primary mt-5" Disabled="@busy">Crear negocio</MudButton>
+            <MudButton OnClick="CreateBusiness" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Class="cg-action cg-action-primary cg-primary mt-5" Disabled="@busy" StartIcon="@ActionIcons.New">Crear negocio</MudButton>
         </MudForm>
-        <MudButton OnClick="@(() => business=false)" Disabled="@busy" FullWidth="true">Más adelante</MudButton>
+        <MudButton OnClick="@(() => business=false)" Disabled="@busy" FullWidth="true" Class="cg-action cg-action-neutral" Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Close">Más adelante</MudButton>
     }
     @if(error is not null){<MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert>}
-    @if(Session.HasOnboarding&&!loading){<MudButton FullWidth="true" OnClick="Logout" Class="mt-3" Disabled="@busy">Cerrar sesión</MudButton>}
+    @if(Session.HasOnboarding&&!loading){<MudButton FullWidth="true" OnClick="Logout" Class="cg-action cg-action-neutral mt-3" Disabled="@busy" Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Logout">Cerrar sesión</MudButton>}
 </AuthShell>
 @code {
     public sealed record Profile(string Email,string FullName);

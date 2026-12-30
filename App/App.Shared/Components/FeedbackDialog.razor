@@ -26,14 +26,14 @@
             <div class="cg-feedback-actions">
                 @if(HasAction)
                 {
-                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Busy" OnClick="Dismiss">Cerrar por ahora</MudButton>
-                    <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Busy" OnClick="InvokeAction">
+                    <MudButton Color="Color.Default" Variant="Variant.Outlined" Disabled="@Busy" OnClick="Dismiss" Class="cg-action cg-action-neutral" StartIcon="@ActionIcons.Close">Cerrar por ahora</MudButton>
+                    <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Busy" OnClick="InvokeAction" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.Refresh">
                         @if(Busy){<MudProgressCircular Indeterminate="true" Size="Size.Small" Class="mr-2" />} @ActionLabel
                     </MudButton>
                 }
                 else
                 {
-                    <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Busy" OnClick="Dismiss">Entendido</MudButton>
+                    <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@Busy" OnClick="Dismiss" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.Confirm">Entendido</MudButton>
                 }
             </div>
         }

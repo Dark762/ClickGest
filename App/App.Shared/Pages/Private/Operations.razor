@@ -26,11 +26,11 @@
         @if (pending is not null && !orderDialogOpen && feedback is null && !busy)
         {
             <MudAlert Severity="Severity.Warning" Class="mt-4">Hay una operación pendiente de confirmación. Reintenta la misma operación antes de continuar.</MudAlert>
-            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@busy" OnClick="ShowPendingFeedback">Ver operación pendiente</MudButton>
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Refresh" Disabled="@busy" OnClick="ShowPendingFeedback" Class="cg-action cg-action-primary">Ver operación pendiente</MudButton>
         }
         @if (busy && !orderDialogOpen) { <MudProgressLinear Indeterminate="true" Class="mt-4" /> }
         <div class="cg-operations-toolbar">
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy || pending is not null)" OnClick="RefreshWorkspace">Actualizar</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@ActionIcons.Refresh" Disabled="@(busy || pending is not null)" OnClick="RefreshWorkspace" Class="cg-action cg-action-secondary">Actualizar</MudButton>
         </div>
         @if (Area=="inventory")
         {
@@ -54,7 +54,7 @@
                                 <label class="cg-ops-check"><input type="checkbox" @bind="alertEmail" disabled="@(Locked||!CanAlertSettings)" /><span><strong>Resumen diario por correo</strong><small>Propietario y administradores con correo verificado y permiso de inventario. Requiere SMTP configurado.</small></span></label>
                             </div>
                             <p class="cg-team-muted">Configura el mínimo de cada producto desde Existencias → Configurar. Cero avisa cuando no hay stock disponible.</p>
-                            @if(CanAlertSettings){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" Disabled="@(Locked||alertDays<1||alertDays>365)" OnClick="SaveAlertSettings">Guardar preferencias</MudButton>}
+                            @if(CanAlertSettings){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Save" Disabled="@(Locked||alertDays<1||alertDays>365)" OnClick="SaveAlertSettings" Class="cg-action cg-action-primary">Guardar preferencias</MudButton>}
                         </div>
                     }
                     @if(alerts.Total==0){<p>No hay alertas registradas en la última consulta. Si acabas de iniciar el servicio, espera a la primera revisión.</p>}
@@ -63,7 +63,7 @@
                         <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Producto</th><th>Situación</th><th>Caducidad</th><th>Última revisión</th><th>Acción</th></tr></thead><tbody>
                         @foreach(var alert in alerts.Rows)
                         {
-                            <tr><td>@alert.ProductName</td><td><span class="cg-team-pill @(alert.Kind=="EXPIRING"?"cg-team-pill-ended":"cg-team-pill-danger")">@(alert.Kind switch {"ZERO_STOCK"=>"Sin stock disponible","LOW_STOCK"=>"Stock mínimo alcanzado","EXPIRED"=>"Lote caducado",_=>"Próximo a caducar"})</span></td><td>@(alert.Expiry?.ToString("dd/MM/yyyy")??"—")</td><td>@BusinessTime.Format(alert.LastSeen)</td><td><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Locked" OnClick="@(()=>SelectInventoryTab((alert.Kind is "ZERO_STOCK" or "LOW_STOCK")?"products":"lots"))">Consultar</MudButton></td></tr>
+                            <tr><td>@alert.ProductName</td><td><span class="cg-team-pill @(alert.Kind=="EXPIRING"?"cg-team-pill-ended":"cg-team-pill-danger")">@(alert.Kind switch {"ZERO_STOCK"=>"Sin stock disponible","LOW_STOCK"=>"Stock mínimo alcanzado","EXPIRED"=>"Lote caducado",_=>"Próximo a caducar"})</span></td><td>@(alert.Expiry?.ToString("dd/MM/yyyy")??"—")</td><td>@BusinessTime.Format(alert.LastSeen)</td><td><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Locked" OnClick="@(()=>SelectInventoryTab((alert.Kind is "ZERO_STOCK" or "LOW_STOCK")?"products":"lots"))" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.View">Consultar</MudButton></td></tr>
                         }
                         </tbody></table></div>
                         @Pagination(alertGrid,alerts.Total)
@@ -79,7 +79,7 @@
                 @if(receiptTab=="list"&&receiptPage is { } receipts)
                 {
                     <section class="cg-team-panel">
-                        <div class="cg-team-panel-head"><div><h2>Recepciones de mercancía</h2><p>@receipts.Total recepciones · los borradores no modifican existencias.</p></div><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Disabled="@Locked" OnClick="@(()=>SelectReceiptTab("new"))">Nueva recepción</MudButton></div>
+                        <div class="cg-team-panel-head"><div><h2>Recepciones de mercancía</h2><p>@receipts.Total recepciones · los borradores no modifican existencias.</p></div><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.New" Disabled="@Locked" OnClick="@(()=>SelectReceiptTab("new"))" Class="cg-action cg-action-primary">Nueva recepción</MudButton></div>
                         @GridSearch(receiptHistoryGrid,"Proveedor o referencia del albarán")
                         @if(receipts.Total==0){<div class="cg-order-empty"><MudIcon Icon="@Icons.Material.Filled.LocalShipping" Size="Size.Large" /><strong>No hay recepciones</strong><span>Las entradas anteriores al nuevo formato siguen en Movimientos.</span></div>}
                         else
@@ -88,8 +88,8 @@
                                 @foreach(var r in receipts.Rows)
                                 {
                                     <tr @key="r.Id"><td data-label="Proveedor"><strong>@(r.SupplierName??"Sin proveedor")</strong></td><td data-label="Referencia">@(r.Reference??"Sin referencia")</td><td data-label="Líneas">@r.LineCount</td><td data-label="Fecha">@BusinessTime.Format(r.ConfirmedAt??r.UpdatedAt)</td><td data-label="Estado"><span class="cg-team-pill @(r.Status=="CONFIRMED"?"cg-team-pill-good":"cg-team-pill-pending")">@(r.Status=="CONFIRMED"?"Recibida":"Borrador")</span></td><td data-label="Acciones"><div class="cg-commercial-row-actions">
-                                        <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@(r.Status=="DRAFT"?Icons.Material.Filled.Edit:Icons.Material.Filled.Visibility)" Disabled="@Locked" OnClick="@(()=>OpenReceipt(r.Id))">@(r.Status=="DRAFT"?"Continuar":"Ver recepción")</MudButton>
-                                        @if(r.Status=="DRAFT"){<MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.DeleteOutline" Disabled="@Locked" OnClick="@(()=>DeleteReceipt(r))">Eliminar</MudButton>}
+                                        <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@(r.Status=="DRAFT"?ActionIcons.Edit:ActionIcons.View)" Disabled="@Locked" OnClick="@(()=>OpenReceipt(r.Id))" Class="cg-action cg-action-secondary">@(r.Status=="DRAFT"?"Continuar":"Ver recepción")</MudButton>
+                                        @if(r.Status=="DRAFT"){<MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@ActionIcons.Delete" Disabled="@Locked" OnClick="@(()=>DeleteReceipt(r))" Class="cg-action cg-action-danger">Eliminar</MudButton>}
                                     </div></td></tr>
                                 }
                             </tbody></table></div>
@@ -126,7 +126,7 @@
                                     </div>
                                     <small role="status">@(ReceiptBaseQuantity is decimal amount?$"Equivalencia: {Q(amount)} {UnitLabel(selected.UnitCode)} en almacén.":"Revisa la cantidad y presentación.") @if(ReceiptMetadataMissing||ReceiptExpiryInvalid){<span class="cg-receipt-warning">Completa lote y caducidad obligatorios; la fecha debe ser posterior a hoy.</span>}</small>
                                 }
-                                <div class="cg-commercial-entry-actions">@if(receiptProductSelection is not null){<MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="ClearReceiptProduct">Limpiar selección</MudButton>}<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Disabled="@(Locked||!ReceiptReady||receiptLines.Count>=100)" OnClick="AddReceiptLine">Añadir a la recepción</MudButton></div>
+                                <div class="cg-commercial-entry-actions">@if(receiptProductSelection is not null){<MudButton Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Clear" Disabled="@Locked" OnClick="ClearReceiptProduct" Class="cg-action cg-action-neutral">Limpiar selección</MudButton>}<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.New" Disabled="@(Locked||!ReceiptReady||receiptLines.Count>=100)" OnClick="AddReceiptLine" Class="cg-action cg-action-primary">Añadir a la recepción</MudButton></div>
                             </section>
                             <section class="cg-order-cart cg-commercial-grid">
                                 <div class="cg-receipt-heading"><span class="cg-receipt-icon"><MudIcon Icon="@Icons.Material.Filled.ListAlt" /></span><div><h3>Detalle de mercancía</h3><small>@receiptLines.Count de 100 líneas · @(receiptLines.Select(x=>x.Line.Input.ProductId).Distinct().Count()) productos diferentes</small></div></div>
@@ -138,7 +138,7 @@
                                         @foreach(var row in Visible(FilteredReceiptLines,receiptLineGrid))
                                         {
                                             var l=row.Line;
-                                            <tr @key="row.Id"><td data-label="Producto"><strong>@l.ProductName</strong><div class="cg-team-muted">@(l.PresentationName??UnitLabel(l.UnitCode))</div></td><td class="cg-order-cart-quantity" data-label="Cantidad"><MudNumericField T="decimal" Value="@l.Input.Quantity" ValueChanged="@((decimal v)=>ChangeReceiptQuantity(row,v))" Variant="Variant.Outlined" Margin="Margin.Dense" Min="@(l.Input.PresentationId.HasValue||StockQuantity.Precision(l.UnitCode)==0?1m:0.001m)" Max="@StockQuantity.Maximum" Step="@(l.Input.PresentationId.HasValue||StockQuantity.Precision(l.UnitCode)==0?1m:0.001m)" Disabled="@Locked" /></td><td data-label="Unidad base">@Q(l.BaseQuantity) @UnitLabel(l.UnitCode)</td><td data-label="Lote"><input aria-label="@($"Lote de {l.ProductName}")" maxlength="100" value="@l.Input.LotCode" @onchange="@(e=>ChangeReceiptMetadata(row,e.Value?.ToString(),l.Input.ExpiresOn))" disabled="@Locked" /></td><td data-label="Caducidad"><input aria-label="@($"Caducidad de {l.ProductName}")" type="date" value="@(l.Input.ExpiresOn?.ToString("yyyy-MM-dd"))" min="@ReceiptEarliestExpiry" @onchange="@(e=>ChangeReceiptExpiry(row,e.Value?.ToString()))" disabled="@Locked" /></td><td data-label="Acción" class="cg-order-cart-action"><MudButton Class="cg-order-cart-remove" Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveReceiptLine(row))">Quitar</MudButton></td></tr>
+                                            <tr @key="row.Id"><td data-label="Producto"><strong>@l.ProductName</strong><div class="cg-team-muted">@(l.PresentationName??UnitLabel(l.UnitCode))</div></td><td class="cg-order-cart-quantity" data-label="Cantidad"><MudNumericField T="decimal" Value="@l.Input.Quantity" ValueChanged="@((decimal v)=>ChangeReceiptQuantity(row,v))" Variant="Variant.Outlined" Margin="Margin.Dense" Min="@(l.Input.PresentationId.HasValue||StockQuantity.Precision(l.UnitCode)==0?1m:0.001m)" Max="@StockQuantity.Maximum" Step="@(l.Input.PresentationId.HasValue||StockQuantity.Precision(l.UnitCode)==0?1m:0.001m)" Disabled="@Locked" /></td><td data-label="Unidad base">@Q(l.BaseQuantity) @UnitLabel(l.UnitCode)</td><td data-label="Lote"><input aria-label="@($"Lote de {l.ProductName}")" maxlength="100" value="@l.Input.LotCode" @onchange="@(e=>ChangeReceiptMetadata(row,e.Value?.ToString(),l.Input.ExpiresOn))" disabled="@Locked" /></td><td data-label="Caducidad"><input aria-label="@($"Caducidad de {l.ProductName}")" type="date" value="@(l.Input.ExpiresOn?.ToString("yyyy-MM-dd"))" min="@ReceiptEarliestExpiry" @onchange="@(e=>ChangeReceiptExpiry(row,e.Value?.ToString()))" disabled="@Locked" /></td><td data-label="Acción" class="cg-order-cart-action"><MudButton Class="cg-action cg-action-danger cg-action-compact cg-order-cart-remove" Color="Color.Error" Variant="Variant.Outlined" StartIcon="@ActionIcons.Delete" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveReceiptLine(row))">Quitar</MudButton></td></tr>
                                         }
                                     </tbody></table></div>
                                     @if(FilteredReceiptLines.Length==0){<small>Sin coincidencias.</small>}
@@ -146,8 +146,8 @@
                                 }
                                 <div class="cg-order-draft-status @(receiptVersion>0&&!receiptDirty?"cg-order-draft-saved":receiptDirty?"cg-order-draft-pending":"")" role="status"><MudIcon Icon="@(receiptVersion>0&&!receiptDirty?Icons.Material.Filled.CheckCircle:Icons.Material.Filled.Edit)" /><div><strong>@(receiptDirty?"Cambios pendientes de guardar":receiptVersion>0?"Borrador guardado":"Nueva recepción")</strong><small>No se incorporará mercancía al stock hasta confirmar todas las líneas.</small></div></div>
                                 <div class="cg-commercial-footer">
-                                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Save" Disabled="@(Locked||!CanSaveReceipt)" OnClick="SaveReceiptDraft">Guardar borrador y salir</MudButton>
-                                    <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||ReceiptSupplier is null||receiptLines.Count==0||receiptProductSelection is not null)" OnClick="ConfirmReceipt">Confirmar recepción</MudButton>
+                                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Save" Disabled="@(Locked||!CanSaveReceipt)" OnClick="SaveReceiptDraft" Class="cg-action cg-action-secondary">Guardar borrador y salir</MudButton>
+                                    <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Confirm" Disabled="@(Locked||ReceiptSupplier is null||receiptLines.Count==0||receiptProductSelection is not null)" OnClick="ConfirmReceipt" Class="cg-action cg-action-primary">Confirmar recepción</MudButton>
                                 </div>
                                 @if(receiptProductSelection is not null){<small>Añade o limpia el producto seleccionado antes de confirmar.</small>}
                             </section>
@@ -168,7 +168,7 @@
                             </div>
                         }
                     </DialogContent>
-                    <DialogActions><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" OnClick="CloseReceiptDetail">Cerrar</MudButton></DialogActions>
+                    <DialogActions><MudButton Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Close" OnClick="CloseReceiptDetail" Class="cg-action cg-action-neutral">Cerrar</MudButton></DialogActions>
                 </MudDialog>
             }
             @if (inventoryTab=="products" && inventory is { } stock)
@@ -222,8 +222,8 @@
                                 @if(CanManage)
                                 {
                                     <td data-label="Acciones">
-                                        <MudButton Class="cg-stock-configure" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
-                                                   StartIcon="@(settingsProduct?.Id==p.Id?Icons.Material.Filled.Close:Icons.Material.Filled.Settings)"
+                                        <MudButton Class="cg-action cg-action-secondary cg-action-compact cg-stock-configure" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
+                                                   StartIcon="@(settingsProduct?.Id==p.Id?ActionIcons.Close:ActionIcons.Settings)"
                                                    aria-expanded="@(settingsProduct?.Id==p.Id?"true":"false")"
                                                    aria-label="@(settingsProduct?.Id==p.Id?$"Cerrar configuración de {p.Name}":$"Configurar control de {p.Name}")"
                                                    Disabled="@Locked" OnClick="@(()=>EditSettings(p))">@(settingsProduct?.Id==p.Id?"Cerrar":"Configurar")</MudButton>
@@ -245,8 +245,8 @@
                                                 <label>Stock mínimo (@UnitLabel(p.UnitCode))<input type="number" min="0" max="1000000000" step="@StockQuantity.Step(p.UnitCode)" @bind="minimumAvailable" disabled="@Locked" /><small>Al llegar a este mínimo de stock disponible se genera una alerta.</small></label>
                                             </div>
                                             <div class="cg-stock-editor-actions">
-                                                <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="@(()=>settingsProduct=null)">Cancelar</MudButton>
-                                                <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" Disabled="@Locked" OnClick="SaveSettings">Guardar cambios</MudButton>
+                                                <MudButton Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Close" Disabled="@Locked" OnClick="@(()=>settingsProduct=null)" Class="cg-action cg-action-neutral">Cancelar</MudButton>
+                                                <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Save" Disabled="@Locked" OnClick="SaveSettings" Class="cg-action cg-action-primary">Guardar cambios</MudButton>
                                             </div>
                                         </div>
                                     </td>
@@ -275,7 +275,7 @@
                             <tr @key="lot.Id" class="@(editLot?.Id==lot.Id?"cg-stock-selected":null)"><td data-label="Producto">@lot.ProductName</td><td data-label="Lote">@(LotLabel(lot.LotCode))</td><td data-label="Caducidad">@DateLabel(lot.ExpiresOn)</td><td data-label="Existencia">@Q(lot.OnHand)</td><td data-label="Reservada">@Q(lot.Reserved)</td><td data-label="Disponible"><strong class="cg-stock-number">@Q(lot.Available)</strong></td><td data-label="Estado"><ContextHelp Label="@state.Label" Text="@state.Help"><span class="cg-team-pill @state.Tone">@state.Label</span></ContextHelp></td>
                             @if(CanManage)
                             {
-                                <td data-label="Acciones"><MudButton Class="cg-stock-configure" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@(editLot?.Id==lot.Id?Icons.Material.Filled.Close:Icons.Material.Filled.Settings)" Disabled="@Locked" aria-expanded="@(editLot?.Id==lot.Id?"true":"false")" aria-label="@(editLot?.Id==lot.Id?$"Cerrar gestión de {lot.ProductName}":$"Gestionar lote de {lot.ProductName}")" OnClick="@(()=>EditLot(lot))">@(editLot?.Id==lot.Id?"Cerrar":"Gestionar")</MudButton></td>
+                                <td data-label="Acciones"><MudButton Class="cg-action cg-action-secondary cg-action-compact cg-stock-configure" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@(editLot?.Id==lot.Id?ActionIcons.Close:ActionIcons.Settings)" Disabled="@Locked" aria-expanded="@(editLot?.Id==lot.Id?"true":"false")" aria-label="@(editLot?.Id==lot.Id?$"Cerrar gestión de {lot.ProductName}":$"Gestionar lote de {lot.ProductName}")" OnClick="@(()=>EditLot(lot))">@(editLot?.Id==lot.Id?"Cerrar":"Gestionar")</MudButton></td>
                             }
                             </tr>
                             @if(CanManage&&editLot is { } el&&el.Id==lot.Id)
@@ -289,7 +289,7 @@
                                                 <span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" /></span>
                                                 <div class="cg-lot-editor-title"><h3>@el.ProductName</h3><p>@LotLabel(el.LotCode) · @DateLabel(el.ExpiresOn)</p></div>
                                                 <ContextHelp Label="@state.Label" Text="@state.Help"><span class="cg-team-pill @state.Tone">@state.Label</span></ContextHelp>
-                                                <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="@(()=>editLot=null)">Cerrar gestión</MudButton>
+                                                <MudButton Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Close" Disabled="@Locked" OnClick="@(()=>editLot=null)" Class="cg-action cg-action-neutral">Cerrar gestión</MudButton>
                                             </div>
                                             <div class="cg-lot-metrics" aria-label="Cantidades actuales en unidad base">
                                                 <div><ContextHelp Label="Existencia física" Text="Cantidad física actual en el almacén, incluidas las unidades reservadas." /><strong>@Q(el.OnHand)</strong><small>Unidad base</small></div>
@@ -329,7 +329,7 @@
                                                             <div class="cg-lot-hint @(adjustmentQuantity.HasValue?"cg-lot-hint-warning":"")"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>@adjustmentPreview.Error</span></div>
                                                         }
                                                     </div>
-                                                    <div class="cg-lot-action-footer"><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.CheckCircle" FullWidth="true" Disabled="@(Locked||!adjustmentPreview.Valid||!LotManagementPreview.ValidReason(adjustReason))" OnClick="Adjust">Aplicar ajuste</MudButton></div>
+                                                    <div class="cg-lot-action-footer"><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Confirm" FullWidth="true" Disabled="@(Locked||!adjustmentPreview.Valid||!LotManagementPreview.ValidReason(adjustReason))" OnClick="Adjust" Class="cg-action cg-action-primary">Aplicar ajuste</MudButton></div>
                                                 </section>
                                                 <section class="cg-lot-action-card" aria-label="Controlar disponibilidad del lote">
                                                     <div class="cg-lot-action-title"><span class="cg-lot-action-icon cg-lot-action-lock"><MudIcon Icon="@(el.Blocked?Icons.Material.Filled.LockOpen:Icons.Material.Filled.Lock)" /></span><div><h4>@(el.Blocked?"Desbloquear lote":"Bloquear lote")</h4><p>@(el.Blocked?"Retira el bloqueo manual. Solo podrá reservarse si sigue cumpliendo los controles de producto y caducidad.":"Impide nuevas reservas de este lote por daños, sospecha de calidad u otra incidencia. No elimina mercancía ni cambia la existencia física.")</p></div></div>
@@ -349,7 +349,7 @@
                                                         else
                                                         {<span>No se puede bloquear mientras existan reservas.</span>}
                                                     </div>
-                                                    <div class="cg-lot-action-footer"><MudButton Color="@(el.Blocked?Color.Primary:Color.Warning)" Variant="Variant.Filled" StartIcon="@(el.Blocked?Icons.Material.Filled.LockOpen:Icons.Material.Filled.Lock)" FullWidth="true" Disabled="@(Locked||!canChangeBlock||!LotManagementPreview.ValidReason(blockReason))" OnClick="BlockLot">@(el.Blocked?"Desbloquear lote":"Bloquear lote")</MudButton></div>
+                                                    <div class="cg-lot-action-footer"><MudButton Color="@(el.Blocked?Color.Primary:Color.Warning)" Variant="Variant.Outlined" StartIcon="@(el.Blocked?ActionIcons.Unlock:ActionIcons.Lock)" FullWidth="true" Disabled="@(Locked||!canChangeBlock||!LotManagementPreview.ValidReason(blockReason))" OnClick="BlockLot" Class="@(el.Blocked?"cg-action cg-action-secondary":"cg-action cg-action-warning")">@(el.Blocked?"Desbloquear lote":"Bloquear lote")</MudButton></div>
                                                 </section>
                                             </div>
                                         </section>
@@ -424,7 +424,7 @@
                                     </div>
                                     @if(ReceiptProduct is not null){<div class="cg-order-price"><span>Precio por @(ReceiptPresentation?.Name??UnitLabel(ReceiptProduct.UnitCode))</span><strong>@Euros(ReceiptPresentation?.Price??ReceiptProduct.Price)</strong><small>Sin impuestos</small></div>}
                                     @if(!OrderPercentValid){<small class="cg-receipt-warning" role="status">Los porcentajes deben estar entre 0 y 100, con hasta dos decimales.</small>}
-                                    <div class="cg-commercial-entry-actions"><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Disabled="@(Locked||!OrderQuantityValid||!OrderPercentValid||draftLines.Count>=100)" OnClick="AddLine">Añadir al pedido</MudButton></div>
+                                    <div class="cg-commercial-entry-actions"><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.New" Disabled="@(Locked||!OrderQuantityValid||!OrderPercentValid||draftLines.Count>=100)" OnClick="AddLine" Class="cg-action cg-action-primary">Añadir al pedido</MudButton></div>
                                 </section>
                             </div>
                             <section class="cg-order-cart cg-commercial-grid">
@@ -435,7 +435,7 @@
                                 else
                                 {
                                     <div class="cg-receipt-field cg-commercial-search"><input type="search" aria-label="Buscar en el pedido" placeholder="Buscar producto en el pedido" value="@draftGrid.Search" @oninput="FilterOrderLines" /></div><div class="cg-team-table-wrap cg-order-cart-table-wrap"><table class="cg-team-table cg-order-cart-table cg-commercial-table"><thead><tr><th>Producto / formato</th><th>Cantidad</th><th>Precio</th><th>Dto. %</th><th>RE %</th><th>Disponibilidad</th><th>Subtotal</th><th>Acción</th></tr></thead><tbody>
-                                        @foreach(var l in Visible(FilteredDraftLines,draftGrid)){<tr @key="l.Id"><td data-label="Producto"><strong>@l.Name</strong></td><td class="cg-order-cart-quantity" data-label="Cantidad"><MudNumericField T="decimal" Value="@l.Input.Quantity" ValueChanged="@((decimal value)=>UpdateDraftQuantity(l,value))" Label="Cantidad" Variant="Variant.Outlined" Margin="Margin.Dense" Min="@(l.Input.PresentationId.HasValue||StockQuantity.Precision(l.UnitCode)==0?1m:0.001m)" Max="@StockQuantity.Maximum" Step="@(l.Input.PresentationId.HasValue||StockQuantity.Precision(l.UnitCode)==0?1m:0.001m)" Disabled="@Locked" /></td><td class="cg-order-cart-price" data-label="Precio">@Euros(l.Price)</td><td data-label="Descuento %" class="cg-commercial-percent"><MudNumericField T="decimal" Value="@l.Input.Discount" ValueChanged="@((decimal v)=>UpdateDraftPercent(l,v,false))" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0m" Max="100m" Step="0.01m" Disabled="@Locked" /></td><td data-label="RE %" class="cg-commercial-percent"><MudNumericField T="decimal" Value="@l.Input.SurchargeRate" ValueChanged="@((decimal v)=>UpdateDraftPercent(l,v,true))" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0m" Max="100m" Step="0.01m" Disabled="@Locked" /></td><td data-label="Disponibilidad">@if(draftStock.TryGetValue(l.Input.ProductId,out var available)){<span class="cg-team-pill @(available>=DraftQuantity(l.Input.ProductId)?"cg-team-pill-good":"cg-team-pill-pending")">@(available>=DraftQuantity(l.Input.ProductId)?"Disponible":$"Faltan {Q(DraftQuantity(l.Input.ProductId)-available)} {UnitLabel(l.UnitCode)}")</span>}else{<small>Sin verificar</small>}</td><td data-label="Subtotal" class="cg-order-cart-price"><strong>@Euros(LineNet(l))</strong></td><td class="cg-order-cart-action" data-label="Acción"><MudButton Class="cg-order-cart-remove" Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveDraft(l))">Quitar</MudButton></td></tr>}
+                                        @foreach(var l in Visible(FilteredDraftLines,draftGrid)){<tr @key="l.Id"><td data-label="Producto"><strong>@l.Name</strong></td><td class="cg-order-cart-quantity" data-label="Cantidad"><MudNumericField T="decimal" Value="@l.Input.Quantity" ValueChanged="@((decimal value)=>UpdateDraftQuantity(l,value))" Label="Cantidad" Variant="Variant.Outlined" Margin="Margin.Dense" Min="@(l.Input.PresentationId.HasValue||StockQuantity.Precision(l.UnitCode)==0?1m:0.001m)" Max="@StockQuantity.Maximum" Step="@(l.Input.PresentationId.HasValue||StockQuantity.Precision(l.UnitCode)==0?1m:0.001m)" Disabled="@Locked" /></td><td class="cg-order-cart-price" data-label="Precio">@Euros(l.Price)</td><td data-label="Descuento %" class="cg-commercial-percent"><MudNumericField T="decimal" Value="@l.Input.Discount" ValueChanged="@((decimal v)=>UpdateDraftPercent(l,v,false))" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0m" Max="100m" Step="0.01m" Disabled="@Locked" /></td><td data-label="RE %" class="cg-commercial-percent"><MudNumericField T="decimal" Value="@l.Input.SurchargeRate" ValueChanged="@((decimal v)=>UpdateDraftPercent(l,v,true))" Variant="Variant.Outlined" Margin="Margin.Dense" Min="0m" Max="100m" Step="0.01m" Disabled="@Locked" /></td><td data-label="Disponibilidad">@if(draftStock.TryGetValue(l.Input.ProductId,out var available)){<span class="cg-team-pill @(available>=DraftQuantity(l.Input.ProductId)?"cg-team-pill-good":"cg-team-pill-pending")">@(available>=DraftQuantity(l.Input.ProductId)?"Disponible":$"Faltan {Q(DraftQuantity(l.Input.ProductId)-available)} {UnitLabel(l.UnitCode)}")</span>}else{<small>Sin verificar</small>}</td><td data-label="Subtotal" class="cg-order-cart-price"><strong>@Euros(LineNet(l))</strong></td><td class="cg-order-cart-action" data-label="Acción"><MudButton Class="cg-action cg-action-danger cg-action-compact cg-order-cart-remove" Color="Color.Error" Variant="Variant.Outlined" StartIcon="@ActionIcons.Delete" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>RemoveDraft(l))">Quitar</MudButton></td></tr>}
                                     </tbody></table></div>
                                     @if(FilteredDraftLines.Length==0){<small>Sin coincidencias.</small>}
                                      @Pagination(draftGrid,FilteredDraftLines.Length)
@@ -449,15 +449,15 @@
                                             <small>@(DraftSavePending&&busy?"Espera a que termine el guardado.":pending is not null&&!DraftSavePending?"Comprueba el resultado de la operación antes de continuar.":draftConflict?"Guarda una copia para conservar tus cambios.":DraftSaved?"Guardado automáticamente. Puedes retomarlo aunque falte stock; no se han reservado existencias.":DraftSavePending?"Reintenta el guardado sin duplicar el borrador.":draftDirty?"No salgas sin guardar los cambios pendientes.":"Selecciona un cliente o añade un producto para empezar.")</small>
                                         </div>
                                     </div>
-                                    <div class="cg-commercial-footer"><MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Disabled="@(!CanSaveAndExitDraft)" OnClick="SaveDraftManually">@(DraftSavePending&&!busy?"Reintentar guardado y salir":"Guardar borrador y salir")</MudButton>
-                                    @if(draftConflict){<MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Locked" OnClick="SaveDraftCopy">Guardar como nuevo borrador</MudButton>}
-                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!OrderReady)" OnClick="CreateOrder">Confirmar pedido y reservar</MudButton></div>
+                                    <div class="cg-commercial-footer"><MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@ActionIcons.Save" Disabled="@(!CanSaveAndExitDraft)" OnClick="SaveDraftManually" Class="cg-action cg-action-secondary">@(DraftSavePending&&!busy?"Reintentar guardado y salir":"Guardar borrador y salir")</MudButton>
+                                    @if(draftConflict){<MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@Locked" OnClick="SaveDraftCopy" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Duplicate">Guardar como nuevo borrador</MudButton>}
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@ActionIcons.Confirm" Disabled="@(Locked||!OrderReady)" OnClick="CreateOrder" Class="cg-action cg-action-primary">Confirmar pedido y reservar</MudButton></div>
                                     @if(CanDeliver&&CanCollect)
                                     {
                                         <div class="cg-team-panel" style="margin-top:16px"><h3>Venta directa / mostrador</h3><p>Entrega y registra el cobro completo en una sola operación. No emite factura ni ticket fiscal.</p>
                                             @if(OrderClient is null){<label class="cg-ops-check"><input type="checkbox" @bind="directAnonymous" disabled="@Locked" /><span><strong>Venta a consumidor final sin identificar</strong><small>Emite el documento fiscal en tu sistema externo y registra su referencia aquí. No se crea un cliente ficticio.</small></span></label>}
                                             <div class="cg-operations-fields"><label>Medio de cobro<select @bind="directMethod" disabled="@Locked"><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label><label>@(OrderClient is null?"Referencia fiscal externa obligatoria":"Referencia de cobro (opcional)")<input maxlength="150" @bind="directReference" @bind:event="oninput" disabled="@Locked" /></label></div>
-                                            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CheckCircle" Disabled="@(Locked||!DirectReady)" OnClick="DirectSale">Registrar venta y cobro</MudButton>
+                                            <MudButton Color="Color.Success" Variant="Variant.Filled" StartIcon="@ActionIcons.Payment" Disabled="@(Locked||!DirectReady)" OnClick="DirectSale" Class="cg-action cg-action-success">Registrar venta y cobro</MudButton>
                                         </div>
                                     }
                                     <small>@(OrderClient is null?"Selecciona un cliente para reservar, o confirma una venta de mostrador.":draftLines.Count==0?"Añade al menos un producto.":"Al confirmar se reservan las cantidades del pedido.")</small>
@@ -469,11 +469,11 @@
             @if(orderTab=="drafts"&&CanCreateOrder&&savedDrafts is { } drafts)
             {
                 <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>Borradores</h2><p>@drafts.Total pedidos pendientes de confirmar. No reservan stock.</p></div><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Disabled="@Locked" OnClick="OpenNewOrder">Nuevo pedido</MudButton></div>
+                    <div class="cg-team-panel-head"><div><h2>Borradores</h2><p>@drafts.Total pedidos pendientes de confirmar. No reservan stock.</p></div><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.New" Disabled="@Locked" OnClick="OpenNewOrder" Class="cg-action cg-action-primary">Nuevo pedido</MudButton></div>
                     @if(drafts.Total==0){<div class="cg-order-empty"><MudIcon Icon="@Icons.Material.Filled.Edit" Size="Size.Large" /><strong>No hay borradores</strong><span>Los pedidos que guardes aparecerán aquí.</span></div>}
                     else{
                         <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Cliente</th><th>Líneas</th><th>Última modificación</th><th>Acciones</th></tr></thead><tbody>
-                        @foreach(var d in drafts.Rows){<tr @key="d.Id"><td data-label="Cliente">@(d.ClientName??"Sin cliente")</td><td data-label="Líneas">@d.LineCount</td><td data-label="Última modificación">@BusinessTime.Format(d.UpdatedAt)</td><td data-label="Acciones"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit" Disabled="@Locked" OnClick="@(()=>OpenDraft(d.Id))">Continuar</MudButton><MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.DeleteOutline" Disabled="@Locked" OnClick="@(()=>DeleteDraft(d))">Eliminar</MudButton></td></tr>}
+                        @foreach(var d in drafts.Rows){<tr @key="d.Id"><td data-label="Cliente">@(d.ClientName??"Sin cliente")</td><td data-label="Líneas">@d.LineCount</td><td data-label="Última modificación">@BusinessTime.Format(d.UpdatedAt)</td><td data-label="Acciones"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Next" Disabled="@Locked" OnClick="@(()=>OpenDraft(d.Id))" Class="cg-action cg-action-secondary">Continuar</MudButton><MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@ActionIcons.Delete" Disabled="@Locked" OnClick="@(()=>DeleteDraft(d))" Class="cg-action cg-action-danger">Eliminar</MudButton></td></tr>}
                         </tbody></table></div>@Pagination(savedDraftGrid,drafts.Total)
                     }
                 </section>
@@ -481,11 +481,11 @@
             @if(orderTab=="list"&&orderPage is { } orders)
             {
                 <section class="cg-team-panel">
-                    <div class="cg-team-panel-head"><div><h2>Pedidos registrados</h2><p>@orders.Total pedidos · consulta su estado y gestiona las entregas.</p></div>@if(CanCreateOrder){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Disabled="@Locked" OnClick="OpenNewOrder">Nuevo pedido</MudButton>}</div>
+                    <div class="cg-team-panel-head"><div><h2>Pedidos registrados</h2><p>@orders.Total pedidos · consulta su estado y gestiona las entregas.</p></div>@if(CanCreateOrder){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.New" Disabled="@Locked" OnClick="OpenNewOrder" Class="cg-action cg-action-primary">Nuevo pedido</MudButton>}</div>
                     @if(orders.Total==0){<div class="cg-order-empty"><MudIcon Icon="@Icons.Material.Filled.ListAlt" Size="Size.Large" /><strong>Aún no hay pedidos</strong><span>Los pedidos confirmados aparecerán aquí.</span></div>}
                     else{
                     <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Cliente</th><th><ContextHelp Label="Fecha" Text="Fecha y hora de la operación en España peninsular (Europe/Madrid)." /></th><th><ContextHelp Label="Estado" Text="Situación actual del pedido. Pulsa la información del estado para saber qué significa." /></th><th>Acción</th></tr></thead><tbody>
-                    @foreach(var o in orders.Rows){<tr @key="o.Id"><td data-label="Cliente"><strong>@o.ClientName</strong></td><td data-label="Fecha">@BusinessTime.Format(o.CreatedAt)</td><td data-label="Estado"><ContextHelp Label="@OrderLabel(o.Status)" Text="@OrderHelp(o.Status)"><span class="cg-team-pill @OrderTone(o.Status)">@OrderLabel(o.Status)</span></ContextHelp></td><td data-label="Acción"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Visibility" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>OpenOrder(o.Id))">Ver pedido</MudButton></td></tr>}
+                    @foreach(var o in orders.Rows){<tr @key="o.Id"><td data-label="Cliente"><strong>@o.ClientName</strong></td><td data-label="Fecha">@BusinessTime.Format(o.CreatedAt)</td><td data-label="Estado"><ContextHelp Label="@OrderLabel(o.Status)" Text="@OrderHelp(o.Status)"><span class="cg-team-pill @OrderTone(o.Status)">@OrderLabel(o.Status)</span></ContextHelp></td><td data-label="Acción"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.View" Size="Size.Small" Disabled="@Locked" OnClick="@(()=>OpenOrder(o.Id))" Class="cg-action cg-action-secondary cg-action-compact">Ver pedido</MudButton></td></tr>}
                     </tbody></table></div>@Pagination(orderGrid,orders.Total)}
                 </section>
             }
@@ -498,7 +498,7 @@
                     {
                         <div class="cg-team cg-operations cg-order-dialog-body">
                             <div class="cg-order-status"><div><span class="cg-team-pill @OrderTone(detail.Order.Status)">@OrderLabel(detail.Order.Status)</span><p>@OrderHelp(detail.Order.Status)</p></div><small>@detail.Lines.Length líneas</small></div>
-                            @if(pending is not null&&feedback is null&&!busy){<MudAlert Severity="Severity.Warning">Hay una operación pendiente de confirmación.</MudAlert><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Refresh" OnClick="ShowPendingFeedback">Ver operación pendiente</MudButton>}
+                            @if(pending is not null&&feedback is null&&!busy){<MudAlert Severity="Severity.Warning">Hay una operación pendiente de confirmación.</MudAlert><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Refresh" OnClick="ShowPendingFeedback" Class="cg-action cg-action-primary">Ver operación pendiente</MudButton>}
                             @if(busy){<MudProgressLinear Indeterminate="true" />}
                             @if(CanManage&&detail.Order.Status=="RESERVED"){<div class="cg-order-instruction"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /><span>Comprueba las cantidades reservadas y confirma la preparación antes de registrar la entrega.</span></div>}
                             @if(detail.Order.Status is "PREPARED" or "PARTIAL")
@@ -533,12 +533,12 @@
                     @if(order is { } detail)
                     {
                         <div class="cg-order-dialog-actions">
-                            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@Locked" OnClick="RefreshOrder">Actualizar pedido</MudButton>
+                            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Refresh" Disabled="@Locked" OnClick="RefreshOrder" Class="cg-action cg-action-secondary">Actualizar pedido</MudButton>
                             <div class="cg-order-dialog-primary">
-                                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="CloseOrder">Cerrar</MudButton>
-                                @if(CanManage&&detail.Order.Status is "RESERVED" or "PREPARED" or "PARTIAL"){<MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@(Locked||orderStale)" OnClick="CancelOrder">Cancelar lo pendiente</MudButton>}
-                                @if(CanManage&&detail.Order.Status=="RESERVED"){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Check" Disabled="@(Locked||orderStale)" OnClick="Prepare">Confirmar preparación</MudButton>}
-                                @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.LocalShipping" Disabled="@(Locked||!DeliveryReady)" OnClick="Deliver">Confirmar entrega y albarán</MudButton>}
+                                <MudButton Variant="Variant.Outlined" StartIcon="@ActionIcons.Close" Disabled="@Locked" OnClick="CloseOrder" Class="cg-action cg-action-neutral" Color="Color.Default">Cerrar</MudButton>
+                                @if(CanManage&&detail.Order.Status is "RESERVED" or "PREPARED" or "PARTIAL"){<MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@(Locked||orderStale)" OnClick="CancelOrder" Class="cg-action cg-action-danger" StartIcon="@ActionIcons.CancelOperation">Cancelar lo pendiente</MudButton>}
+                                @if(CanManage&&detail.Order.Status=="RESERVED"){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Confirm" Disabled="@(Locked||orderStale)" OnClick="Prepare" Class="cg-action cg-action-primary">Confirmar preparación</MudButton>}
+                                @if(CanDeliver&&detail.Order.Status is "PREPARED" or "PARTIAL"){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Shipping" Disabled="@(Locked||!DeliveryReady)" OnClick="Deliver" Class="cg-action cg-action-primary">Confirmar entrega y albarán</MudButton>}
                             </div>
                         </div>
                     }
@@ -558,9 +558,9 @@
                             <tr @key="d.Id"><td data-label="Documento"><strong>@Reference(d)</strong></td><td data-label="Cliente">@d.ReceiverName</td><td data-label="Fecha">@BusinessTime.Format(d.IssuedAt)</td><td data-label="Total">@Euros(d.Total)</td>
                             @if(CanViewCollections){<td data-label="Estado de cobro">@if(status is not null){<span class="cg-team-pill @CollectionTone(status.Returned,status.Pending,status.Collected)">@CollectionLabel(status.Returned,status.Pending,status.Collected)</span>@if(!status.Returned&&status.Pending>0){<small class="cg-doc-pending">@Euros(status.Pending) pendientes</small>}}else{<span>No disponible</span>}</td>}
                             <td data-label="Acciones"><div class="cg-doc-row-actions">
-                                <MudTooltip Text="Ver detalle del albarán"><MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Primary" aria-label="Ver detalle" Disabled="@Locked" OnClick="@(()=>OpenDocument(d.Id))" /></MudTooltip>
-                                <MudTooltip Text="Descargar albarán PDF"><MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Primary" aria-label="Descargar PDF" Disabled="@Locked" OnClick="@(()=>DownloadPdf(d))" /></MudTooltip>
-                                @if(CanCollect&&status is not null&&!status.Returned&&status.Pending>0){<MudTooltip Text="Registrar cobro de este albarán"><MudIconButton Icon="@Icons.Material.Filled.AccountBalanceWallet" Color="Color.Success" aria-label="Registrar cobro" Disabled="@Locked" OnClick="@(()=>OpenDocument(d.Id,true))" /></MudTooltip>}
+                                <MudTooltip Text="Ver detalle del albarán"><MudIconButton Icon="@ActionIcons.View" Color="Color.Primary" aria-label="Ver detalle" Disabled="@Locked" OnClick="@(()=>OpenDocument(d.Id))"  Class="cg-action-icon cg-action-secondary"/></MudTooltip>
+                                <MudTooltip Text="Descargar albarán PDF"><MudIconButton Icon="@ActionIcons.Download" Color="Color.Primary" aria-label="Descargar PDF" Disabled="@Locked" OnClick="@(()=>DownloadPdf(d))"  Class="cg-action-icon cg-action-secondary"/></MudTooltip>
+                                @if(CanCollect&&status is not null&&!status.Returned&&status.Pending>0){<MudTooltip Text="Registrar cobro de este albarán"><MudIconButton Icon="@ActionIcons.Payment" Color="Color.Success" aria-label="Registrar cobro" Disabled="@Locked" OnClick="@(()=>OpenDocument(d.Id,true))"  Class="cg-action-icon cg-action-success-outline"/></MudTooltip>}
                             </div></td></tr>
                         }
                     </tbody></table></div>@Pagination(documentGrid,docs.Total)
@@ -585,7 +585,7 @@
                         <ClickGestPeriodFilter Value="@dashboardPeriod" ValueChanged="ChangePeriod" Extended="true" Disabled="@Locked" />
                         @if(dashboardPeriod=="custom")
                         {
-                            <div class="cg-reports-custom"><label>Desde<input type="date" @bind="customFrom" disabled="@Locked" /></label><label>Hasta<input type="date" @bind="customTo" disabled="@Locked" /></label><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(Locked||!ValidCustom)" OnClick="ApplyCustomRange">Aplicar período</MudButton></div>
+                            <div class="cg-reports-custom"><label>Desde<input type="date" @bind="customFrom" disabled="@Locked" /></label><label>Hasta<input type="date" @bind="customTo" disabled="@Locked" /></label><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(Locked||!ValidCustom)" OnClick="ApplyCustomRange" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.Confirm">Aplicar período</MudButton></div>
                             @if(!ValidCustom){<small>Selecciona un período válido de hasta 367 días, sin fechas futuras.</small>}
                         }
                         <p class="cg-team-muted">Período consultado: @dashboardFrom.ToString("dd/MM/yyyy") – @dashboardTo.ToString("dd/MM/yyyy")</p>
@@ -624,11 +624,11 @@
                             {<label>Unidad base<select @bind="rankUnitDraft" disabled="@Locked">@foreach(var u in StockQuantity.Units){<option value="@u.Code">@u.Label</option>}</select></label>}
                             <label>Producto o referencia<input maxlength="200" @bind="rankSearchDraft" placeholder="Buscar por nombre o SKU" disabled="@Locked" /></label>
                             <label>Categoría<input maxlength="200" @bind="rankCategoryDraft" placeholder="Todas las categorías" disabled="@Locked" /></label>
-                            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Search" Disabled="@Locked" OnClick="ApplyRankFilters">Aplicar filtros</MudButton>
+                            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Search" Disabled="@Locked" OnClick="ApplyRankFilters" Class="cg-action cg-action-primary">Aplicar filtros</MudButton>
                         </div>
                         @if(rankTop is { } top)
                         {
-                            <div class="cg-reports-rank-meta"><span>@top.Rows.Length de @top.Total resultados · @(rankSort=="quantity"?UnitLabel(rankUnit):"importe neto")</span><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.List" Disabled="@(Locked||top.Total==0)" OnClick="OpenRank">Ver listado completo</MudButton></div>
+                            <div class="cg-reports-rank-meta"><span>@top.Rows.Length de @top.Total resultados · @(rankSort=="quantity"?UnitLabel(rankUnit):"importe neto")</span><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.List" Disabled="@(Locked||top.Total==0)" OnClick="OpenRank" Class="cg-action cg-action-secondary">Ver listado completo</MudButton></div>
                             <ClickGestRanking Items="@RankingEntries(top.Rows)" UnitLabel="@(rankSort=="quantity"?UnitLabel(rankUnit):null)" />
                         }
                     </section>
@@ -644,7 +644,7 @@
                                 @Pagination(rankGrid,list.Total)
                             }
                         </DialogContent>
-                        <DialogActions><MudButton Color="Color.Primary" Variant="Variant.Outlined" OnClick="CloseRank">Cerrar</MudButton></DialogActions>
+                        <DialogActions><MudButton Color="Color.Default" Variant="Variant.Outlined" OnClick="CloseRank" Class="cg-action cg-action-neutral" StartIcon="@ActionIcons.Close">Cerrar</MudButton></DialogActions>
                     </MudDialog>
                 }
                 @if(reportTab=="payments"&&paymentReport is { } cash)
@@ -657,14 +657,14 @@
                     <section class="cg-team-panel">
                         <div class="cg-team-panel-head"><div><h2>Cobros por medio de pago</h2><p>Importes registrados en el período seleccionado.</p></div><span class="cg-team-section-icon"><MudIcon Icon="@Icons.Material.Filled.CreditCard" /></span></div>
                         <ClickGestRanking Items="@(cash.Methods.Select(x=>new ClickGestRanking.Entry(PaymentLabel(x.Method),x.Amount,$"{x.Count} cobros")).ToArray())" />
-                        <MudButton Href="/operations/documents" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Description">Consultar albaranes y cobros</MudButton>
+                        <MudButton Href="/operations/documents" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.View" Class="cg-action cg-action-secondary">Consultar albaranes y cobros</MudButton>
                     </section>
                 }
                 @if(reportTab=="export"&&CanExport)
                 {
                     <section class="cg-team-panel"><div class="cg-team-panel-head"><div><h2>Exportación para asesoría</h2><p>Cabeceras y líneas comerciales conciliables; no son facturas.</p></div></div>
                     <div class="cg-operations-fields"><label>Desde<input type="date" @bind="from" disabled="@Locked" /></label><label>Hasta<input type="date" @bind="to" disabled="@Locked" /></label><label>Estado<select @bind="reportStatus" disabled="@Locked"><option value="all">Todos</option><option value="pending">Con saldo pendiente</option><option value="paid">Cobrados</option><option value="returned">Devueltos</option></select></label></div>
-                    <div class="cg-team-actions"><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Download" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("xlsx"))">Excel (2 hojas)</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("headers"))">CSV cabeceras</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("lines"))">CSV líneas</MudButton></div>
+                    <div class="cg-team-actions"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Download" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("xlsx"))" Class="cg-action cg-action-secondary">Excel (2 hojas)</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("headers"))" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Download">CSV cabeceras</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("lines"))" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Download">CSV líneas</MudButton></div>
 
                     </section>
                 }
@@ -688,7 +688,7 @@
                         {
                         <div class="cg-team cg-operations cg-order-dialog-body cg-document-dialog">
                             @if(busy){<MudProgressLinear Indeterminate="true" />}
-                            @if(pending is not null&&feedback is null&&!busy){<MudAlert Severity="Severity.Warning">Hay una operación pendiente de confirmación.</MudAlert><MudButton Color="Color.Primary" OnClick="ShowPendingFeedback">Ver operación pendiente</MudButton>}
+                            @if(pending is not null&&feedback is null&&!busy){<MudAlert Severity="Severity.Warning">Hay una operación pendiente de confirmación.</MudAlert><MudButton Color="Color.Primary" OnClick="ShowPendingFeedback" Class="cg-action cg-action-primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Refresh">Ver operación pendiente</MudButton>}
                             @if(documentMode=="complete")
                             {
                                 <div class="cg-doc-completion"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Large" /><h3>Documento comercial generado</h3><p>La operación se ha confirmado correctamente.</p></div>
@@ -699,9 +699,9 @@
                                 </div>
                                 @if(CanViewCollections&&collection is null){<MudAlert Severity="Severity.Warning">No se pudo consultar el saldo. Actualiza el documento antes de registrar un cobro.</MudAlert>}
                                 <div class="cg-doc-completion-actions">
-                                    @if(CanCollect&&collection is { Returned:false,Pending:>0 }){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.AccountBalanceWallet" Disabled="@Locked" OnClick="BeginPayment">Registrar cobro ahora</MudButton>}
-                                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Disabled="@Locked" OnClick="@(()=>DownloadPdf(doc.Document))">Descargar PDF</MudButton>
-                                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Visibility" Disabled="@Locked" OnClick="ShowDocumentDetail">Ver detalle</MudButton>
+                                    @if(CanCollect&&collection is { Returned:false,Pending:>0 }){<MudButton Color="Color.Success" Variant="Variant.Filled" StartIcon="@ActionIcons.Payment" Disabled="@Locked" OnClick="BeginPayment" Class="cg-action cg-action-success">Registrar cobro ahora</MudButton>}
+                                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Download" Disabled="@Locked" OnClick="@(()=>DownloadPdf(doc.Document))" Class="cg-action cg-action-secondary">Descargar PDF</MudButton>
+                                    <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.View" Disabled="@Locked" OnClick="ShowDocumentDetail" Class="cg-action cg-action-secondary">Ver detalle</MudButton>
                                 </div>
                             }
                             else
@@ -717,7 +717,7 @@
                     <div class="cg-doc-summary"><div><small>Fecha</small><strong>@BusinessTime.Format(doc.Document.IssuedAt)</strong></div><div><small>Base</small><strong>@Euros(doc.Document.Net)</strong></div><div><small>IVA</small><strong>@Euros(doc.Document.Tax)</strong></div><div><small>Recargo</small><strong>@Euros(doc.Document.Surcharge)</strong></div><div><small>Total</small><strong class="cg-doc-total">@Euros(doc.Document.Total)</strong></div></div>
                                     @if(CanViewCollections&&collection is { } st){<p><span class="cg-team-pill @CollectionTone(st.Returned,st.Pending,st.Collected)">@CollectionLabel(st.Returned,st.Pending,st.Collected)</span> · @Euros(st.Pending) pendientes</p>}
                                     @if(Area=="documents"&&CanDeliver&&doc.Document.OriginalId is null&&(!CanViewCollections||collection is { Returned:false,Collected:0 }))
-                                    {<MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Undo" Disabled="@Locked" OnClick="Return">Devolución completa</MudButton>}
+                                    {<MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@ActionIcons.Undo" Disabled="@Locked" OnClick="Return" Class="cg-action cg-action-danger">Devolución completa</MudButton>}
                                 }
                                 else if(documentTab=="products")
                                 {
@@ -750,13 +750,13 @@
                         </div>
                     }
                     </DialogContent>
-                    <DialogActions>@if(CanOpenDocument&&document is { } doc){<div class="cg-order-dialog-actions"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@Locked" OnClick="RefreshDocument">Actualizar</MudButton><div class="cg-order-dialog-primary">
+                    <DialogActions>@if(CanOpenDocument&&document is { } doc){<div class="cg-order-dialog-actions"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Refresh" Disabled="@Locked" OnClick="RefreshDocument" Class="cg-action cg-action-secondary">Actualizar</MudButton><div class="cg-order-dialog-primary">
                         @if(documentMode!="complete")
                         {
-                            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" Disabled="@Locked" OnClick="@(()=>DownloadPdf(doc.Document))">PDF</MudButton>
-                            @if(CanCollect&&collection is { Returned:false,Pending:>0 }){<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.AccountBalanceWallet" Disabled="@Locked" OnClick="BeginPayment">Registrar cobro</MudButton>}
+                            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Download" Disabled="@Locked" OnClick="@(()=>DownloadPdf(doc.Document))" Class="cg-action cg-action-secondary">PDF</MudButton>
+                            @if(CanCollect&&collection is { Returned:false,Pending:>0 }){<MudButton Color="Color.Success" Variant="Variant.Filled" StartIcon="@ActionIcons.Payment" Disabled="@Locked" OnClick="BeginPayment" Class="cg-action cg-action-success">Registrar cobro</MudButton>}
                         }
-                        <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Locked" OnClick="CloseDocument">@(documentMode=="complete"&&CanViewCollections&&collection is { Returned:false,Pending:>0 }?"Cobrar más tarde":"Cerrar")</MudButton>
+                        <MudButton Color="Color.Default" Variant="Variant.Outlined" Disabled="@Locked" OnClick="CloseDocument" Class="cg-action cg-action-neutral" StartIcon="@ActionIcons.Close">@(documentMode=="complete"&&CanViewCollections&&collection is { Returned:false,Pending:>0 }?"Cobrar más tarde":"Cerrar")</MudButton>
                     </div></div>}</DialogActions>
                 </MudDialog>
 <CommercialPaymentDialog Visible="@PaymentDialogVisible" Document="@(CanOpenDocument&&CanCollect?document?.Document:null)" Status="@(CanOpenDocument&&CanCollect?collection:null)" Busy="@Locked" OnConfirm="Collect" OnClose="ClosePayment" />
@@ -1122,9 +1122,9 @@
     private async Task ClearSearch(GridState grid){grid.Search="";await ApplySearch(grid);}
     private RenderFragment GridSearch(GridState grid,string placeholder)=>@<div class="cg-operations-toolbar">
         <input aria-label="@placeholder" placeholder="@placeholder" maxlength="200" @bind="grid.Search" disabled="@Locked" />
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Search" Disabled="@Locked" OnClick="@(()=>ApplySearch(grid))">Buscar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Search" Disabled="@Locked" OnClick="@(()=>ApplySearch(grid))" Class="cg-action cg-action-primary">Buscar</MudButton>
         @if(grid.Search.Length>0||grid.AppliedSearch.Length>0)
-        {<MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Close" Disabled="@Locked" OnClick="@(()=>ClearSearch(grid))">Limpiar</MudButton>}
+        {<MudButton Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Clear" Disabled="@Locked" OnClick="@(()=>ClearSearch(grid))" Class="cg-action cg-action-neutral">Limpiar</MudButton>}
     </div>;
     private async Task GoPage(GridState grid,int offset,int total)
     {

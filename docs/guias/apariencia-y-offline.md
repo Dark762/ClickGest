@@ -26,3 +26,21 @@ El requisito se adelanta como restricción de arquitectura para los módulos que
 
 ## Corte de consolidación Fase 01
 El selector compartido consulta periódicamente un endpoint público no cacheable de conectividad de la API, mostrando «Servidor no accesible» incluso cuando hay Internet pero falla el servicio. No guarda datos comerciales. En web la pantalla fallback sigue siendo pública; MAUI utiliza el host y los estilos empaquetados. La persistencia transaccional de operaciones comerciales se implementa en vertical slices de Fase 2.
+
+
+## Lenguaje visual de acciones (Fase 2)
+
+Aplicar las clases compartidas de `App.Shared/wwwroot/app.css` y los iconos semánticos de `App.Shared/Components/ActionIcons.cs` tanto en MudBlazor como en HTML nativo. Evitar estilos independientes por módulo para acciones equivalentes.
+
+| Acción | Icono | Variante |
+| --- | --- | --- |
+| Nuevo, guardar, buscar, confirmar operación habitual | Añadir, guardar, lupa, confirmar | Primaria violeta, rellena |
+| Ver, editar, configurar, duplicar, descargar, actualizar | Ojo, lápiz, engranaje, copia, descarga, recarga | Secundaria violeta, contorno |
+| Cancelar formulario, volver, cerrar modal | X, flecha atrás, X | Neutra, contorno |
+| Eliminar, quitar, revocar, cancelar operación | Papelera, retirada de usuario o cancelar | Peligro rojo, contorno; relleno para confirmación destructiva |
+| Registrar cobro o aprobar pago | Cartera, confirmación | Éxito verde |
+| Archivar, bloquear, suspender según impacto | Archivo, candado o bloqueo | Advertencia ámbar; rojo en revocación/desactivación destructiva |
+
+La clase base es `cg-action`; combinarla con `cg-action-primary`, `cg-action-secondary`, `cg-action-neutral`, `cg-action-danger`, `cg-action-danger-solid`, `cg-action-success` o `cg-action-warning`. Las acciones de tabla pueden usar `cg-action-compact`; las de solo icono requieren etiqueta accesible y usan `cg-action-icon` con variante semántica. Tamaño estándar 44 px (compacto 36 px en escritorio y 44 px táctil), borde de 10 px, texto sin mayúsculas forzadas, foco visible y estado deshabilitado legible. Conservar icono y texto para no depender solo del color.
+
+Las pestañas, paginadores, menús y selectores conservan su patrón de navegación. La cabecera interna `cg-team-hero` reduce su mínimo a 104 px, crece con texto largo y se adapta a móvil. No afecta al panel promocional de acceso. Verificar contraste, navegación por teclado, dispositivos táctiles y temas claro/oscuro. No hay migración de base de datos para este cambio.

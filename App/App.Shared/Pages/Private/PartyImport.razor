@@ -20,14 +20,14 @@
         {
             <section class="cg-catalog-panel mt-4">
                 <div class="cg-catalog-heading"><h2>Nuevas fichas</h2><div class="cg-catalog-actions">
-                    @if(templateUrl is not null){<a class="cg-catalog-primary cg-catalog-link" href="@templateUrl" download="@($"clickgest-plantilla-{Title.ToLowerInvariant()}.xlsx")"><MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Small" /> Plantilla Excel</a>}
-                    else{<button class="cg-catalog-secondary" type="button" disabled="@templateBusy" @onclick="LoadTemplate">Preparar Excel</button>}
-                    <a class="cg-catalog-secondary cg-catalog-link" href="@DataUrl(Template)" download="@($"clickgest-plantilla-{Title.ToLowerInvariant()}.csv")">Plantilla CSV</a>
+                    @if(templateUrl is not null){<a class="cg-catalog-primary cg-catalog-link cg-action cg-action-secondary" href="@templateUrl" download="@($"clickgest-plantilla-{Title.ToLowerInvariant()}.xlsx")"><MudIcon Icon="@ActionIcons.Download" Size="Size.Small" /> Plantilla Excel</a>}
+                    else{<button class="cg-catalog-secondary cg-action cg-action-secondary" type="button" disabled="@templateBusy" @onclick="LoadTemplate"><MudIcon Icon="@ActionIcons.Document" Size="Size.Small" /> Preparar Excel</button>}
+                    <a class="cg-catalog-secondary cg-catalog-link cg-action cg-action-secondary" href="@DataUrl(Template)" download="@($"clickgest-plantilla-{Title.ToLowerInvariant()}.csv")"><MudIcon Icon="@ActionIcons.Download" Size="Size.Small" /> Plantilla CSV</a>
                 </div></div>
                 <p class="cg-catalog-muted">Descarga la plantilla Excel, completa una fila por ficha y sube el mismo archivo. También se aceptan CSV separados por coma o punto y coma. Máximo 500 fichas (512 KB). Nombre y estado (Sí o No) obligatorios. Documento y contacto opcionales; selecciona el tipo de documento en el desplegable. Solo altas.</p>
                 <InputFile OnChange="ReadFile" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled="@busy" />
                 <details class="mt-2"><summary>Pegar o revisar contenido CSV (opcional)</summary><div class="cg-catalog-form"><label>Contenido CSV<textarea rows="5" @bind="csv" @bind:after="Invalidate" disabled="@busy"></textarea></label></div></details>
-                <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-cancel" @onclick="Clear" disabled="@busy">Limpiar</button><button type="button" class="cg-catalog-primary" disabled="@(busy||string.IsNullOrWhiteSpace(csv))" @onclick="Preview">Revisar archivo</button></div>
+                <div class="cg-catalog-editor-actions"><button type="button" class="cg-catalog-cancel cg-action cg-action-neutral" @onclick="Clear" disabled="@busy"><MudIcon Icon="@ActionIcons.Clear" Size="Size.Small" /> Limpiar</button><button type="button" class="cg-catalog-primary cg-action cg-action-primary" disabled="@(busy||string.IsNullOrWhiteSpace(csv))" @onclick="Preview"><MudIcon Icon="@ActionIcons.View" Size="Size.Small" /> Revisar archivo</button></div>
             </section>
             @if(preview is { } p)
             {
@@ -38,7 +38,7 @@
                         @foreach(var row in p.Rows.Skip(importOffset).Take(importSize)){<tr><td>@row.Row</td><td><strong>@row.Input?.Name</strong></td><td>@row.Input?.DocumentTypeId @row.Input?.TaxId</td><td>@row.Input?.Email</td><td>@(row.Errors.Length==0?"Válida":string.Join(" · ",row.Errors))</td></tr>}
                     </tbody></table></div>
                     <GridPaginator Label="Paginación de revisión de fichas" Total="@p.Rows.Length" Offset="@importOffset" PageSize="@importSize" Disabled="@busy" PageChanged="@(n => importOffset = n)" PageSizeChanged="@(n => { importSize = n; importOffset = 0; })" />
-                    <div class="cg-catalog-editor-actions"><button class="cg-catalog-primary" type="button" disabled="@(busy||!p.CanConfirm)" @onclick="Confirm">Confirmar alta de @p.Rows.Length fichas</button></div>
+                    <div class="cg-catalog-editor-actions"><button class="cg-catalog-primary cg-action cg-action-primary" type="button" disabled="@(busy||!p.CanConfirm)" @onclick="Confirm"><MudIcon Icon="@ActionIcons.Confirm" Size="Size.Small" /> Confirmar alta de @p.Rows.Length fichas</button></div>
                 </section>
             }
         }

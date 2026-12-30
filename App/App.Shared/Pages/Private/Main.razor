@@ -32,7 +32,7 @@ else
                         {
                             <ClickGestPeriodFilter Value="@period" ValueChanged="ChangePeriod" Disabled="@busy" />
                         }
-                        <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@busy" OnClick="Load">Actualizar</MudButton>
+                        <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Refresh" Disabled="@busy" OnClick="Load" Class="cg-action cg-action-secondary">Actualizar</MudButton>
                     </div>
                 </div>
                 @if (busy || identity!=ScopeKey)
@@ -97,7 +97,7 @@ else
         }
         else
         {
-            <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.Info" /><h2>Tu espacio de trabajo</h2><p>Consulta las aplicaciones a las que tienes acceso.</p><MudButton Href="/applications" Color="Color.Primary" Variant="Variant.Filled">Ver aplicaciones</MudButton></section>
+            <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.Info" /><h2>Tu espacio de trabajo</h2><p>Consulta las aplicaciones a las que tienes acceso.</p><MudButton Href="/applications" Color="Color.Primary" Variant="Variant.Outlined" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Apps">Ver aplicaciones</MudButton></section>
         }
         @if(CanOrders || CanInventory || WorkspaceNavigation.ShowCatalog(Session) || WorkspaceNavigation.ShowClients(Session))
         {

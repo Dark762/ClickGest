@@ -26,7 +26,7 @@
                 </div>
                 <label class="cg-payment-label" for="cg-payment-amount">Importe recibido (€)</label>
                 <input id="cg-payment-amount" type="number" step="0.01" min="0.01" max="@status.Pending.ToString(System.Globalization.CultureInfo.InvariantCulture)" value="@amountText" @oninput="e=>amountText=e.Value?.ToString()??string.Empty" disabled="@Busy" />
-                <div class="cg-payment-shortcuts"><MudButton Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Disabled="@Busy" OnClick="()=>SetAmount(status.Pending)">Importe completo</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Disabled="@(Busy||status.Pending<0.02m)" OnClick="()=>SetAmount(decimal.Round(status.Pending/2,2,MidpointRounding.ToZero))">50 % del pendiente</MudButton></div>
+                <div class="cg-payment-shortcuts"><MudButton Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Disabled="@Busy" OnClick="()=>SetAmount(status.Pending)" Class="cg-action cg-action-secondary cg-action-compact">Importe completo</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Disabled="@(Busy||status.Pending<0.02m)" OnClick="()=>SetAmount(decimal.Round(status.Pending/2,2,MidpointRounding.ToZero))" Class="cg-action cg-action-secondary cg-action-compact">50 % del pendiente</MudButton></div>
                 @if(!ValidAmount){<small class="cg-payment-error" role="status">Introduce un importe mayor que cero, con hasta dos decimales, sin superar el saldo pendiente.</small>}
                 <label class="cg-payment-label" for="cg-payment-reference">Referencia (opcional)</label>
                 <input id="cg-payment-reference" placeholder="Referencia u observaciones del cobro" maxlength="150" @bind="reference" @bind:event="oninput" disabled="@Busy" />
@@ -37,7 +37,7 @@
         </div>
     }
     </DialogContent>
-    <DialogActions>@if(Visible&&Document is not null&&Status is not null){<MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@Busy" OnClick="Close">Volver</MudButton><MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Check" Disabled="@(!CanSubmit)" OnClick="Submit">Confirmar cobro</MudButton>}</DialogActions>
+    <DialogActions>@if(Visible&&Document is not null&&Status is not null){<MudButton Color="Color.Default" Variant="Variant.Outlined" Disabled="@Busy" OnClick="Close" Class="cg-action cg-action-neutral" StartIcon="@ActionIcons.Back">Volver</MudButton><MudButton Color="Color.Success" Variant="Variant.Filled" StartIcon="@ActionIcons.Payment" Disabled="@(!CanSubmit)" OnClick="Submit" Class="cg-action cg-action-success">Confirmar cobro</MudButton>}</DialogActions>
 </MudDialog>
 
 @code {

@@ -7,7 +7,7 @@
         <h2>Revisa tu correo</h2>
         <p class="cg-subtitle">Si existe una cuenta asociada a <strong>@email</strong>, recibirás un enlace para restablecer tu contraseña.</p>
         <MudAlert Severity="Severity.Info" Class="mt-4">El enlace caduca en 30 minutos. Revisa también la carpeta de correo no deseado.</MudAlert>
-        <MudButton FullWidth="true" OnClick="ChangeEmail" Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Large" Class="cg-primary mt-4">Usar otro correo</MudButton>
+        <MudButton FullWidth="true" OnClick="ChangeEmail" Variant="Variant.Outlined" Color="Color.Default" Size="Size.Large" Class="cg-action cg-action-neutral cg-primary mt-4" StartIcon="@ActionIcons.Close">Usar otro correo</MudButton>
     }
     else
     {
@@ -15,7 +15,7 @@
         <p class="cg-subtitle">Introduce el correo de tu cuenta y te enviaremos un enlace para crear una nueva contraseña.</p>
         <MudForm @ref="form">
             <MudTextField T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" Variant="Variant.Outlined" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Email" Required="true" RequiredError="Introduce tu correo electrónico." Validation="@(new Func<string, string?>(ValidateEmail))" Disabled="@busy" />
-            <MudButton FullWidth="true" OnClick="Submit" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-primary mt-4">@(busy ? "Enviando…" : "Enviar enlace de recuperación")</MudButton>
+            <MudButton FullWidth="true" OnClick="Submit" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-action cg-action-primary cg-primary mt-4" StartIcon="@ActionIcons.Send">@(busy ? "Enviando…" : "Enviar enlace de recuperación")</MudButton>
         </MudForm>
         @if (error is not null)
         {

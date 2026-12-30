@@ -31,8 +31,8 @@
         @if (request is { } action)
         {
             <div class="cg-feedback-actions">
-                <MudButton Color="Color.Primary" Variant="Variant.Outlined" OnClick="Cancel">Cancelar</MudButton>
-                <MudButton Color="@(action.Destructive ? Color.Error : Color.Primary)" Variant="Variant.Filled" OnClick="Confirm">@action.ConfirmLabel</MudButton>
+                <MudButton Color="Color.Default" Variant="Variant.Outlined" OnClick="Cancel" Class="cg-action cg-action-neutral" StartIcon="@ActionIcons.Close">Cancelar</MudButton>
+                <MudButton Color="@(action.Destructive?Color.Error:Color.Primary)" Variant="Variant.Filled" OnClick="Confirm" Class="@(action.Destructive?"cg-action cg-action-danger-solid":"cg-action cg-action-primary")" StartIcon="@(action.Destructive?ActionIcons.Warning:ActionIcons.Confirm)">@action.ConfirmLabel</MudButton>
             </div>
         }
     </DialogActions>

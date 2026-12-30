@@ -29,7 +29,7 @@
     }
     else
     {
-        @if (offlineView is null) { <div class="cg-catalog-editor-actions mt-4"><a class="cg-catalog-secondary cg-catalog-link" href="/catalog/transfer"><MudIcon Icon="@Icons.Material.Filled.ImportExport" Size="Size.Small" /> Importar y exportar</a></div> }
+        @if (offlineView is null) { <div class="cg-catalog-editor-actions mt-4"><a class="cg-catalog-secondary cg-catalog-link cg-action cg-action-secondary" href="/catalog/transfer"><MudIcon Icon="@ActionIcons.Transfer" Size="Size.Small" /> Importar y exportar</a></div> }
         @if (error is not null) { <MudAlert Severity="Severity.Warning" Class="mt-4">@error</MudAlert> }
         @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
         @if (busy) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" /> }
@@ -64,8 +64,8 @@
                     </div>
                     <p class="cg-catalog-muted">El stock se gestionará desde inventario, no desde este formulario.</p>
                     <div class="cg-catalog-editor-actions">
-                        <button class="cg-catalog-cancel" type="button" @onclick="CloseEditor" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /> Cancelar</button>
-                        <button class="cg-catalog-primary" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" /> Guardar producto</button>
+                        <button class="cg-catalog-cancel cg-action cg-action-neutral" type="button" @onclick="CloseEditor" disabled="@busy"><MudIcon Icon="@ActionIcons.Close" Size="Size.Small" /> Cancelar</button>
+                        <button class="cg-catalog-primary cg-action cg-action-primary" type="submit" disabled="@busy"><MudIcon Icon="@ActionIcons.Save" Size="Size.Small" /> Guardar producto</button>
                     </div>
                 </form>
             </section>
@@ -77,8 +77,8 @@
                 <form @onsubmit="SaveCategory" @onsubmit:preventDefault>
                     <div class="cg-catalog-form"><label>Nombre de la categoría<input required maxlength="100" @bind="categoryName" placeholder="Ej. Bebidas" /></label></div>
                     <div class="cg-catalog-editor-actions">
-                        <button class="cg-catalog-cancel" type="button" @onclick="CloseEditor" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" /> Cancelar</button>
-                        <button class="cg-catalog-primary" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" /> Guardar categoría</button>
+                        <button class="cg-catalog-cancel cg-action cg-action-neutral" type="button" @onclick="CloseEditor" disabled="@busy"><MudIcon Icon="@ActionIcons.Close" Size="Size.Small" /> Cancelar</button>
+                        <button class="cg-catalog-primary cg-action cg-action-primary" type="submit" disabled="@busy"><MudIcon Icon="@ActionIcons.Save" Size="Size.Small" /> Guardar categoría</button>
                     </div>
                 </form>
             </section>
@@ -88,11 +88,11 @@
                 <div><h2>@(tab=="products"?"Productos":"Categorías")</h2>
                     <p class="cg-catalog-muted">@(tab=="products"?"Consulta y organiza las referencias de tu empresa.":"Agrupa productos para encontrarlos fácilmente.")</p></div>
                 <div class="cg-catalog-actions">
-                    <button class="cg-catalog-secondary" type="button" @onclick="Reload" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" /> Actualizar</button>
+                    <button class="cg-catalog-secondary cg-action cg-action-secondary" type="button" @onclick="Reload" disabled="@busy"><MudIcon Icon="@ActionIcons.Refresh" Size="Size.Small" /> Actualizar</button>
                     @if (CanManage && data is not null)
                     {
-                        @if(tab=="products") { <button class="cg-catalog-primary" type="button" @onclick="NewProduct" disabled="@(busy||!CanAdd)"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> Nuevo producto</button> }
-                        else { <button class="cg-catalog-primary" type="button" @onclick="NewCategory" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> Nueva categoría</button> }
+                        @if(tab=="products") { <button class="cg-catalog-primary cg-action cg-action-primary" type="button" @onclick="NewProduct" disabled="@(busy||!CanAdd)"><MudIcon Icon="@ActionIcons.New" Size="Size.Small" /> Nuevo producto</button> }
+                        else { <button class="cg-catalog-primary cg-action cg-action-primary" type="button" @onclick="NewCategory" disabled="@busy"><MudIcon Icon="@ActionIcons.New" Size="Size.Small" /> Nueva categoría</button> }
                     }
                 </div>
             </div>
@@ -127,7 +127,7 @@
                     <form class="cg-catalog-filters" @onsubmit="Search" @onsubmit:preventDefault>
                         <label>Buscar<input @bind="search" maxlength="200" placeholder="Nombre, SKU o código de barras" /></label>
                         <label>Estado<select @bind="state"><option value="all">Todos</option><option value="active">Activos</option><option value="archived">Archivados</option></select></label>
-                        <button class="cg-catalog-primary cg-catalog-search" type="submit" disabled="@busy"><MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" /> Buscar</button>
+                        <button class="cg-catalog-primary cg-catalog-search cg-action cg-action-primary" type="submit" disabled="@busy"><MudIcon Icon="@ActionIcons.Search" Size="Size.Small" /> Buscar</button>
                     </form>
                     @if(listing.Products.Length==0)
                     {
@@ -139,7 +139,7 @@
                             @foreach(var p in listing.Products)
                             {
                                 <tr @key="p.Id"><td><strong>@p.Name</strong>@if(!string.IsNullOrWhiteSpace(p.Sku)){<small>@p.Sku</small>}</td><td>@(p.CategoryName??"Sin categoría")</td><td>@UnitLabel(p.UnitCode)</td><td>@p.BasePrice.ToString("N2") €</td><td>@(p.TaxPercentage is decimal rate?$"{rate:0.##}%":"Pendiente")</td><td><span class="cg-catalog-status @(p.IsActive?"enabled":"")">@(p.IsActive?"Activo":"Archivado")</span></td>
-                                <td><div class="cg-catalog-actions"><a class="cg-catalog-secondary cg-catalog-link" href="@($"/catalog/products/{p.Id}/presentations")">Presentaciones</a>@if(CanManage){<button type="button" class="cg-catalog-secondary" @onclick="() => EditProduct(p)" disabled="@busy">Editar</button><button type="button" class="cg-catalog-secondary" @onclick="() => AskProduct(p)" disabled="@busy">@(p.IsActive?"Archivar":"Reactivar")</button>}</div></td></tr>
+                                <td><div class="cg-catalog-actions"><a class="cg-catalog-secondary cg-catalog-link cg-action cg-action-secondary cg-action-compact" href="@($"/catalog/products/{p.Id}/presentations")"><MudIcon Icon="@ActionIcons.Inventory" Size="Size.Small" /> Presentaciones</a>@if(CanManage){<button type="button" class="cg-catalog-secondary cg-action cg-action-secondary cg-action-compact" @onclick="() => EditProduct(p)" disabled="@busy"><MudIcon Icon="@ActionIcons.Edit" Size="Size.Small" /> Editar</button><button type="button" class="@(p.IsActive?"cg-catalog-secondary cg-action cg-action-warning cg-action-compact":"cg-catalog-secondary cg-action cg-action-secondary cg-action-compact")" @onclick="() => AskProduct(p)" disabled="@busy"><MudIcon Icon="@(p.IsActive?ActionIcons.Archive:ActionIcons.Restore)" Size="Size.Small" /> @(p.IsActive?"Archivar":"Reactivar")</button>}</div></td></tr>
                             }
                         </tbody></table></div>
                     }
@@ -152,7 +152,7 @@
                         @foreach(var c in listing.Categories.Skip(categoryOffset).Take(categoryPageSize))
                         {
                             <tr @key="c.Id"><td><strong>@c.Name</strong></td><td><span class="cg-catalog-status @(c.IsActive?"enabled":"")">@(c.IsActive?"Activa":"Archivada")</span></td>
-                            @if(CanManage){<td><div class="cg-catalog-actions"><button type="button" class="cg-catalog-secondary" @onclick="() => EditCategory(c)" disabled="@busy">Editar</button><button type="button" class="cg-catalog-secondary" @onclick="() => AskCategory(c)" disabled="@busy">@(c.IsActive?"Archivar":"Reactivar")</button></div></td>}</tr>
+                            @if(CanManage){<td><div class="cg-catalog-actions"><button type="button" class="cg-catalog-secondary cg-action cg-action-secondary cg-action-compact" @onclick="() => EditCategory(c)" disabled="@busy"><MudIcon Icon="@ActionIcons.Edit" Size="Size.Small" /> Editar</button><button type="button" class="@(c.IsActive?"cg-catalog-secondary cg-action cg-action-warning cg-action-compact":"cg-catalog-secondary cg-action cg-action-secondary cg-action-compact")" @onclick="() => AskCategory(c)" disabled="@busy"><MudIcon Icon="@(c.IsActive?ActionIcons.Archive:ActionIcons.Restore)" Size="Size.Small" /> @(c.IsActive?"Archivar":"Reactivar")</button></div></td>}</tr>
                         }
                     </tbody></table></div> }
                     <GridPaginator Label="Paginación de categorías" Total="@listing.Categories.Length" Offset="@categoryOffset" PageSize="@categoryPageSize" Disabled="@busy" PageChanged="GoCategoryPage" PageSizeChanged="ChangeCategoryPageSize" />

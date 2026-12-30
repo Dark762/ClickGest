@@ -30,7 +30,7 @@
     }
     else if (Session.IsBillingOnly)
     {
-        <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.CreditCard" /><h2>Acceso comercial restringido</h2><p>Renueva la suscripción para recuperar el acceso a tu empresa.</p>@if(WorkspaceNavigation.ShowSubscription(Session)){<MudButton Href="/settings/subscription" Variant="Variant.Filled" Color="Color.Primary">Mi suscripción</MudButton>}</section>
+        <section class="cg-workspace-empty"><MudIcon Icon="@Icons.Material.Filled.CreditCard" /><h2>Acceso comercial restringido</h2><p>Renueva la suscripción para recuperar el acceso a tu empresa.</p>@if(WorkspaceNavigation.ShowSubscription(Session)){<MudButton Href="/settings/subscription" Variant="Variant.Outlined" Color="Color.Primary" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Subscription">Mi suscripción</MudButton>}</section>
     }
     else if (Session.IsPlatformSession)
     {

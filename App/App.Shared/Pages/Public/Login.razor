@@ -19,7 +19,7 @@
             </MudSelect>
         }
         <div class="cg-forgot"><MudLink Href="/account/recovery">¿Has olvidado tu contraseña?</MudLink></div>
-        <MudButton FullWidth="true" OnClick="Submit" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-primary">@(busy ? "Accediendo…" : "Iniciar sesión")</MudButton>
+        <MudButton FullWidth="true" OnClick="Submit" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" Class="cg-action cg-action-primary cg-primary" StartIcon="@ActionIcons.Login">@(busy ? "Accediendo…" : "Iniciar sesión")</MudButton>
     </MudForm>
     @if(error is not null){<MudAlert Severity="Severity.Error" Class="mt-4">@error</MudAlert>}
     <div class="cg-register">¿Aún no tienes cuenta? <MudLink Href="/customers/create">Crear cuenta</MudLink></div>

@@ -7,12 +7,12 @@
                         @if (authState.User.Identity?.IsAuthenticated == true)
                         {
                             <MudAlert Severity="Severity.Warning">No tienes autorización para acceder a esta sección.</MudAlert>
-                            <MudButton Href="/main" Variant="Variant.Filled" Color="Color.Primary" Class="mt-4">Volver a inicio</MudButton>
+                            <MudButton Href="/main" Variant="Variant.Outlined" Color="Color.Default" Class="cg-action cg-action-neutral mt-4" StartIcon="@ActionIcons.Back">Volver a inicio</MudButton>
                         }
                         else
                         {
                             <MudAlert Severity="Severity.Warning">Inicia sesión con una cuenta autorizada.</MudAlert>
-                            <MudButton Href="/login" Variant="Variant.Filled" Color="Color.Primary" Class="mt-4">Iniciar sesión</MudButton>
+                            <MudButton Href="/login" Variant="Variant.Filled" Color="Color.Primary" Class="cg-action cg-action-primary mt-4" StartIcon="@ActionIcons.Login">Iniciar sesión</MudButton>
                         }
                     </MudContainer>
                 </NotAuthorized>

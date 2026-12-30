@@ -15,7 +15,7 @@
     @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-4">@notice</MudAlert> }
     @if (Session.IsBillingOnly)
     {
-        <section class="cg-team-panel mt-4"><h2>Renueva tu suscripción</h2><p class="cg-team-muted">Tu acceso a la empresa está restringido.</p><MudButton Href="/settings/subscription" Color="Color.Primary" Variant="Variant.Filled">Mi suscripción</MudButton></section>
+        <section class="cg-team-panel mt-4"><h2>Renueva tu suscripción</h2><p class="cg-team-muted">Tu acceso a la empresa está restringido.</p><MudButton Href="/settings/subscription" Color="Color.Primary" Variant="Variant.Outlined" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Subscription">Mi suscripción</MudButton></section>
     }
     else if (IdentityMatches)
     {
@@ -34,7 +34,7 @@
                         }
                         @if (CurrentCompany?.BillingAccountId == account.BillingAccountId && Session.CanManageSubscription)
                         {
-                            <MudButton Color="Color.Primary" Href="/settings/subscription" Size="Size.Small">Gestionar suscripción</MudButton>
+                            <MudButton Color="Color.Primary" Href="/settings/subscription" Size="Size.Small" Class="cg-action cg-action-secondary cg-action-compact" Variant="Variant.Outlined" StartIcon="@ActionIcons.Subscription">Gestionar suscripción</MudButton>
                         }
                     </section>
                 }
@@ -47,7 +47,7 @@
         <div class="cg-companies-layout @(mobileDetail?"cg-companies-mobile-detail":"") mt-4">
             <section class="cg-team-panel cg-companies-list" aria-labelledby="companies-list-heading">
                 <div class="cg-team-panel-head"><div><h2 id="companies-list-heading">Tus empresas</h2><p>@companies.Length espacios de trabajo</p></div>
-                    <MudButton Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(busy||loading)" OnClick="Load">Actualizar</MudButton>
+                    <MudButton Color="Color.Primary" StartIcon="@ActionIcons.Refresh" Disabled="@(busy||loading)" OnClick="Load" Class="cg-action cg-action-secondary" Variant="Variant.Outlined">Actualizar</MudButton>
                 </div>
                 @if (companies.Length==0 && !loading)
                 { <div class="cg-team-empty"><MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Large" /><h3>No tienes empresas disponibles</h3><p>Las empresas de las que eres miembro aparecerán aquí.</p></div> }
@@ -78,12 +78,12 @@
                 @if (Accounts.Length>0)
                 {
                     <div class="cg-companies-create">
-                        <MudButton FullWidth="true" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" Disabled="@(!CanCreate||busy||loading)" OnClick="OpenCreate">Nueva empresa</MudButton>
+                        <MudButton FullWidth="true" Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.New" Disabled="@(!CanCreate||busy||loading)" OnClick="OpenCreate" Class="cg-action cg-action-primary">Nueva empresa</MudButton>
                         @if (!CanCreate && fresh)
                         {
                             <p class="cg-team-muted">@CreateHint</p>
                             @if (CurrentCompany?.BillingAccountId is not null && Session.CanManageSubscription)
-                            { <MudButton Href="/settings/subscription" Size="Size.Small" Color="Color.Primary">Consultar plan</MudButton> }
+                            { <MudButton Href="/settings/subscription" Size="Size.Small" Color="Color.Primary" Class="cg-action cg-action-secondary cg-action-compact" Variant="Variant.Outlined" StartIcon="@ActionIcons.View">Consultar plan</MudButton> }
                         }
                     </div>
                 }
@@ -98,7 +98,7 @@
                         @if (company.Id==originalTenant)
                         { <span class="cg-team-pill cg-team-pill-good">Empresa actual</span> }
                         else
-                        { <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Login" Disabled="@(!fresh||!company.Available||busy||loading)" OnClick="OpenSwitch">Acceder a empresa</MudButton> }
+                        { <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Login" Disabled="@(!fresh||!company.Available||busy||loading)" OnClick="OpenSwitch" Class="cg-action cg-action-primary">Acceder a empresa</MudButton> }
                     </div>
                     <div class="cg-team-tabs cg-companies-tabs" role="group" aria-label="Información de la empresa">
                         <button type="button" class="@TabClass("general")" aria-pressed="@(tab=="general"?"true":"false")" @onclick='()=>SetTab("general")'><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /> General</button>
@@ -110,7 +110,7 @@
                     {
                         <div class="cg-companies-detail-body">
                             <div class="cg-team-panel-head"><h3>Información general</h3>
-                                @if (CanEditSelected) { <MudButton Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" Disabled="@(!fresh||busy)" OnClick="OpenEdit">Editar datos</MudButton> }
+                                @if (CanEditSelected) { <MudButton Color="Color.Primary" StartIcon="@ActionIcons.Edit" Disabled="@(!fresh||busy)" OnClick="OpenEdit" Class="cg-action cg-action-secondary" Variant="Variant.Outlined">Editar datos</MudButton> }
                             </div>
                             <dl class="cg-companies-fields">
                                 <div><dt>Nombre comercial</dt><dd>@company.Name</dd></div>
@@ -130,7 +130,7 @@
                             { <MudAlert Severity="Severity.Warning">Actualiza el listado para consultar los datos fiscales.</MudAlert> }
                             else if (details is { } info)
                             {
-                                <div class="cg-team-panel-head"><h3>Información fiscal</h3><MudButton Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" Disabled="@(!CanEditSelected||busy)" OnClick="OpenEdit">Editar datos</MudButton></div>
+                                <div class="cg-team-panel-head"><h3>Información fiscal</h3><MudButton Color="Color.Primary" StartIcon="@ActionIcons.Edit" Disabled="@(!CanEditSelected||busy)" OnClick="OpenEdit" Class="cg-action cg-action-secondary" Variant="Variant.Outlined">Editar datos</MudButton></div>
                                 <dl class="cg-companies-fields">
                                     <div><dt>Razón social</dt><dd>@Show(info.LegalName)</dd></div>
                                     <div><dt>Tipo de documento</dt><dd>@Show(info.DocumentTypeId)</dd></div>
@@ -154,7 +154,7 @@
                                 else{<p>Sin logo personalizado.</p>}
                                 <label>Seleccionar imagen JPEG (hasta 512 KB, 1200 × 1200 px)</label>
                                 <InputFile OnChange="ChooseLogo" accept="image/jpeg" disabled="@busy" />
-                                <div class="cg-team-actions mt-3"><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||!logoDirty)" OnClick="@(()=>SaveLogo(false))">Guardar logo</MudButton><MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@(busy||logoBytes is null)" OnClick="@(()=>SaveLogo(true))">Quitar logo</MudButton></div>
+                                <div class="cg-team-actions mt-3"><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||!logoDirty)" OnClick="@(()=>SaveLogo(false))" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.Save">Guardar logo</MudButton><MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@(busy||logoBytes is null)" OnClick="@(()=>SaveLogo(true))" Class="cg-action cg-action-danger" StartIcon="@ActionIcons.Delete">Quitar logo</MudButton></div>
                             }
                         </div>
                     }
@@ -181,7 +181,7 @@
         <p class="cg-team-muted">Confirma tu contraseña para cambiar de espacio de trabajo.</p>
         <MudTextField T="string" @bind-Value="password" Label="Contraseña" InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-3" Immediate="true" Disabled="@busy" />
     </DialogContent>
-    <DialogActions><MudButton Disabled="@busy" OnClick="CloseDialogs">Cancelar</MudButton><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||!fresh||string.IsNullOrWhiteSpace(password))" OnClick="Switch">Acceder</MudButton></DialogActions>
+    <DialogActions><MudButton Disabled="@busy" OnClick="CloseDialogs" Class="cg-action cg-action-neutral" Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Close">Cancelar</MudButton><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||!fresh||string.IsNullOrWhiteSpace(password))" OnClick="Switch" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.Login">Acceder</MudButton></DialogActions>
 </MudDialog>
 <MudDialog @bind-Visible="editOpen" Options="@ModalOptions">
     <TitleContent><MudText Typo="Typo.h6">Editar empresa</MudText></TitleContent>
@@ -193,7 +193,7 @@
         <MudTextField T="string" @bind-Value="editAddress" Label="Dirección" MaxLength="255" Variant="Variant.Outlined" Class="mt-3" Disabled="@busy" />
         <MudTextField T="string" @bind-Value="editPostalCode" Label="Código postal" MaxLength="10" Variant="Variant.Outlined" Class="mt-3" Disabled="@busy" />
     </DialogContent>
-    <DialogActions><MudButton Disabled="@busy" OnClick="CloseDialogs">Cancelar</MudButton><MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy||!CanEditSelected||!fresh||string.IsNullOrWhiteSpace(editName))" OnClick="SaveCompany">Guardar cambios</MudButton></DialogActions>
+    <DialogActions><MudButton Disabled="@busy" OnClick="CloseDialogs" Class="cg-action cg-action-neutral" Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Close">Cancelar</MudButton><MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy||!CanEditSelected||!fresh||string.IsNullOrWhiteSpace(editName))" OnClick="SaveCompany" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.Save">Guardar cambios</MudButton></DialogActions>
 </MudDialog>
 <MudDialog @bind-Visible="createOpen" Options="@ModalOptions">
     <TitleContent><MudText Typo="Typo.h6">Nueva empresa</MudText></TitleContent>
@@ -212,7 +212,7 @@
         <MudTextField T="string" @bind-Value="documentNumber" Label="Identificación fiscal" MaxLength="20" Variant="Variant.Outlined" Class="mt-3" Immediate="true" Disabled="@busy" />
         <MudTextField T="string" @bind-Value="legalName" Label="Razón social (opcional)" MaxLength="150" Variant="Variant.Outlined" Class="mt-3" Disabled="@busy" />
     </DialogContent>
-    <DialogActions><MudButton Disabled="@busy" OnClick="CloseDialogs">Cancelar</MudButton><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||!CanCreate||!ValidCreation)" OnClick="Create">Crear empresa</MudButton></DialogActions>
+    <DialogActions><MudButton Disabled="@busy" OnClick="CloseDialogs" Class="cg-action cg-action-neutral" Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Close">Cancelar</MudButton><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy||!CanCreate||!ValidCreation)" OnClick="Create" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.New">Crear empresa</MudButton></DialogActions>
 </MudDialog>
 <ConfirmationDialog @ref="confirmDialog" />
 

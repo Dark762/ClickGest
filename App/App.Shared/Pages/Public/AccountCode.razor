@@ -4,11 +4,11 @@
 <AuthShell>
         <MudText Typo="Typo.h5">Verificar correo</MudText>
         <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="email" Label="Correo electrónico" InputType="InputType.Email" />
-        <MudButton OnClick="Request" Disabled="@busy">Solicitar código</MudButton>
+        <MudButton OnClick="Request" Disabled="@busy" Class="cg-action cg-action-primary" Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Send">Solicitar código</MudButton>
         <MudTextField Variant="Variant.Outlined" T="string" @bind-Value="token" Label="Código recibido por correo" />
-        <MudButton OnClick="Confirm" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary">Confirmar</MudButton>
+        <MudButton OnClick="Confirm" Disabled="@busy" Variant="Variant.Filled" Color="Color.Primary" Class="cg-action cg-action-primary" StartIcon="@ActionIcons.Confirm">Confirmar</MudButton>
         @if(message is not null){<MudAlert Severity="Severity.Info">@message</MudAlert>}
-        <MudButton Href="/login">Volver al inicio de sesión</MudButton>
+        <MudButton Href="/login" Class="cg-action cg-action-neutral" Color="Color.Default" Variant="Variant.Outlined" StartIcon="@ActionIcons.Back">Volver al inicio de sesión</MudButton>
     </AuthShell>
 @code {
     private string email="",token="";
