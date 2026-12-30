@@ -22,6 +22,7 @@ builder.Services.AddRazorComponents()
 builder.Services.AddMudServices();
 builder.Services.AddSingleton(new AppearancePlatform("web"));
 builder.Services.AddSingleton(new NativeWebPortal());
+builder.Services.AddSingleton(new ClientReleaseIdentity("web", builder.Environment.IsDevelopment() ? "qa" : "stable", builder.Configuration["ClientReleaseVersion"] ?? "1.0.0"));
 builder.Services.AddSingleton<NativeWindowsDownloads>();
 builder.Services.AddSingleton(sp => new ApplicationDownloads(() => sp.GetRequiredService<NativeWindowsDownloads>().Resolve()?.Info));
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)

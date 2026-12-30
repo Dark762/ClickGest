@@ -10,6 +10,7 @@
   <ItemGroup>
     <SupportedPlatform Include="browser" />
     <Compile Include="../../ClickGest.Shared/Time/BusinessTime.cs" Link="Services/BusinessTime.cs" />
+    <Compile Include="../../ClickGest.Shared/Distribution/ReleasePolicy.cs" Link="Services/ReleasePolicy.cs" />
     <Compile Include="../../ClickGest.Shared/Inventory/StockQuantity.cs" Link="Services/StockQuantity.cs" />
   </ItemGroup>
 

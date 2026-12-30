@@ -1,0 +1,123 @@
+@page "/admin/platform/releases"
+@layout WorkspaceLayout
+@attribute [Authorize(Policy = PlatformAccessRequirement.PolicyName)]
+@inject AuthSession Session
+
+<PageTitle>Versiones y actualizaciones | ClickGest</PageTitle>
+<main class="cg-team cg-platform">
+    <nav class="cg-team-breadcrumb"><a href="/admin/platform"><MudIcon Icon="@ActionIcons.Back" Size="Size.Small" /> Administración SaaS</a><span>/</span><span>Versiones</span></nav>
+    <header class="cg-team-hero">
+        <div class="cg-team-hero-icon"><MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Large" /></div>
+        <div class="cg-team-hero-copy"><h1>Versiones y actualizaciones</h1><p>Controla la distribución y la compatibilidad de ClickGest.</p></div>
+        <div class="cg-team-organization"><MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /> Solo operadores</div>
+    </header>
+    <section class="cg-team-panel mt-4">
+        <div class="cg-team-panel-head"><div><h2>Canal y plataforma</h2><p>Elige la distribución que deseas gestionar.</p></div>
+            <MudButton Color="Color.Primary" Variant="Variant.Outlined" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Refresh" OnClick="Refresh" Disabled="@busy">Actualizar</MudButton>
+        </div>
+        <div class="cg-platform-edit-grid">
+            <MudSelect T="string" Value="@platform" ValueChanged="ChangePlatform" Label="Plataforma" Variant="Variant.Outlined" Disabled="@busy">
+                <MudSelectItem T="string" Value="@("windows")">Windows</MudSelectItem>
+                <MudSelectItem T="string" Value="@("android")">Android</MudSelectItem>
+                <MudSelectItem T="string" Value="@("web")">Web</MudSelectItem>
+            </MudSelect>
+            <MudSelect T="string" Value="@channel" ValueChanged="ChangeChannel" Label="Canal" Variant="Variant.Outlined" Disabled="@busy">
+                <MudSelectItem T="string" Value="@("stable")">Producción</MudSelectItem>
+                <MudSelectItem T="string" Value="@("qa")">Pruebas privadas</MudSelectItem>
+            </MudSelect>
+        </div>
+        @if (error is not null) { <MudAlert Severity="Severity.Error" Class="mt-3">@error</MudAlert> }
+        @if (notice is not null) { <MudAlert Severity="Severity.Success" Class="mt-3">@notice</MudAlert> }
+        @if (busy) { <MudProgressLinear Indeterminate="true" Class="mt-3" /> }
+    </section>
+    @if (overview is { } data)
+    {
+        <section class="cg-platform-overview mt-4">
+            <div class="cg-platform-stat"><span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.Download" /></span><div><span>Última versión publicada</span><strong>@(data.Latest?.Version ?? "Sin publicar")</strong></div></div>
+            <div class="cg-platform-stat"><span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.Shield" /></span><div><span>Versión mínima</span><strong>@(data.Latest?.MinimumVersion ?? "—")</strong></div></div>
+            <div class="cg-platform-stat"><span class="cg-platform-stat-icon"><MudIcon Icon="@Icons.Material.Filled.History" /></span><div><span>Publicaciones</span><strong>@data.Total</strong></div></div>
+        </section>
+        <section class="cg-team-panel mt-4">
+            <div class="cg-team-panel-head"><div><h2>Registrar publicación</h2><p>Publica primero el instalador firmado o el despliegue. Esta acción solo registra sus metadatos.</p></div></div>
+            <div class="cg-platform-edit-grid">
+                <MudTextField T="string" @bind-Value="version" Label="Nueva versión" Placeholder="1.1.0" Variant="Variant.Outlined" Disabled="@busy" Immediate="true" MaxLength="24" />
+                <MudTextField T="string" @bind-Value="minimum" Label="Versión mínima compatible" HelperText="0.0.0 = actualización opcional" Variant="Variant.Outlined" Disabled="@(busy || channel=="qa" || platform=="web")" Immediate="true" MaxLength="24" />
+            </div>
+            <MudTextField T="string" @bind-Value="notes" Label="Novedades" Lines="4" MaxLength="2000" Variant="Variant.Outlined" Class="mt-3" Immediate="true" Disabled="@busy" />
+            @if (minimum != "0.0.0")
+            {
+                <MudAlert Severity="Severity.Warning" Class="mt-3">Con la obligatoriedad habilitada en la API, los clientes nativos compatibles deberán actualizarse si están por debajo de la versión mínima. Confirma la disponibilidad del paquete para todos antes de publicar.</MudAlert>
+            }
+            <MudCheckBox T="bool" @bind-Value="confirmed" Label="He comprobado que la versión está disponible en su canal de distribución." Disabled="@busy" />
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Save" Class="cg-action cg-action-primary mt-2" Disabled="@(busy || !CanPublish)" OnClick="Publish">Registrar publicación</MudButton>
+        </section>
+        <section class="cg-team-panel mt-4">
+            <div class="cg-team-panel-head"><div><h2>Historial de versiones</h2><p>Las publicaciones son inmutables. Una corrección requiere una versión superior.</p></div></div>
+            @if (data.History.Length==0) { <p class="cg-team-muted">Todavía no existen publicaciones.</p> }
+            else
+            {
+                <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Versión</th><th>Mínima compatible</th><th>Publicación (España)</th><th>Novedades</th></tr></thead><tbody>
+                    @foreach(var item in data.History)
+                    {
+                        <tr><td data-label="Versión"><strong>@item.Version</strong> @if(item.Version==data.Latest?.Version){<MudChip T="string" Color="Color.Success" Size="Size.Small">Actual</MudChip>}</td><td data-label="Mínima">@item.MinimumVersion</td><td data-label="Publicación">@BusinessTime.Format(new DateTimeOffset(DateTime.SpecifyKind(item.PublishedAt,DateTimeKind.Utc)))</td><td data-label="Novedades">@item.Notes</td></tr>
+                    }
+                </tbody></table></div>
+            }
+            <GridPaginator Label="Paginación del historial de versiones" Total="@data.Total" Offset="@offset" PageSize="@pageSize" Disabled="@busy" PageChanged="GoPage" PageSizeChanged="Resize" />
+        </section>
+        <section class="cg-team-panel mt-4">
+            <h2>Versiones utilizadas</h2><p class="cg-team-muted">Último reporte por cuenta, plataforma y canal en los últimos 30 días. No equivale al número de instalaciones; incluye solo versiones que integran esta consulta.</p>
+            @if(data.Usage.Length==0){<p class="cg-team-muted">Todavía no hay observaciones.</p>}
+            else
+            {
+                <div class="cg-team-table-wrap"><table class="cg-team-table"><thead><tr><th>Versión</th><th>Cuentas observadas</th></tr></thead><tbody>
+                    @foreach(var item in data.Usage){<tr><td data-label="Versión">@item.Version</td><td data-label="Cuentas">@item.Users</td></tr>}
+                </tbody></table></div>
+            }
+        </section>
+    }
+</main>
+<ConfirmationDialog @ref="confirmDialog" />
+
+@code {
+    private string platform="windows",channel="stable",version="",minimum="0.0.0",notes="";
+    private ReleaseOverview? overview;
+    private ConfirmationDialog? confirmDialog;
+    private bool busy,confirmed;
+    private int offset,pageSize=25;
+    private string? notice,error;
+    private PublishRelease Request => new(platform,channel,version.Trim(),minimum.Trim(),notes.Trim());
+    private bool CanPublish => confirmed && ReleasePolicy.ValidPublication(Request) && ReleasePolicy.Code(Request.Version) > (ReleasePolicy.Code(overview?.Latest?.Version) ?? -1);
+    protected override Task OnInitializedAsync() => Load();
+    private async Task ChangePlatform(string value){platform=value;await ResetTarget();}
+    private async Task ChangeChannel(string value){channel=value;await ResetTarget();}
+    private async Task ResetTarget(){offset=0;version=notes="";minimum="0.0.0";confirmed=false;notice=null;overview=null;await Load();}
+    private Task Refresh()=>Load();
+    private Task GoPage(int value){offset=value;return Load();}
+    private Task Resize(int value){pageSize=value;offset=0;return Load();}
+    private async Task Load()
+    {
+        if(busy)return;
+        busy=true;error=null;
+        try { overview=await Session.GetAsync<ReleaseOverview>($"api/client-releases/overview?platform={platform}&channel={channel}&offset={offset}&limit={pageSize}"); }
+        catch { overview=null;error="No se pudo consultar el catálogo de versiones. Comprueba los permisos, la conexión y las migraciones."; }
+        finally { busy=false; }
+    }
+    private async Task Publish()
+    {
+        if(busy||!CanPublish||confirmDialog is null)return;
+        var request=Request;
+        if(!await confirmDialog.AskAsync(new("Registrar publicación",$"Se registrará {request.Version} ({request.Platform}, {request.Channel}). Versión mínima: {request.MinimumVersion}.","Publicar")))return;
+        if(busy||!CanPublish||request!=Request)return;
+        busy=true;error=notice=null;
+        try
+        {
+            using var response=await Session.SendAsync(HttpMethod.Post,"api/client-releases/publish",request,expectedUserId:Session.User?.Id,expectedPlatformSession:true);
+            response.EnsureSuccessStatusCode();
+            notice="Publicación registrada.";version=notes="";minimum="0.0.0";confirmed=false;offset=0;
+        }
+        catch { error="No se pudo registrar la publicación. Comprueba que la versión sea superior y actualiza el listado.";overview=null; }
+        finally { busy=false; }
+        if(notice is not null)await Load();
+    }
+}

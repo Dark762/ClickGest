@@ -37,6 +37,19 @@ public static class MauiProgram
         builder.Services.AddSingleton(new NativeWebPortal(webOrigin, uri =>
             Microsoft.Maui.ApplicationModel.Browser.Default.OpenAsync(uri, Microsoft.Maui.ApplicationModel.BrowserLaunchMode.External)));
         builder.Services.AddSingleton(new ApplicationDownloads());
+#if DEBUG || CLICKGEST_TEST_INSTALLER
+        const string releaseChannel = "qa";
+#else
+        const string releaseChannel = "stable";
+#endif
+        var releasePlatform = DeviceInfo.Platform == DevicePlatform.WinUI ? "windows" :
+            DeviceInfo.Platform == DevicePlatform.Android ? "android" : "unsupported";
+        Func<Task<bool>>? openUpdate = null;
+        if (releaseChannel == "stable" && releasePlatform == "windows" && NativeWebPortal.ValidateOrigin(webOrigin) is { } portalOrigin)
+            openUpdate = () => Microsoft.Maui.ApplicationModel.Browser.Default.OpenAsync(new Uri(portalOrigin,"/settings/downloads"), BrowserLaunchMode.External);
+        if (releaseChannel == "stable" && releasePlatform == "android")
+            openUpdate = () => Microsoft.Maui.ApplicationModel.Browser.Default.OpenAsync(new Uri("https://play.google.com/store/apps/details?id=com.clickgest.mobile"), BrowserLaunchMode.External);
+        builder.Services.AddSingleton(new ClientReleaseIdentity(releasePlatform,releaseChannel,BuildMetadata("ClickGestReleaseVersion") ?? AppInfo.Current.VersionString,openUpdate));
 
         // Aspire injects ApiBaseUrl with the API endpoint when the app is launched from
         // the AppHost. Standalone runs fall back to the API launch profile port. The
@@ -62,6 +75,9 @@ public static class MauiProgram
         return builder.Build();
     }
 
+    private static string? BuildMetadata(string key) => typeof(MauiProgram).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute),false)
+        .OfType<System.Reflection.AssemblyMetadataAttribute>().FirstOrDefault(x=>x.Key==key)?.Value;
+
     private static string ResolveApiBaseUrl(IConfiguration configuration)
     {
 #if CLICKGEST_TEST_INSTALLER
@@ -69,7 +85,7 @@ public static class MauiProgram
         // No LAN/public binding or certificate-validation bypass is required.
         return "http://127.0.0.1:5073/";
 #else
-        var configured = configuration["ApiBaseUrl"];
+        var configured = configuration["ApiBaseUrl"] ?? BuildMetadata("ClickGestApiBaseUrl");
 
         if (string.IsNullOrWhiteSpace(configured))
         {

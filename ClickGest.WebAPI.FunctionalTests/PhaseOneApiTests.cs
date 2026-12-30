@@ -357,6 +357,34 @@ public sealed class PhaseOneApiTests(IsolatedPostgres db) : IClassFixture<Isolat
         Assert.True(reply!.IsPlatformSession);
         Assert.Null(reply.Tenant);
         Authenticate(platform, reply);
+        // Release administration is tenantless and reports are bound to authenticated identity.
+        const string releaseApi="/api/client-releases/";
+        var publication=new { Platform="windows", Channel="stable", Version="1.10.0", MinimumVersion="1.3.0", Notes="Test release" };
+        Assert.Equal(HttpStatusCode.Unauthorized,(await anonymous.GetAsync(releaseApi+"overview")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await owner.GetAsync(releaseApi+"overview")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await owner.PostAsJsonAsync(releaseApi+"publish",publication)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,(await platform.PostAsJsonAsync(releaseApi+"publish",publication)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await platform.PostAsJsonAsync(releaseApi+"publish",publication)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await platform.PostAsJsonAsync(releaseApi+"publish",new { Platform="windows",Channel="qa",Version="1.10.0",MinimumVersion="1.3.0",Notes="Test" })).StatusCode);
+        var report=new { Platform="windows",Channel="stable",Version="1.0.0" };
+        using(var check=await owner.PostAsJsonAsync(releaseApi+"check",report))
+        {
+            Assert.Equal(HttpStatusCode.OK,check.StatusCode);
+            var result=await check.Content.ReadFromJsonAsync<ClickGest.Shared.Distribution.ReleaseInfo>();
+            Assert.Equal("1.10.0",result!.Version);
+            Assert.Equal("0.0.0",result.MinimumVersion); // mandatory behavior is opt-in per deployment
+        }
+        Assert.Equal(HttpStatusCode.OK,(await owner.PostAsJsonAsync(releaseApi+"check",report)).StatusCode);
+        using(var overview=await platform.GetFromJsonAsync<System.Text.Json.JsonDocument>(releaseApi+"overview?platform=windows&channel=stable"))
+        {
+            Assert.Equal(1,overview!.RootElement.GetProperty("total").GetInt32());
+            Assert.Equal(1,overview.RootElement.GetProperty("usage")[0].GetProperty("users").GetInt32());
+        }
+        using(var qa=await owner.PostAsJsonAsync(releaseApi+"check",new { Platform="windows",Channel="qa",Version="1.0.0" }))
+        {
+            var result=await qa.Content.ReadFromJsonAsync<ClickGest.Shared.Distribution.ReleaseInfo>();
+            Assert.Empty(result!.Version);
+        }
         using (var access = await platform.GetAsync(endpoint))
         {
             Assert.Equal(HttpStatusCode.NoContent, access.StatusCode);

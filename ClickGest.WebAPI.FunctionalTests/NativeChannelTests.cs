@@ -121,6 +121,7 @@ public sealed class NativeChannelTests
 
     [Theory]
     [InlineData("https://downloads.example.test/clickgest.msix", true)]
+    [InlineData("https://downloads.example.test/clickgest.appinstaller", true)]
     [InlineData("http://downloads.example.test/clickgest.msix", false)]
     [InlineData("https://localhost/clickgest.msix", false)]
     [InlineData("https://downloads.example.test/clickgest.exe", false)]
