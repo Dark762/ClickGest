@@ -1,7 +1,7 @@
 ﻿using ObjCRuntime;
 using UIKit;
 
-namespace App.Mobile;
+namespace ClickGest.App.Native;
 
 public class Program
 {

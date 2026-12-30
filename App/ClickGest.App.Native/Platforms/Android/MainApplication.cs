@@ -1,7 +1,7 @@
 ﻿using Android.App;
 using Android.Runtime;
 
-namespace App.Mobile;
+namespace ClickGest.App.Native;
 
 [Application]
 public class MainApplication : MauiApplication

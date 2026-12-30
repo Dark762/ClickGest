@@ -77,14 +77,14 @@ PublishProfiles/
 *.ear
 
 # MAUI / mobile
-App/App.Mobile/Platforms/Android/obj/
-App/App.Mobile/Platforms/Android/bin/
-App/App.Mobile/Platforms/iOS/obj/
-App/App.Mobile/Platforms/iOS/bin/
-App/App.Mobile/Platforms/MacCatalyst/obj/
-App/App.Mobile/Platforms/MacCatalyst/bin/
-App/App.Mobile/Platforms/Windows/obj/
-App/App.Mobile/Platforms/Windows/bin/
+App/ClickGest.App.Native/Platforms/Android/obj/
+App/ClickGest.App.Native/Platforms/Android/bin/
+App/ClickGest.App.Native/Platforms/iOS/obj/
+App/ClickGest.App.Native/Platforms/iOS/bin/
+App/ClickGest.App.Native/Platforms/MacCatalyst/obj/
+App/ClickGest.App.Native/Platforms/MacCatalyst/bin/
+App/ClickGest.App.Native/Platforms/Windows/obj/
+App/ClickGest.App.Native/Platforms/Windows/bin/
 *.apk
 *.aab
 *.ipa

@@ -36,7 +36,7 @@ builder.Build().Run();
 
 static void AddMauiResources(IDistributedApplicationBuilder builder, IResourceBuilder<ProjectResource> api)
 {
-    var mauiApp = builder.AddMauiProject("app-mobile", @"..\App\App.Mobile\App.Mobile.csproj");
+    var mauiApp = builder.AddMauiProject("app-native", @"..\App\ClickGest.App.Native\ClickGest.App.Native.csproj");
 
     // The API is reached over HTTP in local development. The Android emulator cannot
     // resolve "localhost" to the host machine, so MauiProgram rewrites the host to

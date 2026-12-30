@@ -1,7 +1,7 @@
-using App.Shared.Services;
+using global::App.Shared.Services;
 using Microsoft.Maui.Storage;
 
-namespace App.Mobile;
+namespace ClickGest.App.Native;
 
 /// <summary>Never store the refresh credential in preferences or plaintext files.</summary>
 public sealed class MauiSessionStore : ISessionStore
