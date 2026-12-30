@@ -25,9 +25,9 @@
     Puerto TCP del cluster aislado. Por defecto: 55432.
 
 .EXAMPLE
-    .\scripts\postgres-local.ps1 init
-    .\scripts\postgres-local.ps1 start
-    .\scripts\postgres-local.ps1 status
+    .\scripts\database\postgres-local.ps1 init
+    .\scripts\database\postgres-local.ps1 start
+    .\scripts\database\postgres-local.ps1 status
 
 .NOTES
     Requiere PostgreSQL instalado (por defecto se detecta la version mas reciente en
@@ -44,7 +44,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $clusterRoot = Join-Path $repoRoot '.local\postgres'
 $dataDir = Join-Path $clusterRoot 'data'
 $passwordFile = Join-Path $clusterRoot 'password.txt'

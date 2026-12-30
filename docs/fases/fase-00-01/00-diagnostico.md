@@ -19,7 +19,7 @@ autenticación y el aislamiento multi-tenant siguen siendo el siguiente bloque c
 
 | Área | Estado | Evidencia | Riesgo | Acción |
 | --- | --- | --- | --- | --- |
-| Secretos en configuración | Corregido en este corte | `ClickGest.Shared/appsettings.global.json`, `ClickGest.API/appsettings.json`, `ClickGest.AppHost/appsettings*.json` contenían contraseñas; ahora usan `CHANGE_ME` y User Secrets | Crítico: filtración de credenciales | Rotar credenciales reales; CI ejecuta `scripts/check-secrets.ps1` |
+| Secretos en configuración | Corregido en este corte | `ClickGest.Shared/appsettings.global.json`, `ClickGest.API/appsettings.json`, `ClickGest.AppHost/appsettings*.json` contenían contraseñas; ahora usan `CHANGE_ME` y User Secrets | Crítico: filtración de credenciales | Rotar credenciales reales; CI ejecuta `scripts/security/check-secrets.ps1` |
 | Onboarding con rol propietario | Corregido y verificado | `CreateCustomerCommandHandler` crea `RoleNames.Owner` y asigna `TenantUser.RoleId`; prueba real contra PostgreSQL aislado | Alto: tenant sin administrador | Falta convertir la verificación manual en test de integración |
 | Wiring de PostgreSQL en la API | Corregido | `services.AddNpgsqlDataSource("clickgest")` enlazaba con la sobrecarga de `Npgsql.DependencyInjection`, que interpreta el argumento como cadena literal; ahora `builder.AddNpgsqlDataSource("clickgest")` resuelve `ConnectionStrings:clickgest` | Crítico: onboarding devolvía 500 | Verificado con AppHost y health check `PostgreSql` |
 | SQL de alta de clientes | Corregido | El `INSERT` de `CustomerRepository` tenía un `;` antes de `RETURNING` y generaba un segundo statement inválido | Crítico: onboarding devolvía 500 | Verificado: `201` en alta y `409` en duplicado |
@@ -48,7 +48,7 @@ autenticación y el aislamiento multi-tenant siguen siendo el siguiente bloque c
 | --- | --- |
 | `dotnet build ClickGest.AppHost/ClickGest.AppHost.csproj` (Debug y Release) | Correcto: 0 errores; `NU1902`/`NU1903` resueltos. Persisten 4 warnings preexistentes de MudBlazor en `Home.razor` |
 | `dotnet test ClickGest.Application.UnitTests/ClickGest.Application.UnitTests.csproj -c Release` | Correcto: 4 tests superados, 0 fallos |
-| `scripts/check-secrets.ps1` | Correcto: 160 archivos versionados, 0 hallazgos |
+| `scripts/security/check-secrets.ps1` | Correcto: 160 archivos versionados, 0 hallazgos |
 | Arranque real del AppHost | Dashboard `https://localhost:17127`; API `/health` Healthy (incluye `PostgreSql`); web `200` |
 | Onboarding real (API + PostgreSQL aislado 55432) | `201` + Guid; duplicado `409`; 1 cliente, tenant, usuario, rol `Owner`, membresía y 5 auditorías con `user_id` |
 | Build de `ClickGest.App.Native` | Correcto: Windows y Android compilan sin errores; iOS/MacCatalyst requieren macOS |

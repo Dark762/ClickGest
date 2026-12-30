@@ -51,7 +51,7 @@ jobs:
       - name: Validate release script syntax
         shell: pwsh
         run: |
-          Get-ChildItem scripts -Filter *.ps1 | ForEach-Object {
+          Get-ChildItem scripts -Recurse -File -Filter *.ps1 | ForEach-Object {
             $tokens = $null
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null
@@ -61,7 +61,7 @@ jobs:
         run: dotnet workload install maui-windows --skip-manifest-update
       - name: Build signed MSIX and verify contents
         shell: pwsh
-        run: ./scripts/publish-desktop.ps1 -Version $env:RELEASE_VERSION -BuildNumber ([int]$env:RELEASE_BUILD) -OutputDirectory artifacts/native/windows
+        run: ./scripts/native/build/publish-desktop.ps1 -Version $env:RELEASE_VERSION -BuildNumber ([int]$env:RELEASE_BUILD) -OutputDirectory artifacts/native/windows
       - uses: actions/upload-artifact@v4
         with:
           name: ClickGest-Test-Windows-x64
@@ -97,7 +97,7 @@ jobs:
           dotnet build "$NATIVE_PROJECT" -t:InstallAndroidDependencies -f net10.0-android -p:ClickGestNativeTarget=net10.0-android -p:AcceptAndroidSDKLicenses=true -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
       - name: Build signed APK and verify package
         shell: pwsh
-        run: ./scripts/publish-mobile.ps1 -Version $env:RELEASE_VERSION -BuildNumber ([int]$env:RELEASE_BUILD) -OutputDirectory artifacts/native/android
+        run: ./scripts/native/build/publish-mobile.ps1 -Version $env:RELEASE_VERSION -BuildNumber ([int]$env:RELEASE_BUILD) -OutputDirectory artifacts/native/android
       - uses: actions/upload-artifact@v4
         with:
           name: ClickGest-Test-Android

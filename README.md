@@ -28,7 +28,10 @@ ClickGest.Watchdog/             Panel de health checks
 App/App.Shared/                 Componentes Blazor/MudBlazor compartidos
 App/App.Web/                    Host web Blazor
 App/ClickGest.App.Native/       Host MAUI Blazor Hybrid (móvil y escritorio)
-scripts/                        Utilidades de desarrollo y CI
+scripts/                        Herramientas por responsabilidad
+  database/                     PostgreSQL local y copias
+  security/                     Escaneo de secretos
+  native/                       Compilación y distribución MAUI
 docs/                           Especificación, fases, guías, PostgreSQL y ADRs
 ```
 
@@ -42,16 +45,16 @@ docs/                           Especificación, fases, guías, PostgreSQL y ADR
 
 ## Base de datos local aislada (recomendado)
 
-El script `scripts/postgres-local.ps1` crea un clúster PostgreSQL propio en
+El script `scripts/database/postgres-local.ps1` crea un clúster PostgreSQL propio en
 `.local/postgres` (ignorado por Git), escuchando en el puerto **55432**, sin tocar el
 servicio PostgreSQL del sistema:
 
 ```powershell
-.\scripts\postgres-local.ps1 init    # crea el clúster y aplica DB.SQL + migraciones
-.\scripts\postgres-local.ps1 start
-.\scripts\postgres-local.ps1 status
-.\scripts\postgres-local.ps1 settings # configura User Secrets de AppHost y API
-.\scripts\postgres-local.ps1 stop
+.\scripts\database\postgres-local.ps1 init    # crea el clúster y aplica DB.SQL + migraciones
+.\scripts\database\postgres-local.ps1 start
+.\scripts\database\postgres-local.ps1 status
+.\scripts\database\postgres-local.ps1 settings # configura User Secrets de AppHost y API
+.\scripts\database\postgres-local.ps1 stop
 ```
 
 La contraseña generada se guarda en `.local/postgres/password.txt` (no versionada).
@@ -71,7 +74,7 @@ No se usan plantillas ni archivos `appsettings.Private.json`.
 
 La conexión de PostgreSQL, clave JWT y credenciales SMTP se proporcionan mediante
 User Secrets en Development o variables de entorno protegidas en despliegue. Los JSON
-homologados mantienen su esquema y valores no sensibles. `scripts/postgres-local.ps1 settings`
+homologados mantienen su esquema y valores no sensibles. `scripts/database/postgres-local.ps1 settings`
 configura el clúster aislado sin imprimir secretos. Para una BD propia configura
 `ConnectionStrings:clickgest` en los proyectos API y AppHost, y
 `Authentication:Jwt:SigningKey` solo en API. Mailpit puede usar localhost:1025 sin TLS
@@ -87,7 +90,7 @@ Consulta [configuración centralizada](docs/guias/configuracion-centralizada.md)
 
 `ClickGest.Infrastructure/Scripts/Postgres/DB.SQL` es un **bootstrap destructivo** para
 bases desechables: contiene `DROP TABLE`/`DROP TYPE`. No lo ejecutes contra datos
-existentes. El comando `init` de `scripts/postgres-local.ps1` lo aplica únicamente sobre el
+existentes. El comando `init` de `scripts/database/postgres-local.ps1` lo aplica únicamente sobre el
 clúster aislado y después ejecuta las migraciones incrementales en orden.
 
 El ejecutor explícito incorpora journal, checksum, bloqueo y transacción por migración.
@@ -112,7 +115,7 @@ dotnet restore ClickGest.API/ClickGest.API.csproj
 dotnet build ClickGest.API/ClickGest.API.csproj -c Release
 dotnet build ClickGest.AppHost/ClickGest.AppHost.csproj -c Release
 dotnet test ClickGest.Application.UnitTests/ClickGest.Application.UnitTests.csproj -c Release
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-secrets.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\security\check-secrets.ps1
 ```
 
 CI compila API, Web, AppHost y Watchdog, publica, ejecuta unitarias, integración PostgreSQL, funcionales HTTP y escaneo de secretos. La compilación de imágenes API/Web se comprueba por separado; MAUI requiere su host y workloads.
@@ -212,7 +215,7 @@ registro compartido con coordinación de la rotación. MAUI conserva el refresh 
 Validar el uso real por plataforma antes de publicar.
 
 Configure una clave JWT aleatoria de 32 bytes o más (no reutilizar los placeholders):
-`Authentication:Jwt:SigningKey` mediante entorno o User Secrets del proyecto ClickGest.API (por ejemplo, con `scripts/postgres-local.ps1 settings`).
+`Authentication:Jwt:SigningKey` mediante entorno o User Secrets del proyecto ClickGest.API (por ejemplo, con `scripts/database/postgres-local.ps1 settings`).
 Aplica `--cg-migrate` a una copia representativa de una base existente y verifica antes de hacerlo sobre datos reales.
 Si hay emails históricos que colisionan por mayúsculas/espacios, resolverlos antes de 0005; la migración
 fallará sin borrar información.
