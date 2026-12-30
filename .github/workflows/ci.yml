@@ -60,6 +60,10 @@ jobs:
           test ! -d artifacts/api/Configuration/Web
           test ! -d artifacts/web/Configuration/API
           test ! -d artifacts/web/wwwroot/Configuration
+          # Inter must be published as a local static asset; the offline shell depends on it.
+          cmp App/App.Shared/wwwroot/fonts/InterVariable.woff2 artifacts/web/wwwroot/_content/App.Shared/fonts/InterVariable.woff2
+          test -f artifacts/web/wwwroot/_content/App.Shared/fonts/OFL.txt
+          grep -Fq "/_content/App.Shared/fonts/InterVariable.woff2" artifacts/web/wwwroot/appearance-offline-sw.js
           if find artifacts -iname '*private*.json' -print -quit | grep -q .; then
             echo "Private configuration unexpectedly included in publication"
             exit 1
