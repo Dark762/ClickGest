@@ -11,7 +11,7 @@ EXPOSE 8081
 # This stage is used to build the service project.
 # Copy every project file referenced by the solution before restoring so that
 # the modular build works without relying on files copied later.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY Directory.Build.props Directory.Build.targets ./
