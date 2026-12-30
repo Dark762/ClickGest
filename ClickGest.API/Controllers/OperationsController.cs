@@ -125,6 +125,22 @@ public sealed class OperationsController(ITenantContext tenant,IOperationsStore 
     [HttpGet("reports/payments"),Authorize(Policy=PermissionCodes.ReportsRead),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead)]
     public async Task<IActionResult> PaymentReport(DateOnly from,DateOnly to)
         =>!ValidDashboardRange(from,to)?BadRequest():Ok(await store.PaymentReport(tenant.TenantId,from,to));
+    [HttpGet("reports/export"),Authorize(Policy=PermissionCodes.ReportsRead),Authorize(Policy=PermissionCodes.ReportsExport),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead)]
+    public async Task<IActionResult> ManagementExport(DateOnly from,DateOnly to,string format="xlsx",string? sections=null)
+    {
+        if(!ValidDashboardRange(from,to)||to>DateOnly.FromDateTime(ClickGest.Shared.Time.BusinessTime.Today)||format is not ("xlsx" or "data" or "pdf")||(sections?.Length??0)>200)return BadRequest();
+        var selected=(sections??ManagementReportFiles.DefaultSections).Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+        if(selected.Count==0||selected.Any(x=>!ManagementReportFiles.AllowedSections.Contains(x)))return BadRequest();
+        if(format=="data")selected.Remove("dashboard");
+        if(format=="pdf"){selected.Remove("documents");selected.Remove("lines");}
+        if(selected.Count==0)return BadRequest();
+        var inventory=selected.Contains("inventory");var suppliers=selected.Contains("suppliers");
+        if((inventory||suppliers)&&!tenant.Permissions.Contains(PermissionCodes.InventoryRead)||suppliers&&!tenant.Permissions.Contains(PermissionCodes.SuppliersRead))return Forbid();
+        var rows=await store.Report(tenant.TenantId,from,to,"all",management:true,inventory:inventory,suppliers:suppliers);
+        if(rows is null)return BadRequest(new ProblemDetails{Title="El informe supera el límite de registros. Reduce el período o retira inventario/proveedores."});
+        if(format=="pdf")return File(ManagementReportFiles.Pdf(rows,from,to,selected,await store.Logo(tenant.TenantId)),"application/pdf",$"clickgest-informe-{from:yyyyMMdd}-{to:yyyyMMdd}.pdf");
+        return File(ManagementReportFiles.Excel(rows,from,to,selected,format=="xlsx"&&selected.Contains("dashboard")),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",$"clickgest-{(format=="data"?"datos":"informe")}-{from:yyyyMMdd}-{to:yyyyMMdd}.xlsx");
+    }
     [HttpGet("export"),Authorize(Policy=PermissionCodes.ReportsRead),Authorize(Policy=PermissionCodes.ReportsExport),Authorize(Policy=PermissionCodes.DeliveryNotesRead),Authorize(Policy=PermissionCodes.CollectionsRead)]
     public async Task<IActionResult> Export(DateOnly from,DateOnly to,string status="all",string format="xlsx")
     {

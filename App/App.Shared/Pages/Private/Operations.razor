@@ -658,10 +658,57 @@
                 }
                 @if(reportTab=="export"&&CanExport)
                 {
-                    <section class="cg-team-panel"><div class="cg-team-panel-head"><div><h2>Exportación para asesoría</h2><p>Cabeceras y líneas comerciales conciliables; no son facturas.</p></div></div>
-                    <div class="cg-operations-fields"><label>Desde<input type="date" @bind="from" disabled="@Locked" /></label><label>Hasta<input type="date" @bind="to" disabled="@Locked" /></label><label>Estado<select @bind="reportStatus" disabled="@Locked"><option value="all">Todos</option><option value="pending">Con saldo pendiente</option><option value="paid">Cobrados</option><option value="returned">Devueltos</option></select></label></div>
-                    <div class="cg-team-actions"><MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@ActionIcons.Download" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("xlsx"))" Class="cg-action cg-action-secondary">Excel (2 hojas)</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("headers"))" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Download">CSV cabeceras</MudButton><MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||to<from)" OnClick="@(()=>Export("lines"))" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Download">CSV líneas</MudButton></div>
-
+                    <section class="cg-team-panel cg-export-panel">
+                        <div class="cg-team-panel-head"><div><h2>Exportar informes</h2><p>Elige cómo utilizar los datos de tu empresa.</p></div><div class="cg-team-section-icon"><MudIcon Icon="@ActionIcons.Download" /></div></div>
+                        <div class="cg-export-options" role="group" aria-label="Tipo de informe">
+                            @foreach(var option in ExportOptions)
+                            {
+                                <button type="button" class="cg-export-option @(exportKind==option.Id?"selected":"")" aria-pressed="@(exportKind==option.Id)" disabled="@Locked" @onclick="()=>ChooseExport(option.Id)">
+                                    <MudIcon Icon="@option.Icon" />
+                                    <span><strong>@option.Title</strong><small>@option.Description</small></span>
+                                    <MudIcon Icon="@(exportKind==option.Id?Icons.Material.Filled.CheckCircle:Icons.Material.Filled.RadioButtonUnchecked)" />
+                                </button>
+                            }
+                        </div>
+                        <div class="cg-export-config">
+                            <h3>Período del informe</h3>
+                            <div class="cg-team-actions cg-export-presets">
+                                @foreach(var preset in new[]{("today","Hoy"),("month","Este mes"),("year","Este año"),("recent","Últimos 30 días")})
+                                {
+                                    <button type="button" class="cg-action cg-action-secondary cg-action-compact" disabled="@Locked" @onclick="()=>ExportPreset(preset.Item1)">@preset.Item2</button>
+                                }
+                            </div>
+                            <div class="cg-operations-fields"><label>Desde<input type="date" @bind="from" disabled="@Locked" /></label><label>Hasta<input type="date" @bind="to" disabled="@Locked" /></label>
+                            @if(exportKind=="advisory"){<label>Estado<select @bind="reportStatus" disabled="@Locked"><option value="all">Todos</option><option value="pending">Con saldo pendiente</option><option value="paid">Cobrados</option><option value="returned">Devueltos</option></select></label>}</div>
+                            @if(!ValidExportRange){<p class="cg-team-muted">Selecciona un período válido de hasta 367 días, sin fechas futuras.</p>}
+                        </div>
+                        @if(exportKind!="advisory")
+                        {
+                            <div class="cg-export-config">
+                                <h3>Contenido</h3>
+                                <div class="cg-export-sections">
+                                @foreach(var section in AvailableExportSections)
+                                {
+                                    <label class="cg-export-check"><input type="checkbox" checked="@exportSections.Contains(section.Id)" disabled="@Locked" @onchange="e=>ToggleExport(section.Id,e.Value is true)" /><span>@section.Label</span></label>
+                                }
+                                </div>
+                                @if(exportKind=="xlsx"&&exportSections.Contains("dashboard")){<p class="cg-team-muted">El dashboard incluye las hojas de apoyo de ventas, productos y medios de pago para sus gráficos.</p>}
+                                <p class="cg-team-muted">Ventas por emisión, cobros por fecha de pago; saldo e inventario a fecha de consulta. No son documentos fiscales.</p>
+                            </div>
+                        }
+                        <div class="cg-team-actions cg-export-actions">
+                            @if(exportKind=="advisory")
+                            {
+                                <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Download" Disabled="@(Locked||!ValidExportRange)" OnClick="@(()=>Export("xlsx"))" Class="cg-action cg-action-primary">Excel para asesoría</MudButton>
+                                <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||!ValidExportRange)" OnClick="@(()=>Export("headers"))" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Download">CSV cabeceras</MudButton>
+                                <MudButton Color="Color.Primary" Variant="Variant.Outlined" Disabled="@(Locked||!ValidExportRange)" OnClick="@(()=>Export("lines"))" Class="cg-action cg-action-secondary" StartIcon="@ActionIcons.Download">CSV líneas</MudButton>
+                            }
+                            else
+                            {
+                                <span class="cg-team-muted">@SelectedExportSections.Length secciones seleccionadas</span>
+                                <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@ActionIcons.Download" Disabled="@(Locked||!ValidExportRange||SelectedExportSections.Length==0)" OnClick="ExportManagement" Class="cg-action cg-action-primary">@(exportKind=="pdf"?"Descargar PDF":exportKind=="data"?"Descargar datos Excel":"Descargar informe Excel")</MudButton>
+                            }
+                        </div>
                     </section>
                 }
             }
@@ -1577,6 +1624,41 @@
     private Task Collect(CollectionInput input)=>!Locked&&CanCollect&&documentMode=="payment"&&document is { } d&&collection is { Returned:false } status&&input.Amount>0&&input.Amount<=status.Pending&&decimal.Round(input.Amount,2)==input.Amount
         ?Submit($"documents/{d.Document.Id}/collections",input,"Cobro registrado."):Task.CompletedTask;
     private Task DownloadPdf(DocumentRow d)=>Download($"documents/{d.Id}/pdf",Reference(d)+".pdf","application/pdf");
+    private string exportKind="xlsx";
+    private readonly HashSet<string> exportSections=new(StringComparer.Ordinal){"dashboard","sales","products","clients","payments","documents","lines","taxes"};
+    private static readonly (string Id,string Title,string Description,string Icon)[] ExportOptions=[
+        ("xlsx","Informe ejecutivo","Dashboard, gráficos y tablas de gestión en Excel.",Icons.Material.Filled.ShowChart),
+        ("data","Datos para análisis","Tablas de Excel editables para filtros, fórmulas y tablas dinámicas.",Icons.Material.Filled.TableChart),
+        ("advisory","Exportación para asesoría","Excel y CSV con cabeceras y líneas comerciales.",Icons.Material.Filled.Description),
+        ("pdf","Informe para imprimir","Resumen PDF profesional con gráficos y logotipo si existe.",Icons.Material.Filled.PictureAsPdf)
+    ];
+    private (string Id,string Label)[] AvailableExportSections
+    {
+        get
+        {
+            var result=new List<(string Id,string Label)>();
+            if(exportKind!="data")result.Add(("dashboard","Dashboard ejecutivo"));
+            result.AddRange([("sales","Ventas"),("products","Productos"),("clients","Clientes"),("payments","Cobros"),("taxes","Impuestos")]);
+            if(exportKind!="pdf")result.AddRange([("documents","Documentos"),("lines","Líneas de detalle")]);
+            if(Session.Has("inventory.read"))result.Add(("inventory","Inventario y caducidades actuales"));
+            if(Session.Has("inventory.read")&&Session.Has("suppliers.read"))result.Add(("suppliers","Proveedores y recepciones"));
+            return result.ToArray();
+        }
+    }
+    private string[] SelectedExportSections=>AvailableExportSections.Where(s=>exportSections.Contains(s.Id)).Select(s=>s.Id).ToArray();
+    private bool ValidExportRange=>from.Year>=2000&&to>=from&&to<=BusinessTime.Today&&to.Date.Subtract(from.Date).TotalDays<=366;
+    private void ChooseExport(string kind)=>exportKind=kind;
+    private void ToggleExport(string section,bool value){if(value)exportSections.Add(section);else exportSections.Remove(section);}
+    private void ExportPreset(string kind)
+    {
+        to=BusinessTime.Today;from=kind switch {"today"=>to,"month"=>new DateTime(to.Year,to.Month,1),"year"=>new DateTime(to.Year,1,1),_=>to.AddDays(-29)};
+    }
+    private Task ExportManagement()
+    {
+        var ext=exportKind=="pdf"?"pdf":"xlsx";
+        var kind=exportKind=="data"?"datos":"informe";
+        return Download($"reports/export?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&format={exportKind}&sections={Uri.EscapeDataString(string.Join(",",SelectedExportSections))}",$"clickgest-{kind}-{from:yyyyMMdd}-{to:yyyyMMdd}.{ext}",ext=="pdf"?"application/pdf":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    }
     private Task Export(string format)=>Download($"export?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&status={reportStatus}&format={format}",format=="xlsx"?"clickgest-operaciones.xlsx":$"clickgest-{format}.csv",format=="xlsx"?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"text/csv;charset=utf-8");
     private async Task Download(string path,string file,string mime)
     {
