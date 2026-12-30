@@ -1,0 +1,74 @@
+name: Security
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+  schedule:
+    - cron: '35 3 * * 1'
+permissions:
+  contents: read
+jobs:
+  codeql:
+    name: CodeQL C#
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: csharp
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          category: /language:csharp
+  containers:
+    name: Trivy (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            dockerfile: ClickGest.API/Dockerfile
+          - name: web
+            dockerfile: App/App.Web/Dockerfile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build and export local image
+        run: |
+          docker build -f "${{ matrix.dockerfile }}" -t clickgest:security .
+          docker save -o "$RUNNER_TEMP/image.tar" clickgest:security
+      - name: Report all high and critical vulnerabilities
+        run: |
+          docker run --rm -v "$RUNNER_TEMP:/scan:ro" aquasec/trivy:0.77.0 image --input /scan/image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 0
+      - name: Fail on fixable high and critical vulnerabilities
+        run: |
+          docker run --rm -v "$RUNNER_TEMP:/scan:ro" aquasec/trivy:0.77.0 image --input /scan/image.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+  zap:
+    name: ZAP passive baseline (local, anonymous web)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Start isolated web container
+        run: |
+          docker build -f App/App.Web/Dockerfile -t clickgest-web:security .
+          docker run -d --name clickgest-zap -e ASPNETCORE_ENVIRONMENT=Production -e Security__CspMode=Enforce -p 127.0.0.1:8080:8080 clickgest-web:security
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/login >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Passive scan only
+        run: docker run --rm --network host ghcr.io/zaproxy/zaproxy:2.17.1 zap-baseline.py -t http://127.0.0.1:8080 -I
+      - name: Stop isolated container
+        if: always()
+        run: docker rm -f clickgest-zap || true

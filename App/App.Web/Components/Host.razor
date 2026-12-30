@@ -1,3 +1,4 @@
+@using ClickGest.ServiceDefaults.Security
 <!DOCTYPE html>
 <html lang="es">
 
@@ -15,7 +16,7 @@
     <link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css" />
 
 
-    <ImportMap />
+    <ImportMap nonce="@HttpSecurity.Nonce(RequestContext)" />
     <HeadOutlet @rendermode="RenderMode.InteractiveServer" />
 </head>
 
@@ -39,4 +40,6 @@
 
 </html>
 
-
+@code {
+    [CascadingParameter] private Microsoft.AspNetCore.Http.HttpContext? RequestContext { get; set; }
+}

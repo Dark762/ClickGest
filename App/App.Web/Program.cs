@@ -1,4 +1,5 @@
 using ClickGest.Shared.Extensions;
+using ClickGest.ServiceDefaults.Security;
 using App.Shared.Services;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor.Services;
@@ -9,6 +10,7 @@ using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddSharedSettings("Web");
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
 builder.AddServiceDefaults();
 
@@ -52,6 +54,8 @@ builder.Services.AddHttpClient<App.Shared.Services.CustomerApiClient>(client =>
     client.BaseAddress = new Uri("http://api"));
 
 var app = builder.Build();
+app.UseClickGestTrustedProxy();
+app.UseClickGestSecurityHeaders(web: true);
 
 app.MapDefaultEndpoints();
 
@@ -95,7 +99,7 @@ app.MapPost("/session/establish", async (HttpContext context, WebSessionGrant re
 }).AllowAnonymous();
 
 app.MapRazorComponents<App.Web.Components.Host>()
-    .AddInteractiveServerRenderMode()
+    .AddInteractiveServerRenderMode(options => options.ContentSecurityFrameAncestorsPolicy = "'none'")
     .AddInteractiveWebAssemblyRenderMode()
     .AddAdditionalAssemblies(
         typeof(App.Shared._Imports).Assembly,

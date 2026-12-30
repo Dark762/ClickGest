@@ -1,0 +1,32 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directories:
+      - "/App/App.Mobile"
+      - "/App/App.Shared"
+      - "/App/App.Web.Client"
+      - "/App/App.Web"
+      - "/ClickGest.API"
+      - "/ClickGest.AppHost"
+      - "/ClickGest.Application.UnitTests"
+      - "/ClickGest.Application"
+      - "/ClickGest.Domain"
+      - "/ClickGest.Infrastructure.IntegrationTests"
+      - "/ClickGest.Infrastructure"
+      - "/ClickGest.ServiceDefaults"
+      - "/ClickGest.Shared"
+      - "/ClickGest.Watchdog"
+      - "/ClickGest.WebAPI.FunctionalTests"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: docker
+    directories:
+      - "/App/App.Web"
+      - "/ClickGest.API"
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
