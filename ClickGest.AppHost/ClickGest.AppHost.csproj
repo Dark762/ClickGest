@@ -17,9 +17,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Aspire.Hosting.Maui" Version="13.6.5-preview.1.26559.7" />
+    <PackageReference Include="Aspire.Hosting.Maui" />
     <!-- Security: GHSA-r5w3-c3gf-w53h, pin transitive YAML parser to the patched release. -->
-    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
 

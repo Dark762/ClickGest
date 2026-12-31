@@ -1,32 +1,62 @@
 version: 2
 updates:
+  # La solución .slnx y Directory.Packages.props están en la raíz.
   - package-ecosystem: nuget
-    directories:
-      - "/App/ClickGest.App.Native"
-      - "/App/App.Shared"
-      - "/App/App.Web.Client"
-      - "/App/App.Web"
-      - "/ClickGest.API"
-      - "/ClickGest.AppHost"
-      - "/ClickGest.Application.UnitTests"
-      - "/ClickGest.Application"
-      - "/ClickGest.Domain"
-      - "/ClickGest.Infrastructure.IntegrationTests"
-      - "/ClickGest.Infrastructure"
-      - "/ClickGest.ServiceDefaults"
-      - "/ClickGest.Shared"
-      - "/ClickGest.Watchdog"
-      - "/ClickGest.WebAPI.FunctionalTests"
+    directory: "/"
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Los saltos mayores quedan fuera de los grupos para revisión individual.
+    # No se agrupan ni ignoran actualizaciones de seguridad.
+    groups:
+      dotnet:
+        patterns:
+          - "Microsoft.AspNetCore.*"
+          - "Microsoft.Extensions.*"
+          - "Microsoft.Maui.*"
+          - "Microsoft.Bcl.*"
+          - "System.*"
+        exclude-patterns:
+          - "System.IdentityModel.*"
+          - "Microsoft.AspNetCore.Mvc.Testing"
+        update-types: [minor, patch]
+      mudblazor:
+        patterns: ["MudBlazor", "MudBlazor.*"]
+        update-types: [minor, patch]
+      validation:
+        patterns: ["FluentValidation*"]
+        update-types: [minor, patch]
+      tests:
+        patterns:
+          - "Microsoft.NET.Test.Sdk"
+          - "Microsoft.AspNetCore.Mvc.Testing"
+          - "xunit*"
+          - "Moq"
+          - "FluentAssertions"
+          - "coverlet.*"
+        update-types: [minor, patch]
+      backend:
+        patterns:
+          - "Dapper"
+          - "Npgsql"
+          - "Microsoft.Data.SqlClient"
+          - "MediatR"
+          - "Aspire.*"
+          - "AspNetCore.HealthChecks.*"
+          - "OpenTelemetry.*"
+          - "Serilog.*"
+          - "KubernetesClient"
+          - "Scalar.AspNetCore"
+        update-types: [minor, patch]
   - package-ecosystem: docker
     directories:
       - "/App/App.Web"
       - "/ClickGest.API"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3

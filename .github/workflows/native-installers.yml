@@ -7,6 +7,7 @@ on:
       - 'App/App.Shared/**'
       - 'ClickGest.Shared/**'
       - 'Directory.Build.*'
+      - 'Directory.Packages.props'
       - 'global.json'
       - 'scripts/**'
       - '.github/workflows/native-installers.yml'
@@ -36,7 +37,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - name: Verify repository SDK
@@ -73,7 +74,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - name: Verify repository SDK
