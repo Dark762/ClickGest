@@ -62,7 +62,7 @@ jobs:
       - name: Build signed MSIX and verify contents
         shell: pwsh
         run: ./scripts/native/build/publish-desktop.ps1 -Version $env:RELEASE_VERSION -BuildNumber ([int]$env:RELEASE_BUILD) -OutputDirectory artifacts/native/windows
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ClickGest-Test-Windows-x64
           path: artifacts/native/windows/
@@ -96,7 +96,7 @@ jobs:
       - name: Build signed APK and verify package
         shell: pwsh
         run: ./scripts/native/build/publish-mobile.ps1 -Version $env:RELEASE_VERSION -BuildNumber ([int]$env:RELEASE_BUILD) -OutputDirectory artifacts/native/android
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ClickGest-Test-Android
           path: artifacts/native/android/
