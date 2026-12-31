@@ -31,7 +31,7 @@ jobs:
     env:
       CLICKGEST_TEST_CONNECTION: Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=CHANGE_ME_CI_DISPOSABLE
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
@@ -88,7 +88,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build API container
         run: docker build -f ClickGest.API/Dockerfile -t clickgest-api:ci .
       - name: Build Web container
