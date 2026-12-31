@@ -6,7 +6,7 @@
   <ItemGroup>
     <!-- Versiones de referencias directas. No habilitar el pinning transitivo global. -->
     <PackageVersion Include="Aspire.Hosting.Maui" Version="13.6.5-preview.1.26559.7" />
-    <PackageVersion Include="Aspire.Npgsql" Version="13.6.5" />
+    <PackageVersion Include="Aspire.Npgsql" Version="17.0.2" />
     <PackageVersion Include="Aspire.Seq" Version="13.6.5" />
     <PackageVersion Include="AspNetCore.HealthChecks.UI" Version="9.0.0" />
     <PackageVersion Include="AspNetCore.HealthChecks.UI.Client" Version="9.0.0" />
