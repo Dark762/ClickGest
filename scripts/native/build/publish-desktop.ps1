@@ -1,4 +1,62 @@
 #requires -Version 7.0
+<#
+.SYNOPSIS
+    Compila un MSIX firmado de ClickGest para Windows x64.
+.DESCRIPTION
+    Solo Windows. En Test genera un MSIX QA, certificado público y huella. En Production genera MSIX firmado y descriptor .appinstaller. Ambos generan release.json y SHA256SUMS.txt. No instala, despliega ni registra versiones en SaaS.
+    Ejecutar con PowerShell 7 y .NET 11. Los ejemplos parten de scripts/native/build.
+
+.PARAMETER Version
+    Versión comercial MAJOR.MINOR.PATCH, tres enteros de 0 a 65535 sin ceros iniciales (excepto 0); no admite 0.0.0 ni sufijos como beta.
+    Obligatorio: Sí. Valor predeterminado: —.
+
+.PARAMETER BuildNumber
+    Número de compilación entero de 1 a 65535. Incrementarlo en cada entrega para evitar regresiones de actualización.
+    Obligatorio: No. Valor predeterminado: 1.
+
+.PARAMETER Environment
+    Test genera paquetes de QA para API local; Production genera MSIX y/o AAB para distribución comercial. No publica automáticamente.
+    Obligatorio: No. Valor predeterminado: Test.
+
+.PARAMETER OutputDirectory
+    Ruta de salida nueva (relativa a la carpeta actual o absoluta). Se rechaza cualquier ruta existente, aunque esté vacía.
+    Obligatorio: No. Valor predeterminado: artifacts/<Environment>/<Version>-<BuildNumber>/<desktop|mobile>.
+
+.PARAMETER ApiUrl
+    URL HTTPS absoluta de la API, no loopback; sin credenciales, consulta, fragmento, espacios, coma ni punto y coma. En Test debe omitirse.
+    Obligatorio: Solo Production. Valor predeterminado: —.
+
+.PARAMETER WebUrl
+    URL HTTPS absoluta del portal web con las mismas restricciones que ApiUrl. En Test debe omitirse.
+    Obligatorio: Solo Production. Valor predeterminado: —.
+
+.PARAMETER DownloadBaseUrl
+    URL base HTTPS de descarga de Windows, con las mismas restricciones que ApiUrl. Se usa para las referencias del .appinstaller; no sube archivos. En Test no se usa.
+    Obligatorio: Solo Production (Windows). Valor predeterminado: —.
+
+.PARAMETER CertificateThumbprint
+    Huella hexadecimal de 40 caracteres de un certificado en Cert:\CurrentUser\My con clave privada vigente. El Subject debe coincidir con Publisher del manifest. En Test debe ser CN=ClickGest Test; en Production no puede ser esa identidad.
+    Obligatorio: Solo Production (Windows). Valor predeterminado: Certificado QA nuevo en Test.
+
+.PARAMETER SignTool
+    Nombre en PATH o ruta completa de SignTool del Windows SDK. En Production verifica el MSIX y participa en la generación del descriptor; en Test no se usa.
+    Obligatorio: No. Valor predeterminado: signtool.exe.
+
+.PARAMETER TimestampServer
+    Servidor de sellado de tiempo para la firma MSIX de Production. En Test no se usa.
+    Obligatorio: No. Valor predeterminado: http://timestamp.digicert.com.
+
+.EXAMPLE
+    .\publish-desktop.ps1 -Version '1.2.1' -BuildNumber 4
+
+.EXAMPLE
+    .\publish-desktop.ps1 -Version '1.2.2' -BuildNumber 5 -OutputDirectory 'D:\artefactos\windows-1.2.2'
+
+.NOTES
+    Guía completa: docs/guias/instaladores-nativos.md.
+    No guardar claves privadas ni contraseñas en Git.
+#>
+
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Version,

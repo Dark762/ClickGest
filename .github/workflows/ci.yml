@@ -32,7 +32,7 @@ jobs:
       CLICKGEST_TEST_CONNECTION: Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=CHANGE_ME_CI_DISPOSABLE
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - name: Verify repository SDK

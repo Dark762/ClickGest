@@ -51,4 +51,4 @@ Los binarios se generan bajo `artifacts/Test/<versión>-<build>/` o `artifacts/P
 
 Mientras se valida la fase 02 en local, usar Test; no se necesita hosting ni firma comercial. La carpeta native/release se utiliza al preparar la distribución comercial (no ejecuta despliegues por sí sola).
 
-Consulta [la guía de instaladores](../docs/guias/instaladores-nativos.md) para requisitos, configuración, firma, publicación y pruebas.
+Cada script de `native/build` incluye ayuda integrada (`Get-Help .\scripts\native\build\publish-all.ps1 -Full` desde la raíz; también `-Examples` y `-Parameter`). Consulta la [referencia de parámetros](../docs/guias/instaladores-nativos.md#referencia-de-parámetros-de-los-scripts-de-compilación) y [la guía de instaladores](../docs/guias/instaladores-nativos.md) para requisitos, configuración, firma, publicación y pruebas.

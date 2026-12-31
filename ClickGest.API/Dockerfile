@@ -14,7 +14,7 @@ EXPOSE 8081
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
-COPY global.json Directory.Build.props Directory.Build.targets ./
+COPY global.json Directory.Build.props Directory.Build.targets Directory.Packages.props ./
 COPY ["ClickGest.API/ClickGest.API.csproj", "ClickGest.API/"]
 COPY ["ClickGest.Infrastructure/ClickGest.Infrastructure.csproj", "ClickGest.Infrastructure/"]
 COPY ["ClickGest.Application/ClickGest.Application.csproj", "ClickGest.Application/"]

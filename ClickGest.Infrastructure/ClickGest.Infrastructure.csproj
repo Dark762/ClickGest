@@ -13,15 +13,15 @@
 
   <ItemGroup>
 	  <FrameworkReference Include="Microsoft.AspNetCore.App" />
-	  <PackageReference Include="Aspire.Npgsql" Version="13.6.5" />
+	  <PackageReference Include="Aspire.Npgsql" />
 	  
-    <PackageReference Include="Dapper" Version="2.1.72" />
+    <PackageReference Include="Dapper" />
 	  
-    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.0.1" />
-    <PackageReference Include="Npgsql" Version="10.0.4" />
-    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
 	  
   </ItemGroup>
 

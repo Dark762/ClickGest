@@ -110,6 +110,8 @@ Detalle y rollback: [guía de migraciones PostgreSQL](docs/base-de-datos/migraci
 
 ## Build y tests
 
+Las versiones NuGet se mantienen en `Directory.Packages.props`. Consulta la [guía de mantenimiento de dependencias](docs/guias/mantenimiento-dependencias.md) antes de actualizar paquetes.
+
 ```powershell
 dotnet restore ClickGest.API/ClickGest.API.csproj
 dotnet build ClickGest.API/ClickGest.API.csproj -c Release
